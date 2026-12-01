@@ -7,6 +7,19 @@ import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
 type Contact = ApiSchemas["CompanyContact"];
 type Company = ApiSchemas["CompanyDetail"];
+const clock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+function lastBeijingDay() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(Date.now() - 86_400_000));
+}
 const emptyContact: Contact = {
   name: "",
   phone: "",
@@ -24,12 +37,16 @@ export function CompanyPanel({
   registerLeaveGuard?: (guard: (() => boolean) | null) => void;
 }) {
   const globalScope = useGlobalScope();
+  const canRank = useCapability("statistics.read") && role === "regulator";
+  const showEnrollment = role === "regulator" && globalScope;
   const canEdit = useCapability("companies.write") && globalScope,
     canStatus = useCapability("companies.status") && globalScope,
     canExport = useCapability("companies.export");
-  const [items, setItems] = useState<ApiSchemas["CompanySummary"][]>([]),
+  const [items, setItems] = useState<ApiSchemas["CompanyListItem"][]>([]),
     [q, setQ] = useState(""),
     [credit, setCredit] = useState(""),
+    [status, setStatus] = useState(""),
+    [rankDate, setRankDate] = useState(lastBeijingDay),
     [page, setPage] = useState(1),
     [total, setTotal] = useState(0),
     [detail, setDetail] = useState<Company | null>(null),
@@ -65,11 +82,22 @@ export function CompanyPanel({
   const workspaceRef = useRecordFocus(detail?.id);
   const api = companyApi(csrf);
   const loadSequence = useRef(0);
-  const appliedListQuery = useRef({ q: "", credit_code: "" });
+  const appliedListQuery = useRef({
+    q: "",
+    credit_code: "",
+    enabled: "",
+    rank_date: canRank ? rankDate : "",
+  });
   async function load() {
     const sequence = ++loadSequence.current;
     try {
-      const d = await api.list({ ...appliedListQuery.current, page });
+      const { enabled, rank_date, ...params } = appliedListQuery.current;
+      const d = await api.list({
+        ...params,
+        page,
+        enabled: enabled ? enabled === "true" : undefined,
+        rank_date: canRank ? rank_date || undefined : undefined,
+      });
       if (sequence !== loadSequence.current) return;
       setItems(d.items);
       setTotal(d.total);
@@ -114,61 +142,135 @@ export function CompanyPanel({
       <section ref={workspaceRef} className="panel company-workspace">
         <div className="record-pane" hidden={!!detail}>
           <div className="panel-title">
-            <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
-            <form
-              className="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                appliedListQuery.current = { q, credit_code: credit };
-                if (page !== 1) setPage(1);
-                else run(load);
-              }}
-            >
+            <div>
+              <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
+              {canRank && (
+                <p>
+                  电量排名按授权范围内的运营商分来源计算，使用所选北京时间日期。
+                </p>
+              )}
+            </div>
+            {canExport && (
+              <a
+                className="outline export-link"
+                title="按已查询的企业条件导出，最多 10,000 家"
+                href={
+                  "/api/v1/companies/export?" +
+                  new URLSearchParams(
+                    Object.entries(appliedListQuery.current).filter(
+                      ([key, value]) => key !== "rank_date" && value !== "",
+                    ),
+                  )
+                }
+              >
+                导出企业CSV
+              </a>
+            )}
+          </div>
+          <form
+            className="application-filters company-filters"
+            onSubmit={(e) => {
+              e.preventDefault();
+              appliedListQuery.current = {
+                q,
+                credit_code: credit,
+                enabled: status,
+                rank_date: canRank ? rankDate : "",
+              };
+              if (page !== 1) setPage(1);
+              else void run(load);
+            }}
+          >
+            <label>
+              企业名称
               <input
                 aria-label="搜索企业名称"
-                placeholder="企业名称"
+                placeholder="输入企业名称"
                 value={q}
                 maxLength={150}
                 onChange={(e) => setQ(e.target.value)}
               />
+            </label>
+            <label>
+              统一社会信用代码
               <input
                 aria-label="搜索信用代码"
-                placeholder="信用代码（精确）"
+                placeholder="输入完整信用代码"
                 value={credit}
                 maxLength={18}
                 onChange={(e) => setCredit(e.target.value)}
               />
-              <button disabled={busy}>查询企业</button>
-              {canExport && (
-                <a
-                  className="outline export-link"
-                  title="按已查询条件导出，最多 10,000 家"
-                  href={
-                    "/api/v1/companies/export?" +
-                    new URLSearchParams(appliedListQuery.current)
-                  }
-                >
-                  导出企业CSV
-                </a>
-              )}
-            </form>
-          </div>
+            </label>
+            <label>
+              企业状态
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">全部状态</option>
+                <option value="true">正常</option>
+                <option value="false">已停用</option>
+              </select>
+            </label>
+            {canRank && (
+              <label>
+                排名日期（北京）
+                <input
+                  type="date"
+                  required
+                  value={rankDate}
+                  onChange={(e) => setRankDate(e.target.value)}
+                />
+              </label>
+            )}
+            <div className="action-row company-filter-actions">
+              <button className="primary" disabled={busy}>
+                查询企业
+              </button>
+              <button
+                className="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const date = lastBeijingDay();
+                  setQ("");
+                  setCredit("");
+                  setStatus("");
+                  setRankDate(date);
+                  appliedListQuery.current = {
+                    q: "",
+                    credit_code: "",
+                    enabled: "",
+                    rank_date: canRank ? date : "",
+                  };
+                  if (page !== 1) setPage(1);
+                  else void run(load);
+                }}
+              >
+                重置筛选
+              </button>
+            </div>
+          </form>
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
           )}
           <div className="table-wrap">
-            <table>
+            <table className="aligned-records company-table">
               <thead>
                 <tr>
                   {[
                     "企业名称",
-                    "信用代码",
+                    "统一社会信用代码",
+                    ...(canRank ? ["电量排名"] : []),
                     "接入场站数量",
                     "接入设备数量",
                     "账号状态",
-                    "资料版本",
+                    ...(showEnrollment
+                      ? ["主管理员账号", "入驻时间（北京）"]
+                      : []),
+                    "最近修改（北京）",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -180,6 +282,27 @@ export function CompanyPanel({
                   <tr key={c.id}>
                     <td>{c.name}</td>
                     <td>{c.credit_code || "尚未补充"}</td>
+                    {canRank && (
+                      <td>
+                        {c.energy_ranks?.length ? (
+                          c.energy_ranks.map((entry) => (
+                            <div key={entry.source} className="company-rank">
+                              <strong>第 {entry.rank} 名</strong>
+                              <small>
+                                {entry.source} ·{" "}
+                                {entry.kwh.replace(
+                                  /(\.\d*?[1-9])0+$|\.0+$/,
+                                  "$1",
+                                )}{" "}
+                                度
+                              </small>
+                            </div>
+                          ))
+                        ) : (
+                          <span className="muted">当日无观测</span>
+                        )}
+                      </td>
+                    )}
                     <td>{c.station_count ?? "未统计"}</td>
                     <td>{c.equipment_count ?? "未统计"}</td>
                     <td>
@@ -187,7 +310,22 @@ export function CompanyPanel({
                         {c.enabled ? "正常" : "企业已停用"}
                       </em>
                     </td>
-                    <td>V{c.version}</td>
+                    {showEnrollment && (
+                      <>
+                        <td>{c.admin_username || "未留存"}</td>
+                        <td>
+                          {c.enrolled_at
+                            ? clock.format(new Date(c.enrolled_at))
+                            : "未留存"}
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      {c.modified_at
+                        ? clock.format(new Date(c.modified_at))
+                        : "未留存"}
+                      <small>V{c.version}</small>
+                    </td>
                     <td>
                       <button
                         className="outline"

@@ -44,6 +44,9 @@ test("global regulator searches committed audit events while enterprise cannot a
     await login(reg, "regulator");
     await navigateWorkspace(reg, "系统操作日志");
     await reg.getByLabel("操作人账号").fill(fixture.username);
+    await reg
+      .getByLabel("操作日志业务模块", { exact: true })
+      .selectOption("companies");
     await reg.getByLabel("动作代码").fill("company.export");
     await expect(reg.getByRole("button", { name: "查询日志" })).toBeEnabled();
     await reg.getByRole("button", { name: "查询日志" }).click();
@@ -52,6 +55,14 @@ test("global regulator searches committed audit events while enterprise cannot a
     await expect(reg.locator("pre").first()).toContainText('"rows": 1');
     await reg.getByRole("button", { name: "日志下一页" }).click();
     await expect(reg.getByText("第2页 · 共23条")).toBeVisible();
+    await reg.getByLabel("动作代码").fill("unapplied.action");
+    const downloaded = reg.waitForEvent("download");
+    await reg.getByRole("button", { name: "导出操作日志" }).click();
+    const csv = readFileSync(await (await downloaded).path(), "utf8");
+    expect(csv).toContain("运营商管理");
+    expect(
+      csv.split("\r\n").filter((line) => line.includes("company.export")),
+    ).toHaveLength(23);
     await expect(reg.getByRole("row")).toHaveCount(4);
     await reg.getByLabel("动作代码").fill("unrecorded.action");
     await reg.getByRole("button", { name: "查询日志" }).click();
@@ -59,10 +70,22 @@ test("global regulator searches committed audit events while enterprise cannot a
     await reg.getByLabel("动作代码").fill("company.export");
     await reg.getByRole("button", { name: "查询日志" }).click();
     await expect(reg.getByText("第1页 · 共23条")).toBeVisible();
-    await reg.screenshot({
-      path: "test-results/audit-search.png",
-      fullPage: true,
-    });
+    for (const width of [1440, 390]) {
+      await reg.setViewportSize({ width, height: 920 });
+      const filters = reg.locator(".audit-filters");
+      const actions = filters.locator(".audit-filter-actions");
+      const [form, search, reset] = await Promise.all([
+        filters.boundingBox(),
+        actions.getByRole("button", { name: "查询日志" }).boundingBox(),
+        actions.getByRole("button", { name: "重置条件" }).boundingBox(),
+      ]);
+      expect(form && search && reset).toBeTruthy();
+      expect(Math.abs(search!.height - reset!.height)).toBeLessThan(1);
+      expect(search!.width).toBeLessThan(form!.width / 2);
+      await reg.screenshot({
+        path: `../../.backups/20261201-parity-audit-${width}.png`,
+      });
+    }
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));
     execFileSync(

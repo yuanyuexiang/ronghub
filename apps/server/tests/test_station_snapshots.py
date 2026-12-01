@@ -34,6 +34,7 @@ def reader(accounts):
                 external_id=f"equipment-{index}",
                 name=f"old-equipment-{index}",
                 power_kw=60,
+                equipment_type=["ac", "dc", None][index],
             )
             db.add(device)
             db.flush()
@@ -65,7 +66,16 @@ def reader(accounts):
 
 
 @pytest.mark.parametrize(
-    "view", ["stations", "dashboard", "equipment", "applications", "application_detail"]
+    "view",
+    [
+        "stations",
+        "dashboard",
+        "stock",
+        "equipment",
+        "station_detail",
+        "applications",
+        "application_detail",
+    ],
 )
 def test_inventory_and_application_views_keep_one_snapshot_during_committed_source_and_workflow_changes(
     reader, view
@@ -77,6 +87,9 @@ def test_inventory_and_application_views_keep_one_snapshot_during_committed_sour
         match = {
             "stations": "FROM stations" in statement and "count(" in statement,
             "dashboard": statement.lstrip().startswith("SELECT stations.")
+            and "FROM stations" in statement,
+            "stock": "FROM stations" in statement and "count(" in statement,
+            "station_detail": statement.lstrip().startswith("SELECT stations.")
             and "FROM stations" in statement,
             "equipment": statement.lstrip().startswith("SELECT equipment.")
             and "FROM equipment" in statement,
@@ -106,6 +119,11 @@ def test_inventory_and_application_views_keep_one_snapshot_during_committed_sour
     path, params = {
         "stations": ("/api/v1/stations", {"q": "reader-old"}),
         "dashboard": ("/api/v1/dashboard", {}),
+        "stock": ("/api/v1/dashboard/operations", {"period_date": "2026-11-01"}),
+        "station_detail": (
+            f"/api/v1/stations/{reader['sid']}",
+            {"include_connector_snapshot": True},
+        ),
         "equipment": (f"/api/v1/stations/{reader['sid']}/equipment", {}),
         "applications": ("/api/v1/applications", {"status": "draft", "q": "reader-old"}),
         "application_detail": (f"/api/v1/applications/{reader['aid']}", {}),
@@ -130,6 +148,22 @@ def test_inventory_and_application_views_keep_one_snapshot_during_committed_sour
             and result["applications_pending"] == 0
             and result["pending"] == 0
         )
+    elif view == "stock":
+        assert result["equipment_types"] == {"ac": 1, "dc": 1, "unknown": 1}
+        assert result["current_equipment"] == 3
+        assert result["current_equipment_power_kw"] == "180.00"
+    elif view == "station_detail":
+        assert result["name"] == "reader-old"
+        assert result["connector_snapshot"] == {
+            "inventory_count": 2,
+            "observed_count": 3,
+            "occupied": 0,
+            "charging": 0,
+            "available": 3,
+            "offline": 0,
+            "fault": 0,
+            "other": 0,
+        }
     elif view == "equipment":
         assert len(result["items"]) == 3
         assert result["items"][0]["name"] == "old-equipment-0"

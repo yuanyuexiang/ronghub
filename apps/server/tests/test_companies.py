@@ -1,11 +1,12 @@
 import secrets
+from datetime import date
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Audit, Station
+from app.models import Audit, EnergyRecord, Station
 
 
 def test_profile_contacts_credit_search_isolation_and_company_disable(accounts, staff):
@@ -47,11 +48,35 @@ def test_profile_contacts_credit_search_isolation_and_company_disable(accounts, 
             ).status_code
             == 422
         )
+        source = "company-rank-" + secrets.token_hex(6)
+        with SessionLocal.begin() as db:
+            for index, sid in enumerate(stations, 1):
+                db.add(
+                    EnergyRecord(
+                        station_id=sid,
+                        source=source,
+                        external_id=str(index),
+                        day=date(2026, 1, 10),
+                        kwh=index,
+                    )
+                )
         results = reg.get(
-            "/api/v1/companies", params={"credit_code": body["credit_code"].lower()}
+            "/api/v1/companies",
+            params={
+                "credit_code": body["credit_code"].lower(),
+                "rank_date": "2026-01-10",
+                "enabled": "true",
+            },
         ).json()
         assert [r["id"] for r in results["items"]] == [oids[0]]
         assert "contacts" not in results["items"][0]
+        assert results["items"][0]["modified_at"]
+        assert results["items"][0]["energy_ranks"] == [
+            {"source": source, "rank": 2, "kwh": "1.000000"}
+        ]
+        assert op.get("/api/v1/companies", params={"rank_date": "2026-01-10"}).json()["items"][0][
+            "energy_ranks"
+        ] == [{"source": source, "rank": 1, "kwh": "1.000000"}]
         assert len(reg.get(url).json()["history"]) == 1
         assert (
             op.post(
@@ -95,6 +120,7 @@ def test_profile_contacts_credit_search_isolation_and_company_disable(accounts, 
         for c in clients:
             c.close()
         with SessionLocal.begin() as db:
+            db.execute(delete(EnergyRecord).where(EnergyRecord.station_id.in_(stations)))
             db.execute(
                 delete(Audit).where(
                     Audit.object_id.in_(oids),

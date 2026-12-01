@@ -6,7 +6,7 @@ import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 
 const pageSize = 20;
-const initial = { q: "", published_from: "", published_to: "", replied: "" };
+const initial = { q: "", pushed_from: "", pushed_to: "", replied: "" };
 const clock = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   dateStyle: "short",
@@ -47,8 +47,8 @@ export function OperatorNotices({
         params: {
           query: {
             q: query.q,
-            published_from: query.published_from || undefined,
-            published_to: query.published_to || undefined,
+            pushed_from: query.pushed_from || undefined,
+            pushed_to: query.pushed_to || undefined,
             replied:
               query.replied === "" ? undefined : query.replied === "true",
             page: query.page,
@@ -108,26 +108,24 @@ export function OperatorNotices({
           />
         </label>
         <label>
-          生效日期起（北京）
+          推送日期起（北京）
           <input
             type="date"
-            max={draft.published_to || "9999-12-30"}
-            value={draft.published_from}
+            max={draft.pushed_to || "9999-12-30"}
+            value={draft.pushed_from}
             onChange={(e) =>
-              setDraft({ ...draft, published_from: e.target.value })
+              setDraft({ ...draft, pushed_from: e.target.value })
             }
           />
         </label>
         <label>
-          生效日期止（北京）
+          推送日期止（北京）
           <input
             type="date"
-            min={draft.published_from || undefined}
+            min={draft.pushed_from || undefined}
             max="9999-12-30"
-            value={draft.published_to}
-            onChange={(e) =>
-              setDraft({ ...draft, published_to: e.target.value })
-            }
+            value={draft.pushed_to}
+            onChange={(e) => setDraft({ ...draft, pushed_to: e.target.value })}
           />
         </label>
         <label>
@@ -179,7 +177,7 @@ export function OperatorNotices({
                       通知标题
                     </th>
                     <th scope="col" role="columnheader">
-                      站内生效时间（北京）
+                      站内推送时间（北京）
                     </th>
                     <th scope="col" role="columnheader">
                       回复状态
@@ -203,9 +201,9 @@ export function OperatorNotices({
                           className="operator-notice-mobile-label"
                           aria-hidden="true"
                         >
-                          生效时间（北京）
+                          推送时间（北京）
                         </span>
-                        {clock.format(new Date(row.published_at))}
+                        {clock.format(new Date(row.pushed_at))}
                       </td>
                       <td role="cell" className="operator-notice-state">
                         <em className={row.reply_count ? "green" : "amber"}>

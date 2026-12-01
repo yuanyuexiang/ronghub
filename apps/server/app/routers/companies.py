@@ -2,6 +2,8 @@
 
 import csv
 import io
+from collections import defaultdict
+from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
@@ -9,13 +11,23 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.authorization import require
 from app.company_contracts import CompanyDetail, CompanyList, CompanyProfile, CompanySummary
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import Audit, Equipment, Operator, Station, User
+from app.models import (
+    Audit,
+    EnergyRecord,
+    Equipment,
+    Operator,
+    Registration,
+    RegistrationAction,
+    Station,
+    User,
+)
 from app.reporting import SnapshotDB
 from app.routers.statistics import csv_cell
-from app.scopes import company_scope, station_scope
+from app.scopes import company_scope, districts, station_scope
 from app.sessions import revoke_users
 
 EXPORT_LIMIT = 10000
@@ -110,13 +122,55 @@ def demo_only():
         raise HTTPException(409, "企业资料维护与启停规则暂限演示环境")
 
 
-def filtered(user, q, credit_code):
+def filtered(user, q, credit_code, enabled):
     stmt = scoped(select(Operator), user)
     if q:
         stmt = stmt.where(Operator.name.icontains(q, autoescape=True))
     if credit_code:
         stmt = stmt.where(Operator.credit_code == credit_code.strip().upper())
+    if enabled is not None:
+        stmt = stmt.where(Operator.enabled == enabled)
     return stmt
+
+
+def enrolled_accounts(db, company_ids):
+    approvals = (
+        select(
+            Registration.operator_id, Registration.username, func.max(RegistrationAction.created_at)
+        )
+        .join(RegistrationAction, RegistrationAction.registration_id == Registration.id)
+        .where(
+            Registration.operator_id.in_(company_ids),
+            Registration.status == "approved",
+            RegistrationAction.action == "approve",
+        )
+        .group_by(Registration.operator_id, Registration.username)
+    )
+    return {oid: (account, stamp.isoformat()) for oid, account, stamp in db.execute(approvals)}
+
+
+def energy_ranks(db, user, rank_date, company_ids):
+    require(db, user, "statistics.read")
+    total_kwh = func.sum(EnergyRecord.kwh)
+    authorized_totals = station_scope(
+        select(
+            Station.operator_id,
+            EnergyRecord.source,
+            total_kwh.label("kwh"),
+            func.dense_rank()
+            .over(partition_by=EnergyRecord.source, order_by=total_kwh.desc())
+            .label("rank"),
+        )
+        .join(EnergyRecord, EnergyRecord.station_id == Station.id)
+        .where(EnergyRecord.day == rank_date, EnergyRecord.eligible.is_(True))
+        .group_by(Station.operator_id, EnergyRecord.source),
+        user,
+    ).subquery()
+    stmt = select(authorized_totals).where(authorized_totals.c.operator_id.in_(company_ids))
+    results = defaultdict(list)
+    for oid, source, kwh, rank in db.execute(stmt.order_by(authorized_totals.c.source)):
+        results[oid].append({"source": source, "rank": rank, "kwh": str(kwh)})
+    return results
 
 
 @router.get("", response_model=CompanyList)
@@ -125,12 +179,34 @@ def listing(
     db: SnapshotDB,
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
-    page: int = Query(1, ge=1),
+    enabled: bool | None = None,
+    rank_date: date | None = None,
+    page: int = Query(1, ge=1, le=2147483647),
 ):
-    stmt = filtered(user, q, credit_code)
+    stmt = filtered(user, q, credit_code, enabled)
+    companies = list(db.scalars(stmt.order_by(Operator.id).offset((page - 1) * 20).limit(20)))
+    company_ids = [company.id for company in companies]
+    enrollment = (
+        enrolled_accounts(db, company_ids)
+        if user.role == "regulator" and districts(user) is None
+        else {}
+    )
+    changes = {
+        oid: stamp.isoformat()
+        for oid, stamp in db.execute(
+            select(Audit.object_id, func.max(Audit.created_at))
+            .where(
+                Audit.object_id.in_(company_ids),
+                Audit.action.in_(["company.update", "company.status"]),
+            )
+            .group_by(Audit.object_id)
+        )
+    }
+    rankings = energy_ranks(db, user, rank_date, company_ids) if rank_date is not None else {}
     stock = station_scope(
         select(Station.id, Station.operator_id).where(
-            Station.status.in_(["access_approved", "accepted", "operating"])
+            Station.operator_id.in_(company_ids),
+            Station.status.in_(["access_approved", "accepted", "operating"]),
         ),
         user,
     ).subquery()
@@ -149,10 +225,14 @@ def listing(
         "items": [
             {
                 **output(op),
+                "admin_username": enrollment.get(op.id, (None, None))[0],
+                "enrolled_at": enrollment.get(op.id, (None, None))[1],
+                "modified_at": changes.get(op.id),
+                "energy_ranks": rankings.get(op.id, []),
                 "station_count": counts.get(op.id, (0, 0))[0],
                 "equipment_count": counts.get(op.id, (0, 0))[1],
             }
-            for op in db.scalars(stmt.order_by(Operator.id).offset((page - 1) * 20).limit(20))
+            for op in companies
         ],
         "total": db.scalar(select(func.count()).select_from(stmt.subquery())),
     }
@@ -164,8 +244,9 @@ def export(
     db: SnapshotDB,
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
+    enabled: bool | None = None,
 ):
-    stmt = filtered(user, q, credit_code)
+    stmt = filtered(user, q, credit_code, enabled)
     rows = list(db.scalars(stmt.order_by(Operator.id).limit(EXPORT_LIMIT + 1)))
     if len(rows) > EXPORT_LIMIT:
         raise HTTPException(422, "单次最多导出10000条，请缩小查询范围；未截断导出")

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import alerts
+from app import alert_notifications, alerts
 from app.alert_queries import Category
 from app.alert_queries import query as event_query
 from app.authorization import authorize_business_write
@@ -148,11 +148,13 @@ def events(
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(
         stmt.order_by(AlertEvent.id.desc()).offset((page - 1) * page_size).limit(page_size)
-    )
+    ).all()
+    opening = alert_notifications.opening_summary(db, [e.id for e, _, _ in rows])
     return {
         "items": [
             {
                 **alerts.output(e),
+                **opening[e.id],
                 "operator_id": e.operator_id,
                 "rule_id": e.rule_id,
                 "station_name": station_name,

@@ -1066,3 +1066,57 @@ body.refined-workspace .prototype-workspace
     flex-direction: column;
   }
 }
+
+.company-filters .company-filter-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+.company-table td small,
+.alert-row-metadata {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.company-rank + .company-rank {
+  margin-top: 8px;
+}
+
+body.refined-workspace .prototype-workspace .authorization-search {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+}
+body.refined-workspace .prototype-workspace .authorization-search > label {
+  min-width: 0;
+}
+body.refined-workspace .prototype-workspace .authorization-search > .action-row {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  body.refined-workspace .prototype-workspace .authorization-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+body.refined-workspace .prototype-workspace .audit-panel > .panel-title {
+  padding: 0 0 8px;
+}
+body.refined-workspace .prototype-workspace .authorization-search :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+body.refined-workspace .prototype-workspace :is(.audit-filter-actions, .authorization-search .action-row) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+body.refined-workspace .prototype-workspace :is(.audit-filter-actions, .authorization-search .action-row) > button {
+  width: auto;
+  margin: 0;
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}

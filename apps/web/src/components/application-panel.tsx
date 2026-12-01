@@ -13,7 +13,7 @@ import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
 import { DraftEditor } from "./draft-editor";
 import { Attachments } from "./attachments";
-import { useEffect, useState, useRef, FormEvent } from "react";
+import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
 type Application = ApiSchemas["StationApplicationDetail"];
 type Query = {
   q: string;
@@ -201,6 +201,10 @@ export function ApplicationPanel({
   };
   const [query, setQuery] = useState(initialViewQuery),
     [draft, setDraft] = useState(initialViewQuery);
+  const chooseProgressStation = useCallback(
+    (station_id: string) => setDraft((current) => ({ ...current, station_id })),
+    [],
+  );
   const [total, setTotal] = useState(0),
     [listLoading, setListLoading] = useState(true);
   const listSequence = useRef(0),
@@ -494,6 +498,21 @@ export function ApplicationPanel({
               </button>
             )}
             <div className="action-row view-heading-actions">
+              {progressOnly &&
+                query.station_id &&
+                query.page === 1 &&
+                !listLoading &&
+                !error &&
+                rows[0] && (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy || materialBusy}
+                    onClick={() => void open(rows[0].id)}
+                  >
+                    查看该场站最近匹配进展
+                  </button>
+                )}
               {canExport && !listLoading && !error && (
                 <a className="outline" href={applicationExportUrl(query)}>
                   导出申请清单
@@ -518,6 +537,15 @@ export function ApplicationPanel({
             </div>
           </div>
           <form className="application-filters" onSubmit={search}>
+            {progressOnly && canSource && (
+              <StationPicker
+                label="接入进展场站"
+                value={draft.station_id}
+                onChange={chooseProgressStation}
+                allowAll
+                compact
+              />
+            )}
             <label>
               {role === "operator" ? "场站名称" : "场站或企业名称"}
               <input

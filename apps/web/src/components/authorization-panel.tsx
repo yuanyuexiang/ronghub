@@ -33,10 +33,18 @@ const permissionModules: Record<string, string> = {
   registrations: "企业注册",
   staff_applications: "工作人员",
 };
-const roleNames: Record<string, string> = {
+const roleNames = {
   regulator: "监管",
   association: "协会",
   operator: "运营商",
+};
+const baseRoles = Object.entries(roleNames) as [Profile["base_role"], string][];
+const emptyAccountFilters = {
+  q: "",
+  role: "",
+  enabled: "",
+  profile: "",
+  operator: "",
 };
 export function AuthorizationPanel({
   csrf,
@@ -64,7 +72,9 @@ export function AuthorizationPanel({
     [operators, setOperators] = useState<{ id: number; name: string }[]>([]),
     [page, setPage] = useState(1),
     [total, setTotal] = useState(0),
-    [q, setQ] = useState(""),
+    [accountFilters, setAccountFilters] = useState(emptyAccountFilters),
+    [roleDraft, setRoleDraft] = useState({ q: "", type: "" }),
+    [roleFilters, setRoleFilters] = useState(roleDraft),
     [profile, setProfile] = useState<Profile | null>(null),
     [showRole, setShowRole] = useState(false),
     [roleName, setRoleName] = useState(""),
@@ -108,7 +118,12 @@ export function AuthorizationPanel({
   );
   const [listLoading, setListLoading] = useState(true);
   const api = accountApi(csrf);
-  const appliedListQuery = useRef({ q: "" });
+  const appliedListQuery = useRef(emptyAccountFilters);
+  const visibleRoles = profiles.filter(
+    (item) =>
+      (!roleFilters.type || item.base_role === roleFilters.type) &&
+      item.name.toLowerCase().includes(roleFilters.q.trim().toLowerCase()),
+  );
   const loadSequence = useRef(0);
   async function load() {
     const generation = ++loadSequence.current;
@@ -120,7 +135,17 @@ export function AuthorizationPanel({
       setCatalog(data.catalog || []);
       setBases(data.base_roles || {});
       if (canAccounts) {
-        const result = await api.list({ ...appliedListQuery.current, page });
+        const filters = appliedListQuery.current;
+        const result = await api.list({
+          q: filters.q || undefined,
+          role: baseRoles.find(([key]) => key === filters.role)?.[0],
+          enabled: filters.enabled ? filters.enabled === "on" : undefined,
+          role_profile_id: filters.profile
+            ? Number(filters.profile)
+            : undefined,
+          operator_id: filters.operator ? Number(filters.operator) : undefined,
+          page,
+        });
         if (generation !== loadSequence.current) return;
         setUsers(result.items);
         setTotal(result.total);
@@ -153,6 +178,12 @@ export function AuthorizationPanel({
         .then((d) => setOperators(d.items))
         .catch((e) => setError(e.message));
   }, [canAccounts, pageRefreshRevision]);
+  function queryAccounts(filters: typeof emptyAccountFilters) {
+    setAccountFilters(filters);
+    appliedListQuery.current = filters;
+    if (page !== 1) setPage(1);
+    else void run(load);
+  }
   function startRole(p: Profile | null) {
     setProfile(p);
     setRoleName(p?.name || "");
@@ -341,6 +372,59 @@ export function AuthorizationPanel({
               </div>
             </form>
           )}
+          {!showRole && (
+            <form
+              className="business-form authorization-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setRoleFilters(roleDraft);
+              }}
+            >
+              <label>
+                角色名称
+                <input
+                  value={roleDraft.q}
+                  maxLength={100}
+                  onChange={(e) =>
+                    setRoleDraft({ ...roleDraft, q: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                角色类型
+                <select
+                  aria-label="角色类型"
+                  value={roleDraft.type}
+                  onChange={(e) =>
+                    setRoleDraft({ ...roleDraft, type: e.target.value })
+                  }
+                >
+                  <option value="">全部类型</option>
+                  {baseRoles.map(([key, value]) => (
+                    <option key={key} value={key}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="action-row">
+                <button type="submit" className="primary">
+                  查询角色
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => {
+                    const clear = { q: "", type: "" };
+                    setRoleDraft(clear);
+                    setRoleFilters(clear);
+                  }}
+                >
+                  重置
+                </button>
+              </div>
+            </form>
+          )}
           <div className="table-wrap" hidden={showRole}>
             <table>
               <thead>
@@ -353,7 +437,7 @@ export function AuthorizationPanel({
                 </tr>
               </thead>
               <tbody>
-                {profiles.map((p) => (
+                {visibleRoles.map((p) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
                     <td>{roleNames[p.base_role]}</td>
@@ -366,22 +450,45 @@ export function AuthorizationPanel({
                     </td>
                     <td>V{p.version}</td>
                     <td>
-                      <button
-                        className="outline"
-                        disabled={
-                          busy || !globalScope || p.id === currentProfileId
-                        }
-                        onClick={() => startRole(p)}
-                      >
-                        编辑权限角色
-                      </button>
+                      <div className="action-row">
+                        <button
+                          className="outline"
+                          disabled={
+                            busy || !globalScope || p.id === currentProfileId
+                          }
+                          onClick={() => startRole(p)}
+                        >
+                          编辑权限角色
+                        </button>
+                        {canAccounts && (
+                          <button
+                            type="button"
+                            className="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!canLeave()) return;
+                              setView("accounts");
+                              queryAccounts({
+                                ...emptyAccountFilters,
+                                profile: String(p.id),
+                              });
+                            }}
+                          >
+                            关联账号
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {!listLoading && !profiles.length && (
-              <p className="empty">暂无自定义角色，现有账号按基础身份授权</p>
+            {!listLoading && !visibleRoles.length && (
+              <p className="empty">
+                {profiles.length
+                  ? "没有符合条件的角色"
+                  : "暂无自定义角色，现有账号按基础身份授权"}
+              </p>
             )}
           </div>
         </section>
@@ -392,24 +499,6 @@ export function AuthorizationPanel({
             <div className="panel-title">
               <h2>账号管理</h2>
               <div className="action-row view-heading-actions">
-                <form
-                  className="search"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    appliedListQuery.current = { q };
-                    if (page !== 1) setPage(1);
-                    else run(load);
-                  }}
-                >
-                  <input
-                    aria-label="搜索账号"
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="账号名称"
-                    maxLength={100}
-                  />
-                  <button disabled={busy}>查询账号</button>
-                </form>
                 <button
                   className="primary"
                   disabled={busy}
@@ -424,6 +513,118 @@ export function AuthorizationPanel({
                 </button>
               </div>
             </div>
+          )}
+          {!showNew && !account && (
+            <form
+              className="business-form authorization-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                queryAccounts(accountFilters);
+              }}
+            >
+              <label>
+                账号
+                <input
+                  aria-label="搜索账号"
+                  value={accountFilters.q}
+                  maxLength={100}
+                  placeholder="账号名称"
+                  onChange={(e) =>
+                    setAccountFilters({ ...accountFilters, q: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                账号类型
+                <select
+                  aria-label="账号类型"
+                  value={accountFilters.role}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      role: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">全部类型</option>
+                  {baseRoles.map(([key, value]) => (
+                    <option key={key} value={key}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                归属企业
+                <select
+                  aria-label="归属企业"
+                  value={accountFilters.operator}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      operator: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">全部企业</option>
+                  {operators.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                关联角色
+                <select
+                  aria-label="关联角色"
+                  value={accountFilters.profile}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      profile: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">全部角色</option>
+                  {profiles.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                账号状态
+                <select
+                  aria-label="账号状态"
+                  value={accountFilters.enabled}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      enabled: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">全部状态</option>
+                  <option value="on">启用</option>
+                  <option value="off">停用</option>
+                </select>
+              </label>
+              <div className="action-row">
+                <button type="submit" className="primary" disabled={busy}>
+                  查询账号
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => queryAccounts(emptyAccountFilters)}
+                >
+                  重置
+                </button>
+              </div>
+            </form>
           )}
           {(showNew || account) && (
             <div className="panel-title">

@@ -60,6 +60,43 @@ test("configured read-only role hides writes and revokes the prior session", asy
     await reg.getByLabel("账号权限变更依据").fill("演示只读岗位分工");
     await reg.getByRole("button", { name: "保存账号授权" }).click();
     await expect(row).toContainText(profileName);
+    await navigateWorkspace(reg, "角色管理");
+    await reg.getByLabel("角色名称", { exact: true }).fill(profileName);
+    await reg.getByLabel("角色类型", { exact: true }).selectOption("operator");
+    await reg.getByRole("button", { name: "查询角色", exact: true }).click();
+    const roleRow = reg.getByRole("row").filter({
+      has: reg.getByRole("cell", { name: profileName, exact: true }),
+    });
+    await expect(roleRow).toBeVisible();
+    await roleRow
+      .getByRole("button", { name: "关联账号", exact: true })
+      .click();
+    await expect(reg.getByLabel("关联角色", { exact: true })).toHaveValue(
+      String(profileId),
+    );
+    await expect(row).toBeVisible();
+    await reg
+      .getByLabel("账号类型", { exact: true })
+      .selectOption("association");
+    await reg.getByRole("button", { name: "查询账号", exact: true }).click();
+    await expect(row).toBeHidden();
+    await reg.getByLabel("账号类型", { exact: true }).selectOption("operator");
+    await reg.getByRole("button", { name: "查询账号", exact: true }).click();
+    await expect(row).toBeVisible();
+    await reg.screenshot({
+      path: "../../.backups/20261201-parity-accounts-1440.png",
+    });
+    await reg.setViewportSize({ width: 390, height: 844 });
+    const fieldWidths = await reg
+      .locator(".authorization-search:visible :is(input, select)")
+      .evaluateAll((fields) =>
+        fields.map((field) => field.getBoundingClientRect().width),
+      );
+    expect(fieldWidths).toHaveLength(5);
+    expect(Math.max(...fieldWidths) - Math.min(...fieldWidths)).toBeLessThan(1);
+    await reg.screenshot({
+      path: "../../.backups/20261201-parity-accounts-390.png",
+    });
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.reload();
     await expect(op.getByRole("heading", { name: "登录工作台" })).toBeVisible();

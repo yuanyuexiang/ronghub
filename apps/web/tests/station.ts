@@ -15,6 +15,13 @@ export async function pickStation(
   const picker = page
     .locator(".station-picker")
     .filter({ has: page.getByLabel(label, { exact: true }) });
+  const searchOptions = picker.locator("details.station-search-options");
+  const summary = searchOptions.locator("summary");
+  if (
+    (await summary.isVisible()) &&
+    (await searchOptions.getAttribute("open")) === null
+  )
+    await summary.click();
   await picker.getByRole("textbox").fill(fixture.name);
   await picker.getByRole("button", { name: "筛选", exact: true }).click();
   await page

@@ -1,3 +1,4 @@
+import type { paths } from "@ronghub/api-schema";
 import { typedApi, apiError, type ApiSchemas } from "./typed-api";
 
 function result<T>(response: { data?: T; error?: unknown }): T {
@@ -19,7 +20,11 @@ export function accountApi(csrf: string) {
       );
       return { ...data, catalog: [], base_roles: {} };
     },
-    async list(query: { q: string; page: number }) {
+    async list(
+      query: NonNullable<
+        paths["/api/v1/accounts"]["get"]["parameters"]["query"]
+      >,
+    ) {
       return result(
         await typedApi.GET("/api/v1/accounts", {
           cache: "no-store",

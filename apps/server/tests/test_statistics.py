@@ -55,6 +55,23 @@ def test_observed_energy_scope_missing_days_and_csv(accounts, staff):
         assert analysis.status_code == 200
         assert "10.123456" in analysis.text and "999.000000" not in analysis.text
         assert "2026-10" in analysis.text
+        ranking = op.get(
+            "/api/v1/statistics/analysis/export",
+            params={
+                "start_date": "2026-10-01",
+                "end_date": "2026-10-02",
+                "dimension": "station",
+                "layout": "ranking",
+            },
+        )
+        assert ranking.status_code == 200, ranking.text
+        assert (
+            ranking.headers["content-disposition"]
+            == 'attachment; filename="ronghub-energy-ranking.csv"'
+        )
+        assert "排名,统计维度,名称,观测电量kWh" in ranking.text
+        assert "1,station," in ranking.text and "'=HYPERLINK" in ranking.text
+        assert "999.000000" not in ranking.text
         assert (
             assoc.get(
                 "/api/v1/statistics/analysis/export?start_date=2026-10-01&end_date=2026-10-02"

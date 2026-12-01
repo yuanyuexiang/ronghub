@@ -7,7 +7,7 @@ from app.authorization import permissions
 from app.config import settings
 from app.contracts import DashboardSummary, EquipmentList, OperatorList, StationDetail, StationPage
 from app.dependencies import SnapshotActor, scope
-from app.models import Station, StationApplication
+from app.models import Connector, Equipment, Station, StationApplication
 from app.reporting import SnapshotDB
 from app.scopes import company_scope
 
@@ -58,8 +58,32 @@ def stations(
     }
 
 
+def connector_snapshot(db, station):
+    rows = db.execute(
+        select(Connector.status, func.count())
+        .join(Equipment, Equipment.id == Connector.equipment_id)
+        .where(Equipment.station_id == station.id)
+        .group_by(Connector.status)
+    )
+    counts = dict(rows.all())
+    states = {
+        state: counts.get(state, 0)
+        for state in ("occupied", "charging", "available", "offline", "fault")
+    }
+    states["fault"] += counts.get("faulted", 0)
+    observed = sum(counts.values())
+    return {
+        "inventory_count": station.connectors,
+        "observed_count": observed,
+        **states,
+        "other": observed - sum(states.values()),
+    }
+
+
 @router.get("/api/v1/stations/{station_id}", response_model=StationDetail)
-def station(station_id: int, user: SnapshotActor, db: SnapshotDB):
+def station(
+    station_id: int, user: SnapshotActor, db: SnapshotDB, include_connector_snapshot: bool = False
+):
     s = db.scalar(scope(select(Station).where(Station.id == station_id), user))
     if not s:
         raise HTTPException(404, "场站不存在或不可访问")
@@ -67,6 +91,7 @@ def station(station_id: int, user: SnapshotActor, db: SnapshotDB):
 
     can_contact = "companies.read" in permissions(db, user)
     return {
+        "connector_snapshot": connector_snapshot(db, s) if include_connector_snapshot else None,
         "facilities": public(s),
         "contact_accessible": can_contact,
         "contact": {"name": s.station_contact_name, "phone": s.station_contact_phone}
@@ -128,8 +153,6 @@ def dashboard(user: SnapshotActor, db: SnapshotDB):
 
 @router.get("/api/v1/stations/{station_id}/equipment", response_model=EquipmentList)
 def station_equipment(station_id: int, user: SnapshotActor, db: SnapshotDB):
-    from app.models import Connector, Equipment
-
     if not db.scalar(scope(select(Station).where(Station.id == station_id), user)):
         raise HTTPException(404, "场站不存在或不可访问")
     equipment = list(

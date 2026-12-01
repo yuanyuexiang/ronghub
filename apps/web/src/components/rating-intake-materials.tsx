@@ -22,7 +22,7 @@ export function RatingIntakeMaterials({
     <section className="rating-intake-materials" aria-label="申报材料填报清单">
       <h3>申报材料</h3>
       <p>
-        先选择场站并整理材料，保存后进入同一份申报继续核对、补充及提交。五类材料的正式必填要求待确认。
+        按材料类别上传文件。保存草稿后，可在同一份申报继续补充。五类材料的正式必填要求待确认。
       </p>
       <div className="rating-material-cards">
         {Object.entries(ratingMaterialCategories).map(([category, label]) => (

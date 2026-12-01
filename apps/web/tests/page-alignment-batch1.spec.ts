@@ -168,6 +168,9 @@ test("regulator process and both station result workspaces show actual events, p
         exact: true,
       });
       await expect(card).toContainText(fixture.name);
+      await expect(
+        card.getByRole("region", { name: "枪口状态快照", exact: true }),
+      ).toBeVisible();
       await expect(card).toContainText("5 星");
       await expect(card).toContainText("2027-12-31");
       await expect(
@@ -446,6 +449,54 @@ test("material draft receipt survives a detail read failure without creating a d
       page.getByRole("heading", { name: /^RATE-\d+ ·/ }),
     ).toBeVisible();
     expect(creates).toBe(1);
+  } finally {
+    clean(fixture.station_id);
+  }
+});
+
+test("operator submits the material form directly and finds the same application by station", async ({
+  page,
+}) => {
+  const fixture = createStation(true);
+  try {
+    await login(page, "operator_a");
+    await navigateWorkspace(page, "申报材料填报");
+    await pickStation(page, "评星场站", fixture);
+    await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
+      name: "direct-site-plan.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x01]),
+    });
+    const submitted = page.waitForResponse(
+      (response) =>
+        /\/ratings\/applications\/\d+\/actions$/.test(
+          new URL(response.url()).pathname,
+        ) && response.request().method() === "POST",
+    );
+    await page
+      .getByRole("button", { name: "提交申报审核", exact: true })
+      .click();
+    const result = await submitted;
+    expect(result.status()).toBe(200);
+    const application = await result.json();
+    expect(application.status).toBe("submitted");
+    await expect(
+      page.getByRole("link", { name: "direct-site-plan.zip", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "关闭评价详情", exact: true })
+      .click();
+    await navigateWorkspace(page, "评定进度查询");
+    await pickStation(page, "评定进度场站", fixture);
+    await page
+      .getByRole("button", { name: "查询星级记录", exact: true })
+      .click();
+    await page.getByRole("button", { name: "查看该场站最近匹配申报" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: new RegExp(`^RATE-${application.id} ·`),
+      }),
+    ).toBeVisible();
   } finally {
     clean(fixture.station_id);
   }

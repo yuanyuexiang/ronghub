@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useBusinessView } from "./business-view-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -68,6 +69,9 @@ export function SubsidyStatistics() {
   const [data, setData] = useState<ApiSchemas["StatisticPage"] | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState("");
+  const [drilldowns, setDrilldowns] = useState<
+    { draft: Filters; applied: Filters; label: string }[]
+  >([]);
   const [operators, setOperators] = useState<ApiSchemas["OperatorItem"][]>([]);
   const [operatorError, setOperatorError] = useState("");
   const [exporting, setExporting] = useState(false),
@@ -164,18 +168,65 @@ export function SubsidyStatistics() {
   }
   const device =
     applied?.dimension === "equipment" || applied?.dimension === "device_day";
+  const byOperator = applied?.dimension === "operator";
+  const canDrill = byOperator || applied?.dimension === "station";
+  const parent = drilldowns.at(-1);
+  function drillDown(row: ApiSchemas["StatisticRow"]) {
+    if (!applied) return;
+    const next: Filters = {
+      ...applied,
+      dimension: byOperator ? "station" : "device_day",
+      operator_id: String(row.operator_id),
+      station_id: row.station_id ? String(row.station_id) : applied.station_id,
+      page: 1,
+    };
+    setDrilldowns((history) => [
+      ...history,
+      { draft, applied, label: row.station_name || row.operator_name },
+    ]);
+    setExportError("");
+    setDraft(next);
+    setApplied(next);
+  }
+  function returnToSummary() {
+    const previous = parent;
+    if (!previous) return;
+    setDrilldowns((history) => history.slice(0, -1));
+    setExportError("");
+    setDraft(previous.draft);
+    setApplied(previous.applied);
+  }
   return (
     <section className="panel subsidy-statistics-panel" aria-label="补贴统计">
       <div className="panel-title">
         <div>
-          <h3>补贴统计</h3>
-          <p>运营商、场站及冻结设备明细 · 演示申请口径</p>
+          <h3>
+            {applied ? `${dimensions[applied.dimension]}补贴统计` : "补贴统计"}
+          </h3>
+          <p>按申请完整周期汇总核算电量与补贴金额</p>
         </div>
+        {parent && (
+          <button className="outline" type="button" onClick={returnToSummary}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            返回{dimensions[parent.applied.dimension]}统计
+          </button>
+        )}
       </div>
+      {drilldowns.length > 0 && (
+        <div className="statistics-drilldown-path" aria-label="当前统计范围">
+          {drilldowns.map(({ label }, index) => (
+            <span key={`${index}-${label}`}>
+              {index > 0 && <ChevronRight size={14} aria-hidden="true" />}
+              {label}
+            </span>
+          ))}
+        </div>
+      )}
       <form
         className="subsidy-statistics-filters"
         onSubmit={(event) => {
           event.preventDefault();
+          if (applied?.dimension !== draft.dimension) setDrilldowns([]);
           setApplied({ ...draft, page: 1 });
         }}
       >
@@ -285,7 +336,7 @@ export function SubsidyStatistics() {
             已应用：{applied.start_date} 至 {applied.end_date} ·{" "}
             {dimensions[applied.dimension]} · {statuses[applied.status]} ·{" "}
             {applied.operator_id
-              ? `运营商 #${applied.operator_id} · `
+              ? `${operators.find((row) => String(row.id) === applied.operator_id)?.name ?? `运营商 #${applied.operator_id}`} · `
               : "全部授权运营商 · "}
             {applied.station_id
               ? `场站 #${applied.station_id}`
@@ -344,12 +395,14 @@ export function SubsidyStatistics() {
               </p>
             )}
             <div className="table-wrap">
-              <table className="subsidy-statistics-table">
+              <table className="subsidy-statistics-table aligned-records">
                 <thead>
                   <tr>
                     {[
-                      "运营商 / 信用代码",
-                      "场站 / 来源编码",
+                      "运营商",
+                      ...(byOperator
+                        ? ["统一社会信用代码"]
+                        : ["场站 / 来源编码"]),
                       ...(device ? ["设备 / 冻结名称", "日期"] : []),
                       "申请数 / 设备日行数",
                       "核算电量 kWh",
@@ -357,6 +410,7 @@ export function SubsidyStatistics() {
                       ...(!device
                         ? ["系数后初算 ¥", "人工差额 ¥", "调整后金额 ¥"]
                         : []),
+                      ...(canDrill ? ["操作"] : []),
                     ].map((label) => (
                       <th key={label}>{label}</th>
                     ))}
@@ -367,18 +421,19 @@ export function SubsidyStatistics() {
                     <tr
                       key={`${row.operator_id}-${row.station_id}-${row.equipment_id}-${row.day}-${index}`}
                     >
-                      <td>
-                        {row.operator_name}
-                        <small>{row.credit_code || "信用代码未留存"}</small>
-                      </td>
-                      <td>
-                        {row.station_name || "全部匹配场站"}
-                        <small>
-                          {row.station_code
-                            ? `${row.source} / ${row.station_code}`
-                            : "按运营商汇总"}
-                        </small>
-                      </td>
+                      <td>{row.operator_name}</td>
+                      {byOperator ? (
+                        <td>{row.credit_code || "未留存"}</td>
+                      ) : (
+                        <td>
+                          {row.station_name || "未留存"}
+                          {row.station_code && (
+                            <small>
+                              {row.source} / {row.station_code}
+                            </small>
+                          )}
+                        </td>
+                      )}
                       {device && (
                         <>
                           <td>
@@ -402,11 +457,24 @@ export function SubsidyStatistics() {
                           <td>{row.adjusted_amount}</td>
                         </>
                       )}
+                      {canDrill && (
+                        <td>
+                          <button
+                            className="outline"
+                            type="button"
+                            onClick={() => drillDown(row)}
+                          >
+                            {byOperator ? "查看场站统计" : "查看设备日明细"}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                   {!data.items.length && (
                     <tr>
-                      <td colSpan={device ? 7 : 8}>该范围没有可汇总记录</td>
+                      <td colSpan={device ? 7 : canDrill ? 9 : 8}>
+                        该范围没有可汇总记录
+                      </td>
                     </tr>
                   )}
                 </tbody>

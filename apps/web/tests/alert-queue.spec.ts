@@ -94,18 +94,25 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
     await page
       .getByLabel("告警筛选类型", { exact: true })
       .selectOption("device_offline");
-    const now = new Date();
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01T00:00`;
-    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const eventDay = new Date(Date.now() - 86_400_000);
+    const month = `${eventDay.getFullYear()}-${String(eventDay.getMonth() + 1).padStart(2, "0")}-01T00:00`;
+    const next = new Date(eventDay.getFullYear(), eventDay.getMonth() + 1, 1);
     const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01T00:00`;
     await page.getByLabel("告警触发开始时间", { exact: true }).fill(month);
     await page.getByLabel("告警触发结束时间", { exact: true }).fill(end);
+    const filtered = page.waitForResponse(
+      (response) =>
+        response.ok() &&
+        new URL(response.url()).pathname.endsWith("/api/v1/alerts") &&
+        new URL(response.url()).searchParams.has("start_at"),
+    );
     await page
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
     await expect(
       page.getByText("告警第1页 · 共1条", { exact: true }),
     ).toBeVisible();
+    await filtered;
     // Editing draft conditions must not silently change the exported queried result.
     await page.getByLabel("告警筛选状态").selectOption("recovered");
     const downloadPromise = page.waitForEvent("download");

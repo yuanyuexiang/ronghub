@@ -192,6 +192,29 @@ test("device claim freezes historical evidence through materials review and disb
     await statistics
       .getByLabel("补贴统计结束日期", { exact: true })
       .fill("2026-11-02");
+    await statistics.getByRole("button", { name: "查询补贴统计" }).click();
+    await expect(
+      statistics.getByRole("columnheader", {
+        name: "统一社会信用代码",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await statistics
+      .getByRole("button", { name: "查看场站统计", exact: true })
+      .click();
+    await expect(
+      statistics.getByRole("heading", { name: "场站补贴统计", exact: true }),
+    ).toBeVisible();
+    await statistics
+      .getByRole("button", { name: "查看设备日明细", exact: true })
+      .click();
+    await expect(statistics.getByRole("row")).toHaveCount(3);
+    await statistics
+      .getByRole("button", { name: "返回场站统计", exact: true })
+      .click();
+    await statistics
+      .getByRole("button", { name: "返回运营商统计", exact: true })
+      .click();
     for (const dimension of [
       "operator",
       "station",

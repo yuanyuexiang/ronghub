@@ -99,3 +99,32 @@ def emit(db, event, rule, phase, message):
             )
         )
     return routing
+
+
+def opening_summary(db, event_ids):
+    """Return routing evidence for authorized event IDs without recipient fields."""
+    if not event_ids:
+        return {}
+    notices = {
+        event_id: created_at.isoformat()
+        for event_id, created_at in db.execute(
+            select(AlertNotice.event_id, AlertNotice.created_at).where(
+                AlertNotice.event_id.in_(event_ids), AlertNotice.phase == "opened"
+            )
+        )
+    }
+    routings = dict(
+        db.execute(
+            select(AlertNotificationRouting.event_id, AlertNotificationRouting.sms_status).where(
+                AlertNotificationRouting.event_id.in_(event_ids),
+                AlertNotificationRouting.phase == "opened",
+            )
+        ).all()
+    )
+    return {
+        event_id: {
+            "in_app_notice_at": notices.get(event_id),
+            "sms_plan_status": routings.get(event_id),
+        }
+        for event_id in event_ids
+    }

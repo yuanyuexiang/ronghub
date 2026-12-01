@@ -676,6 +676,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audits/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export */
+        get: operations["export_api_v1_audits_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/captcha": {
         parameters: {
             query?: never;
@@ -3832,6 +3849,8 @@ export interface components {
             configuration_evidence?: components["schemas"]["EventEvidence"] | null;
             /** Id */
             id: number;
+            /** In App Notice At */
+            in_app_notice_at?: string | null;
             /** Is Demo */
             is_demo: boolean;
             /** Last Observed At */
@@ -3851,6 +3870,8 @@ export interface components {
             /** Rule Id */
             rule_id: number;
             rule_snapshot: components["schemas"]["AlertRuleSnapshot"];
+            /** Sms Plan Status */
+            sms_plan_status?: ("not_requested" | "no_recipients" | "simulated" | "provider_disabled") | null;
             /** Station Id */
             station_id: number;
             /** Station Name */
@@ -3989,6 +4010,8 @@ export interface components {
             };
             /** Id */
             id: number;
+            /** Menu */
+            menu: string;
             /** Object Id */
             object_id: number | null;
             /**
@@ -4001,6 +4024,10 @@ export interface components {
         AuditPage: {
             /** Items */
             items: components["schemas"]["AuditItem"][];
+            /** Menus */
+            menus: {
+                [key: string]: string;
+            };
             /** Notice */
             notice: string;
             /** Page */
@@ -4350,6 +4377,15 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** CompanyEnergyRank */
+        CompanyEnergyRank: {
+            /** Kwh */
+            kwh: string;
+            /** Rank */
+            rank: number;
+            /** Source */
+            source: string;
+        };
         /** CompanyHistory */
         CompanyHistory: {
             /** Action */
@@ -4364,9 +4400,34 @@ export interface components {
         /** CompanyList */
         CompanyList: {
             /** Items */
-            items: components["schemas"]["CompanySummary"][];
+            items: components["schemas"]["CompanyListItem"][];
             /** Total */
             total: number;
+        };
+        /** CompanyListItem */
+        CompanyListItem: {
+            /** Admin Username */
+            admin_username?: string | null;
+            /** Credit Code */
+            credit_code: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Energy Ranks */
+            energy_ranks?: components["schemas"]["CompanyEnergyRank"][];
+            /** Enrolled At */
+            enrolled_at?: string | null;
+            /** Equipment Count */
+            equipment_count?: number | null;
+            /** Id */
+            id: number;
+            /** Modified At */
+            modified_at?: string | null;
+            /** Name */
+            name: string;
+            /** Station Count */
+            station_count?: number | null;
+            /** Version */
+            version: number;
         };
         /** CompanyProfile */
         CompanyProfile: {
@@ -7118,6 +7179,10 @@ export interface components {
             energy: components["schemas"]["PeriodEnergy"][] | null;
             /** Energy Trend */
             energy_trend: components["schemas"]["TrendStream"][] | null;
+            /** Equipment Types */
+            equipment_types: {
+                [key: string]: number;
+            };
             /**
              * Notice
              * @default 场站分布为当前授权台账状态，不反推历史库存或累计接入历史。订单按北京开始时间归属且仅汇总已完成的已知指标；日电量按业务日分来源独立统计，不互相补造，缺观测不填零。最近12个月截至所选日期，首月从月初起，末月可能未结束。企业审核计数只含留存的通过记录，不把旧台账当审核证明。
@@ -7185,6 +7250,8 @@ export interface components {
             latest_reply_at: string | null;
             /** Published At */
             published_at: string;
+            /** Pushed At */
+            pushed_at: string;
             /** Reply Count */
             reply_count: number;
             /** Title */
@@ -9703,10 +9770,30 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** StationConnectorSnapshot */
+        StationConnectorSnapshot: {
+            /** Available */
+            available: number;
+            /** Charging */
+            charging: number;
+            /** Fault */
+            fault: number;
+            /** Inventory Count */
+            inventory_count: number;
+            /** Observed Count */
+            observed_count: number;
+            /** Occupied */
+            occupied: number;
+            /** Offline */
+            offline: number;
+            /** Other */
+            other: number;
+        };
         /** StationDetail */
         StationDetail: {
             /** Address */
             address: string;
+            connector_snapshot?: components["schemas"]["StationConnectorSnapshot"] | null;
             /** Construction Site */
             construction_site: string;
             contact: components["schemas"]["Contact"] | null;
@@ -11012,6 +11099,10 @@ export interface operations {
             query?: {
                 page?: number;
                 q?: string;
+                role?: ("regulator" | "association" | "operator") | null;
+                enabled?: boolean | null;
+                role_profile_id?: number | null;
+                operator_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -14801,13 +14892,14 @@ export interface operations {
     search_api_v1_audits_get: {
         parameters: {
             query?: {
+                page?: number;
+                page_size?: number;
                 actor?: string;
                 action?: string;
+                menu?: string;
                 object_id?: number | null;
                 start_at?: string | null;
                 end_at?: string | null;
-                page?: number;
-                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -14822,6 +14914,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_api_v1_audits_export_get: {
+        parameters: {
+            query?: {
+                actor?: string;
+                action?: string;
+                menu?: string;
+                object_id?: number | null;
+                start_at?: string | null;
+                end_at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Login required or invalid credentials */
@@ -16344,6 +16519,8 @@ export interface operations {
             query?: {
                 q?: string;
                 credit_code?: string;
+                enabled?: boolean | null;
+                rank_date?: string | null;
                 page?: number;
             };
             header?: never;
@@ -16424,6 +16601,7 @@ export interface operations {
             query?: {
                 q?: string;
                 credit_code?: string;
+                enabled?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -17239,6 +17417,8 @@ export interface operations {
                 q?: string;
                 published_from?: string | null;
                 published_to?: string | null;
+                pushed_from?: string | null;
+                pushed_to?: string | null;
                 replied?: boolean | null;
             };
             header?: never;
@@ -17320,6 +17500,8 @@ export interface operations {
                 q?: string;
                 published_from?: string | null;
                 published_to?: string | null;
+                pushed_from?: string | null;
+                pushed_to?: string | null;
                 replied?: boolean | null;
             };
             header?: never;
@@ -23349,6 +23531,7 @@ export interface operations {
                 status?: string;
                 kind?: string;
                 record_id?: number | null;
+                station_id?: number | null;
                 page?: number;
                 page_size?: number;
                 submitted_from?: string | null;
@@ -23516,6 +23699,7 @@ export interface operations {
                 status?: string;
                 record_id?: number | null;
                 kind?: string;
+                station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
                 period_from?: string | null;
@@ -23601,6 +23785,7 @@ export interface operations {
                 status?: string;
                 record_id?: number | null;
                 kind?: string;
+                station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
                 period_from?: string | null;
@@ -26723,7 +26908,9 @@ export interface operations {
     };
     station_api_v1_stations__station_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_connector_snapshot?: boolean;
+            };
             header?: never;
             path: {
                 station_id: number;
@@ -27382,6 +27569,7 @@ export interface operations {
                 operator_id?: number | null;
                 granularity?: string;
                 dimension?: string;
+                layout?: "period" | "ranking";
             };
             header?: never;
             path?: never;
@@ -28962,12 +29150,12 @@ export interface operations {
     subsidy_list_api_v1_subsidy_claims_export_get: {
         parameters: {
             query?: {
-                station_id?: number | null;
                 application_year?: number | null;
                 q?: string;
                 status?: string;
                 record_id?: number | null;
                 kind?: string;
+                station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
                 period_from?: string | null;
@@ -29049,12 +29237,12 @@ export interface operations {
     subsidy_process_api_v1_subsidy_claims_process_export_get: {
         parameters: {
             query?: {
-                station_id?: number | null;
                 application_year?: number | null;
                 q?: string;
                 status?: string;
                 record_id?: number | null;
                 kind?: string;
+                station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
                 period_from?: string | null;

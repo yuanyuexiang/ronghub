@@ -1,6 +1,7 @@
 import csv
 import io
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
@@ -120,6 +121,7 @@ def export_analysis(
     operator_id: int | None = Query(None, ge=1, le=2147483647),
     granularity: str = "month",
     dimension: str = "station",
+    layout: Literal["period", "ranking"] = "period",
 ):
     if user.role not in {"regulator", "operator"}:
         raise HTTPException(403, "当前角色无权导出电量分析")
@@ -130,49 +132,88 @@ def export_analysis(
     ).model_dump()
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(
-        [
-            "周期",
-            "开始日期",
-            "结束日期",
-            "观测电量kWh",
-            "有记录场站日",
-            "应有场站日",
-            "观测同比%",
-            "同比不可用原因",
-            "观测环比%",
-            "环比不可用原因",
-            "口径",
-        ]
-    )
-    for period in data["timeline"]:
-        yoy = period["comparisons"]["year_over_year"]
-        pop = period["comparisons"]["period_over_period"]
+    if layout == "ranking":
+        rankings = data["dimension_ranking"]
+        if len(rankings) > 10000:
+            raise HTTPException(422, "统计分组超过10000条，请缩小查询范围")
         writer.writerow(
             [
-                csv_cell(v)
-                for v in [
-                    period["period"],
-                    period["start_date"],
-                    period["end_date"],
-                    period["kwh"],
-                    period["station_days"],
-                    period["expected_station_days"],
-                    yoy["observed_change_percent"],
-                    yoy["unavailable_reason"] or "",
-                    pop["observed_change_percent"],
-                    pop["unavailable_reason"] or "",
-                    data["basis"],
-                ]
+                "排名",
+                "统计维度",
+                "名称",
+                "观测电量kWh",
+                "当前场站数",
+                "当前接口数",
+                "台账额定功率kW",
+                "开始日期",
+                "结束日期",
+                "口径",
             ]
         )
-    result = csv_response(buffer.getvalue(), "ronghub-energy-analysis.csv")
+        for index, row in enumerate(rankings, 1):
+            writer.writerow(
+                [
+                    csv_cell(value)
+                    for value in [
+                        index if row["kwh"] is not None else None,
+                        dimension,
+                        row["name"],
+                        row["kwh"],
+                        row["station_count"],
+                        row["connectors"],
+                        row["power_kw"],
+                        start_date,
+                        end_date,
+                        data["basis"],
+                    ]
+                ]
+            )
+        filename = "ronghub-energy-ranking.csv"
+    else:
+        writer.writerow(
+            [
+                "周期",
+                "开始日期",
+                "结束日期",
+                "观测电量kWh",
+                "有记录场站日",
+                "应有场站日",
+                "观测同比%",
+                "同比不可用原因",
+                "观测环比%",
+                "环比不可用原因",
+                "口径",
+            ]
+        )
+        for period in data["timeline"]:
+            yoy = period["comparisons"]["year_over_year"]
+            pop = period["comparisons"]["period_over_period"]
+            writer.writerow(
+                [
+                    csv_cell(v)
+                    for v in [
+                        period["period"],
+                        period["start_date"],
+                        period["end_date"],
+                        period["kwh"],
+                        period["station_days"],
+                        period["expected_station_days"],
+                        yoy["observed_change_percent"],
+                        yoy["unavailable_reason"] or "",
+                        pop["observed_change_percent"],
+                        pop["unavailable_reason"] or "",
+                        data["basis"],
+                    ]
+                ]
+            )
+        filename = "ronghub-energy-analysis.csv"
+    result = csv_response(buffer.getvalue(), filename)
     db.add(
         Audit(
             user_id=user.id,
             action="statistics.export",
             detail={
-                "kind": "period_analysis",
+                "kind": "energy_ranking" if layout == "ranking" else "period_analysis",
                 "start_date": str(start_date),
                 "end_date": str(end_date),
                 "district": district,

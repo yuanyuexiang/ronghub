@@ -71,7 +71,12 @@ def test_export_matches_category_list_and_scopes_without_phone_data(setup, accou
             assert listing.status_code == 200
             assert listing.json()["total"] == len(rows) - 1
             if index != 2:
-                assert rows[1][1].startswith("'=") and rows[1][-2] == "manual_demo_v1"
+                exported = dict(zip(*rows, strict=True))
+                assert exported["场站"].startswith("'=")
+                assert exported["来源依据"] == "manual_demo_v1"
+                listed = listing.json()["items"][0]
+                assert exported["站内通知生成时间"] == (listed["in_app_notice_at"] or "")
+                assert exported["短信路由状态"] == (listed["sms_plan_status"] or "")
             assert (
                 client.get(
                     "/api/v1/alerts/export",

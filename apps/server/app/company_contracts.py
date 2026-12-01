@@ -21,8 +21,21 @@ class CompanySummary(BaseModel):
     version: int = Field(ge=1)
 
 
+class CompanyEnergyRank(BaseModel):
+    source: str
+    rank: int
+    kwh: str
+
+
+class CompanyListItem(CompanySummary):
+    admin_username: str | None = None
+    enrolled_at: str | None = None
+    modified_at: str | None = None
+    energy_ranks: list[CompanyEnergyRank] = Field(default_factory=list)
+
+
 class CompanyList(BaseModel):
-    items: list[CompanySummary]
+    items: list[CompanyListItem]
     total: int = Field(ge=0)
 
 

@@ -370,6 +370,10 @@ def test_operator_notice_inbox_combines_visible_notices_and_own_replies(accounts
         assert rows[general_id]["reply_count"] == 1
         assert rows[general_id]["latest_reply_at"] == stamp.isoformat()
         assert rows[targeted_id]["latest_reply_at"] is None
+        assert rows[targeted_id]["pushed_at"] == published.isoformat()
+        assert rows[legacy_id]["pushed_at"] == published.isoformat()
+        by_push = {"q": prefix, "pushed_from": "2026-11-20", "pushed_to": "2026-11-20"}
+        assert own.get(path, params=by_push).json()["total"] == 3
         assert own.get(path, params={**params, "replied": True}).json()["total"] == 1
         assert own.get(path, params={**params, "replied": False}).json()["total"] == 2
         other_ids = {row["article_id"] for row in other.get(path, params=params).json()["items"]}
@@ -379,7 +383,7 @@ def test_operator_notice_inbox_combines_visible_notices_and_own_replies(accounts
         assert regulator.get(path, params=params).status_code == 403
         assert regulator.get(path + "/export", params=params).status_code == 403
         assert own.get("/api/v1/content/notice-records/export").status_code == 403
-        exported = own.get(path + "/export", params={**params, "replied": False})
+        exported = own.get(path + "/export", params={**by_push, "replied": False})
         assert exported.status_code == 200, exported.text
         assert prefix + "-targeted" in exported.text and prefix + "-legacy" in exported.text
         for private in ("confidential", prefix + "-outside", prefix + "-general"):

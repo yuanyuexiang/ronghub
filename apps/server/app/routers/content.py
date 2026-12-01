@@ -225,6 +225,8 @@ class OperatorNoticeFilters(BaseModel):
     q: str = Field("", max_length=150)
     published_from: date | None = None
     published_to: date | None = None
+    pushed_from: date | None = None
+    pushed_to: date | None = None
     replied: bool | None = None
 
 
@@ -244,15 +246,22 @@ def operator_notice_rows(user, filters):
         .group_by(ArticleReply.article_id)
         .subquery()
     )
+    pushed_at = func.coalesce(NoticeDelivery.scheduled_at, Article.published_at)
     stmt = content.visible(
         select(
             Article.id.label("article_id"),
             Article.title,
             Article.published_at,
+            pushed_at.label("pushed_at"),
             func.coalesce(replies.c.reply_count, 0).label("reply_count"),
             replies.c.latest_reply_at,
         )
         .outerjoin(replies, replies.c.article_id == Article.id)
+        .outerjoin(
+            NoticeDelivery,
+            (NoticeDelivery.article_id == Article.id)
+            & (NoticeDelivery.operator_id == user.operator_id),
+        )
         .where(Article.kind == "notice"),
         user,
     )
@@ -264,9 +273,10 @@ def operator_notice_rows(user, filters):
             if filters.replied
             else replies.c.reply_count.is_(None)
         )
-    return apply_beijing_days(
+    stmt = apply_beijing_days(
         stmt, Article.published_at, filters.published_from, filters.published_to
     )
+    return apply_beijing_days(stmt, pushed_at, filters.pushed_from, filters.pushed_to)
 
 
 @router.get("/operator-notices", response_model=OperatorNoticePage)
@@ -280,7 +290,7 @@ def operator_notices(
     stmt = operator_notice_rows(user, filters)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(
-        stmt.order_by(Article.published_at.desc(), Article.id.desc())
+        stmt.order_by(stmt.selected_columns.pushed_at.desc(), Article.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
@@ -290,6 +300,7 @@ def operator_notices(
                 "article_id": row.article_id,
                 "title": row.title,
                 "published_at": row.published_at.isoformat(),
+                "pushed_at": row.pushed_at.isoformat(),
                 "reply_count": row.reply_count,
                 "latest_reply_at": row.latest_reply_at.isoformat() if row.latest_reply_at else None,
             }
@@ -309,17 +320,23 @@ def operator_notices(
 def export_operator_notices(user: SnapshotActor, db: SnapshotDB, filters: NoticeFilters):
     require(db, user, "content.read")
     require(db, user, "content.notice_export")
+    stmt = operator_notice_rows(user, filters)
     rows = db.execute(
-        operator_notice_rows(user, filters)
-        .order_by(Article.published_at.desc(), Article.id.desc())
-        .limit(10001)
+        stmt.order_by(stmt.selected_columns.pushed_at.desc(), Article.id.desc()).limit(10001)
     ).all()
     return metadata_csv(
         db,
         user,
         "content.operator-notices.export",
         "ronghub-operator-notices.csv",
-        ["通知编号", "通知标题", "站内生效时间(带时区)", "回复条数", "最近回复时间(带时区)"],
+        [
+            "通知编号",
+            "通知标题",
+            "站内生效时间(带时区)",
+            "站内推送时间(带时区)",
+            "回复条数",
+            "最近回复时间(带时区)",
+        ],
         rows,
     )
 

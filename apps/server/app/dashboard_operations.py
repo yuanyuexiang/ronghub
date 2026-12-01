@@ -62,6 +62,7 @@ class OperationsDashboard(BaseModel):
     current_stations: int
     current_equipment: int
     current_equipment_power_kw: DecimalText
+    equipment_types: dict[str, int]
     operators_with_stations: int
     approved_company_records: int | None
     statuses: list[StockGroup]
@@ -234,10 +235,11 @@ def report(db, user, period, point):
             for source, values in sources.items()
         ]
     equipment_stock = db.execute(
-        select(func.count(Equipment.id), func.coalesce(func.sum(Equipment.power_kw), 0)).where(
-            Equipment.station_id.in_(select(stock.c.id))
-        )
-    ).one()
+        select(Equipment.equipment_type, func.count(Equipment.id), func.sum(Equipment.power_kw))
+        .where(Equipment.station_id.in_(select(stock.c.id)))
+        .group_by(Equipment.equipment_type)
+    ).all()
+    equipment_types = {kind or "unknown": count for kind, count, _ in equipment_stock}
     return OperationsDashboard(
         period=period,
         period_date=point,
@@ -246,8 +248,11 @@ def report(db, user, period, point):
         start_at=start.isoformat(),
         end_at=end.isoformat(),
         current_stations=total,
-        current_equipment=equipment_stock[0],
-        current_equipment_power_kw=str(equipment_stock[1]),
+        current_equipment=sum(equipment_types.values()),
+        current_equipment_power_kw=str(
+            sum((power for _, _, power in equipment_stock), Decimal("0.00"))
+        ),
+        equipment_types=equipment_types,
         operators_with_stations=db.scalar(select(func.count(func.distinct(stock.c.operator_id)))),
         approved_company_records=db.scalar(
             select(func.count(func.distinct(Registration.operator_id))).where(

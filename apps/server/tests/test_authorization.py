@@ -61,6 +61,19 @@ def test_capability_revocation_and_bounded_delegation(accounts, staff, business_
             ).status_code
             == 200
         )
+        linked = reg.get(
+            "/api/v1/accounts",
+            params={"role_profile_id": readonly["id"], "role": "operator", "enabled": "true"},
+        )
+        assert linked.status_code == 200
+        assert [item["id"] for item in linked.json()["items"]] == [uid]
+        assert (
+            reg.get(
+                "/api/v1/accounts",
+                params={"role_profile_id": readonly["id"], "role": "association"},
+            ).json()["total"]
+            == 0
+        )
         assert op.get("/api/v1/auth/me").status_code == 401
         oh = login(op, names[0])
         assert op.get("/api/v1/applications").status_code == 200

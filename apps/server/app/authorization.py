@@ -6,6 +6,7 @@ from app.models import RoleProfile
 
 LABELS = {
     "audits.read": "操作日志检索",
+    "audits.export": "操作日志导出",
     "registrations.read": "企业注册查看",
     "registrations.review": "企业注册审核",
     "stations.read": "场站查看",
@@ -344,7 +345,7 @@ def request_capability(request):
     if head == "registrations":
         return "registrations.read" if read else "registrations.review"
     if head == "audits":
-        return "audits.read"
+        return "audits.export" if len(parts) > 1 and parts[1] == "export" else "audits.read"
     if head == "staff-applications":
         return "accounts.manage"
     if head == "accounts":

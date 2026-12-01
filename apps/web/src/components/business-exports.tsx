@@ -40,7 +40,13 @@ export function BusinessExports({
         params: {
           query: {
             ...businessDateParams(query, module === "subsidy"),
-            ...(module === "subsidy" ? subsidyQueueParams(query) : {}),
+            ...(module === "subsidy"
+              ? subsidyQueueParams(query)
+              : {
+                  station_id: query.station_id
+                    ? Number(query.station_id)
+                    : undefined,
+                }),
             q: query.q,
             status: query.status,
             record_id: query.record_id ? Number(query.record_id) : undefined,

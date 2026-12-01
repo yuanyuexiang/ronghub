@@ -43,8 +43,16 @@ def filters(
     status: str = Query("", max_length=30),
     record_id: int | None = Query(None, ge=1, le=9223372036854775807),
     kind: str = Query("", max_length=30),
+    station_id: int | None = Query(None, ge=1, le=2147483647),
 ):
-    return {"q": q, "status": status, "record_id": record_id, "kind": kind, "dates": dates}
+    return {
+        "q": q,
+        "status": status,
+        "record_id": record_id,
+        "kind": kind,
+        "dates": dates,
+        "station_id": station_id,
+    }
 
 
 Filters = Annotated[dict, Depends(filters)]
@@ -52,10 +60,9 @@ Filters = Annotated[dict, Depends(filters)]
 
 def subsidy_filters(
     params: Filters,
-    station_id: int | None = Query(None, ge=1, le=2147483647),
     application_year: int | None = Query(None, ge=2000, le=9998),
 ):
-    return {**params, "station_id": station_id, "application_year": application_year}
+    return {**params, "application_year": application_year}
 
 
 SubsidyFilters = Annotated[dict, Depends(subsidy_filters)]
@@ -75,7 +82,13 @@ def statement(user, params, module):
             application_year=params["application_year"],
         )
     return applications_statement(
-        user, params["q"], params["status"], params["record_id"], params["kind"], params["dates"]
+        user,
+        params["q"],
+        params["status"],
+        params["record_id"],
+        params["kind"],
+        params["dates"],
+        station_id=params["station_id"],
     )
 
 

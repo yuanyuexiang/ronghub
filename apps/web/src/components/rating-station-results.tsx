@@ -4,7 +4,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { StationPicker } from "./station-picker";
-import { EnergyHistory } from "./station-observations";
+import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
 import { RatingPublications, resultStates } from "./rating-publications";
 
 type Station = ApiSchemas["StationDetail"];
@@ -46,7 +46,10 @@ export function RatingStationResults({
     (async () => {
       const [profile, publication, operators] = await Promise.all([
         typedApi.GET("/api/v1/stations/{station_id}", {
-          params: { path: { station_id: stationId } },
+          params: {
+            path: { station_id: stationId },
+            query: { include_connector_snapshot: true },
+          },
           signal: controller.signal,
           cache: "no-store",
         }),
@@ -183,13 +186,7 @@ export function RatingStationResults({
                       </dd>
                     </div>
                   </dl>
-                  <div className="rating-live-states" aria-label="枪口状态">
-                    <span>占用 · 待实时来源</span>
-                    <span>充电 · 待实时来源</span>
-                    <span>空闲 · 待实时来源</span>
-                    <span>离线 · 待实时来源</span>
-                    <span>故障 · 待实时来源</span>
-                  </div>
+                  <ConnectorSnapshot snapshot={station.connector_snapshot} />
                 </div>
                 <div className="rating-station-grade">
                   <span>评审总分</span>

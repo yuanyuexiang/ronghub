@@ -25,6 +25,18 @@ import { useEffect, useId, useState } from "react";
 import type { AlertWorkspaceView } from "./workspace-navigation";
 type Rule = ApiSchemas["LegacyAlertRule"];
 type Event = ApiSchemas["AlertDetail"];
+const smsPlanLabels = {
+  not_requested: "未配置发送",
+  no_recipients: "无接收人",
+  simulated: "模拟记录",
+  provider_disabled: "渠道未接通",
+};
+const alertClock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
 export function AlertPanel({
   role,
   csrf,
@@ -440,12 +452,13 @@ export function AlertPanel({
                   <tr>
                     {[
                       "事件编号",
-                      "监测对象",
+                      "告警原因 / 监测对象",
                       "场站 / 企业",
                       "状态",
                       "累计异常样本",
                       "最后值",
-                      "最近观测",
+                      "首次触发（北京）",
+                      "通知状态",
                       "操作",
                     ].map((h) => (
                       <th
@@ -465,7 +478,12 @@ export function AlertPanel({
                   {events.map((e) => (
                     <tr key={e.id}>
                       <td>ALERT-{e.id}</td>
-                      <td>{e.target}</td>
+                      <td>
+                        {e.rule_snapshot.metric}
+                        <small className="alert-row-metadata">
+                          {e.target} · {e.rule_snapshot.code}
+                        </small>
+                      </td>
                       <td>
                         {e.station_name}
                         <br />
@@ -486,9 +504,22 @@ export function AlertPanel({
                         {e.last_value} {e.rule_snapshot.unit}
                       </td>
                       <td>
-                        {new Date(e.last_observed_at).toLocaleString("zh-CN", {
-                          timeZone: "Asia/Shanghai",
-                        })}
+                        {alertClock.format(new Date(e.opened_at))}
+                        <small className="alert-row-metadata">
+                          最近观测{" "}
+                          {alertClock.format(new Date(e.last_observed_at))}
+                        </small>
+                      </td>
+                      <td>
+                        <span>
+                          {e.in_app_notice_at ? "站内已生成" : "无站内通知记录"}
+                        </span>
+                        <small className="alert-row-metadata">
+                          短信 ·{" "}
+                          {e.sms_plan_status
+                            ? smsPlanLabels[e.sms_plan_status]
+                            : "无发送记录"}
+                        </small>
                       </td>
                       <td>
                         <button

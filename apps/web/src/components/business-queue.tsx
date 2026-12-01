@@ -105,6 +105,7 @@ export async function loadRatingQueue(query: QueueQuery, signal: AbortSignal) {
       query: {
         ...params(query),
         kind: query.kind,
+        station_id: query.station_id ? Number(query.station_id) : undefined,
         ...businessDateParams(query, false),
       },
     },
@@ -272,7 +273,7 @@ export function QueueFilters({
   busy,
   onSearch,
   period = false,
-  stationSelection = false,
+  stationSelection,
   applicationYear = false,
 }: {
   queue: Controls;
@@ -282,7 +283,7 @@ export function QueueFilters({
   busy: boolean;
   onSearch: () => void;
   period?: boolean;
-  stationSelection?: boolean;
+  stationSelection?: string;
   applicationYear?: boolean;
 }) {
   const { setDraft } = queue;
@@ -325,7 +326,7 @@ export function QueueFilters({
       >
         {stationSelection && (
           <StationPicker
-            label="补贴申请场站"
+            label={stationSelection}
             allowAll
             compact
             value={queue.draft.station_id || ""}

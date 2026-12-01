@@ -484,7 +484,9 @@ export function SubsidyPanel({
           <QueueFilters
             queue={queue}
             label="补贴"
-            stationSelection={role === "operator" && canPickStation}
+            stationSelection={
+              role === "operator" && canPickStation ? "补贴申请场站" : undefined
+            }
             applicationYear={role === "operator"}
             period
             statuses={statuses}

@@ -16,6 +16,16 @@ const kinds: Record<string, string> = {
   mixed: "充换电混合",
   unknown: "类型未提供",
 };
+const equipmentKinds = [
+  ["ac", "交流"],
+  ["dc", "直流"],
+  ["ac_dc", "交直流"],
+  ["wireless", "无线"],
+  ["ordered", "有序"],
+  ["v2g", "V2G"],
+  ["other", "其他"],
+  ["unknown", "类型未提供"],
+] as const;
 const noLabels: Record<string, string> = {};
 const number = (value: string | null) =>
   value == null
@@ -194,6 +204,21 @@ export function DashboardOperations({
                 <p className="muted">
                   台账额定功率 {number(data.current_equipment_power_kw)} kW
                 </p>
+                {data.current_equipment > 0 && (
+                  <ul
+                    className="operations-equipment-types"
+                    aria-label="台账设备类型"
+                  >
+                    {equipmentKinds.map(([key, label]) => {
+                      const count = data.equipment_types[key];
+                      return count ? (
+                        <li key={key}>
+                          {label} {count}台
+                        </li>
+                      ) : null;
+                    })}
+                  </ul>
+                )}
               </article>
               <article>
                 <span>有场站的运营商</span>

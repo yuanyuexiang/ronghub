@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.account_contracts import (
     ManagedAccountList,
     ManagedAccountResponse,
+    Role,
     RoleCatalogResponse,
     RoleOptionsResponse,
     RoleProfileResponse,
@@ -248,13 +249,25 @@ def account_output(db, u):
 def accounts(
     user: SnapshotActor,
     db: SnapshotDB,
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=2147483647),
     q: str = Query("", max_length=100),
+    role: Role | None = None,
+    enabled: bool | None = None,
+    role_profile_id: int | None = Query(None, ge=1, le=2147483647),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
 ):
     admin(user)
     stmt = accounts_scope(select(User), user)
-    if q:
-        stmt = stmt.where(User.username.ilike("%" + q + "%"))
+    if q.strip():
+        stmt = stmt.where(User.username.icontains(q.strip(), autoescape=True))
+    for column, value in (
+        (User.role, role),
+        (User.enabled, enabled),
+        (User.role_profile_id, role_profile_id),
+        (User.operator_id, operator_id),
+    ):
+        if value is not None:
+            stmt = stmt.where(column == value)
     return {
         "items": [
             account_output(db, u)

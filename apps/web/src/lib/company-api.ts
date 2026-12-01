@@ -9,7 +9,13 @@ function result<T>(response: { data?: T; error?: unknown }): T {
 export function companyApi(csrf: string) {
   const headers = { "x-csrf-token": csrf };
   return {
-    async list(query: { q: string; credit_code: string; page: number }) {
+    async list(query: {
+      q: string;
+      credit_code: string;
+      enabled?: boolean;
+      rank_date?: string;
+      page: number;
+    }) {
       return result(
         await typedApi.GET("/api/v1/companies", {
           cache: "no-store",
@@ -25,7 +31,10 @@ export function companyApi(csrf: string) {
         }),
       );
     },
-    async edit(company_id: number, body: ApiSchemas["app__routers__companies__ProfileInput"]) {
+    async edit(
+      company_id: number,
+      body: ApiSchemas["app__routers__companies__ProfileInput"],
+    ) {
       return result(
         await typedApi.PATCH("/api/v1/companies/{company_id}", {
           headers,

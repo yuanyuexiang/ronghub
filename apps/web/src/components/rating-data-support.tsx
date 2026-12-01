@@ -5,7 +5,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { businessStates } from "./station-map-types";
 import { StationPicker } from "./station-picker";
-import { EnergyHistory } from "./station-observations";
+import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
 import { StationDetail } from "./station-detail";
 
 /** Reuse the source-separated, authorized station history rather than estimating daily facts. */
@@ -103,7 +103,10 @@ function StationSupportProfile({ stationId }: { stationId: number }) {
     setError("");
     typedApi
       .GET("/api/v1/stations/{station_id}", {
-        params: { path: { station_id: stationId } },
+        params: {
+          path: { station_id: stationId },
+          query: { include_connector_snapshot: true },
+        },
         signal: c.signal,
         cache: "no-store",
       })
@@ -127,21 +130,24 @@ function StationSupportProfile({ stationId }: { stationId: number }) {
         </p>
       )}
       {profile ? (
-        <dl className="station-summary-grid">
-          {[
-            ["场站编号", profile.external_id],
-            ["场站名称", profile.name],
-            ["所属区域", profile.district],
-            ["详细地址", profile.address],
-            ["业务状态", businessStates[profile.status] ?? profile.status],
-            ["额定功率", `${profile.power_kw} kW`],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value || "未提供"}</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <dl className="station-summary-grid">
+            {[
+              ["场站编号", profile.external_id],
+              ["场站名称", profile.name],
+              ["所属区域", profile.district],
+              ["详细地址", profile.address],
+              ["业务状态", businessStates[profile.status] ?? profile.status],
+              ["额定功率", `${profile.power_kw} kW`],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value || "未提供"}</dd>
+              </div>
+            ))}
+          </dl>
+          <ConnectorSnapshot snapshot={profile.connector_snapshot} />
+        </>
       ) : (
         !error && <p role="status">正在读取场站概况…</p>
       )}

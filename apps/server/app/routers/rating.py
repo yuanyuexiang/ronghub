@@ -193,7 +193,9 @@ def create_standard(body: StandardInput, user: Actor, db: DB, request: Request):
     return result
 
 
-def applications_statement(user, q="", status="", record_id=None, kind="", dates=None):
+def applications_statement(
+    user, q="", status="", record_id=None, kind="", dates=None, *, station_id=None
+):
     if status not in {
         "",
         "draft",
@@ -238,6 +240,8 @@ def applications_statement(user, q="", status="", record_id=None, kind="", dates
         stmt = stmt.where(RatingApplication.kind == kind)
     if record_id is not None:
         stmt = stmt.where(RatingApplication.id == record_id)
+    if station_id is not None:
+        stmt = stmt.where(RatingApplication.station_id == station_id)
     return apply_dates(stmt, RatingApplication, dates)
 
 
@@ -424,10 +428,11 @@ def applications(
     status: str = Query("", max_length=30),
     kind: str = Query("", max_length=30),
     record_id: int | None = Query(None, ge=1, le=9223372036854775807),
+    station_id: int | None = Query(None, ge=1, le=2147483647),
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
 ):
-    stmt = applications_statement(user, q, status, record_id, kind, dates)
+    stmt = applications_statement(user, q, status, record_id, kind, dates, station_id=station_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(
         stmt.add_columns(Station.external_id)

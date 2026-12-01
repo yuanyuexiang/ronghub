@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
-from app import alerts
+from app import alert_notifications, alerts
 from app.alert_queries import Category
 from app.alert_queries import query as event_query
 from app.authorization import require
@@ -75,6 +75,7 @@ def export(
     rows = db.execute(stmt.order_by(AlertEvent.id.desc()).limit(10001)).all()
     if len(rows) > 10000:
         raise HTTPException(422, "结果超过10000条，请缩小时间或筛选范围")
+    opening = alert_notifications.opening_summary(db, [event.id for event, _, _ in rows])
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(
@@ -99,6 +100,8 @@ def export(
             "历史最高等级",
             "来源依据",
             "演示标识",
+            "站内通知生成时间",
+            "短信路由状态",
         ]
     )
     for event, station, operator in rows:
@@ -129,6 +132,8 @@ def export(
                     evidence.get("highest_level"),
                     latest.get("source_basis", "legacy_unknown"),
                     event.is_demo,
+                    opening[event.id]["in_app_notice_at"],
+                    opening[event.id]["sms_plan_status"],
                 ]
             ]
         )

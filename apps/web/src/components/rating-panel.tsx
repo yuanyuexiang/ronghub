@@ -171,6 +171,19 @@ export function RatingPanel({
     [showBuilder, setShowBuilder] = useState(false),
     [builderSeed, setBuilderSeed] = useState<Standard | undefined>(undefined);
   const busy = operationBusy || standardBusy;
+  const intakeBlocked =
+    busy ||
+    materialBusy ||
+    !sid ||
+    !standardId ||
+    !standards.some(
+      (entry) =>
+        String(entry.id) === standardId &&
+        entry.enabled &&
+        entry.activation_state !== "scheduled" &&
+        entry.rules.indicators?.length &&
+        entry.rules.thresholds?.length,
+    );
   async function run(fn: () => Promise<void>) {
     if (busy || materialBusy) return;
     setBusy(true);
@@ -229,6 +242,69 @@ export function RatingPanel({
         ),
       );
       setComment("");
+    });
+  }
+  async function saveIntake(submitForReview: boolean) {
+    await run(async () => {
+      const application =
+        intakeReceipt !== null
+          ? await api.detail(intakeReceipt)
+          : await api.create({
+              station_id: Number(sid),
+              kind: "initial",
+              standard_id: Number(standardId),
+              scores,
+              evidence_note: note,
+            });
+      const id = application.id;
+      setIntakeReceipt(id);
+      try {
+        for (const [category, file] of Object.entries(intakeFiles)) {
+          const form = new FormData();
+          form.set("file", file);
+          form.set("category", category);
+          const response = await typedApi.POST(
+            "/api/v1/ratings/applications/{application_id}/attachments",
+            {
+              params: { path: { application_id: id } },
+              headers: { "x-csrf-token": csrf },
+              body: { file: file.name, category },
+              bodySerializer: () => form,
+            },
+          );
+          if (!response.data)
+            throw Error(apiError(response.error, "材料上传未完成"));
+          setIntakeFiles((files) => {
+            const pending = { ...files };
+            delete pending[category];
+            return pending;
+          });
+        }
+        if (submitForReview) {
+          const draft = await api.detail(id);
+          await api.action(id, {
+            action: "submit",
+            version: draft.version,
+            comment: "",
+            scores: {},
+          });
+        }
+      } catch (reason) {
+        const message = reason instanceof Error ? reason.message : "请重试";
+        throw Error(
+          `申报 RATE-${id} 已留存，请在详情核对材料和办理状态。 ${message}`,
+        );
+      } finally {
+        if (Object.keys(intakeFiles).length)
+          setIntakeMaterialRevision((value) => value + 1);
+        const current = await api.detail(id);
+        showDetail(current);
+        setComment("");
+        setIntakeReceipt(null);
+        setIntakeFiles({});
+        await load();
+        queue.reset();
+      }
     });
   }
   async function act(action: string) {
@@ -509,53 +585,10 @@ export function RatingPanel({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run(async () => {
-                    const a =
-                      intakeReceipt !== null
-                        ? await api.detail(intakeReceipt)
-                        : await api.create({
-                            station_id: Number(sid),
-                            kind: "initial",
-                            standard_id: Number(standardId),
-                            scores,
-                            evidence_note: note,
-                          });
-                    setIntakeReceipt(a.id);
-                    showDetail(await api.detail(a.id));
-                    try {
-                      for (const [category, file] of Object.entries(
-                        intakeFiles,
-                      )) {
-                        const form = new FormData();
-                        form.set("file", file);
-                        form.set("category", category);
-                        const response = await typedApi.POST(
-                          "/api/v1/ratings/applications/{application_id}/attachments",
-                          {
-                            params: { path: { application_id: a.id } },
-                            headers: { "x-csrf-token": csrf },
-                            body: { file: file.name, category },
-                            bodySerializer: () => form,
-                          },
-                        );
-                        if (!response.data)
-                          throw Error(
-                            apiError(
-                              response.error,
-                              `草稿 RATE-${a.id} 已保存，材料上传未完成，请在该草稿继续补充。`,
-                            ),
-                          );
-                      }
-                    } finally {
-                      if (Object.keys(intakeFiles).length)
-                        setIntakeMaterialRevision((value) => value + 1);
-                      setIntakeFiles({});
-                      setIntakeReceipt(null);
-                      await load();
-                      queue.reset();
-                      showDetail(await api.detail(a.id));
-                    }
-                  });
+                  const submitter = (e.nativeEvent as SubmitEvent).submitter;
+                  const submitForReview =
+                    canSubmit && submitter?.getAttribute("value") === "submit";
+                  void saveIntake(submitForReview);
                 }}
               >
                 {intakeReceipt !== null && (
@@ -571,8 +604,7 @@ export function RatingPanel({
                   <div className="rating-intake-heading">
                     <h3>申报场站</h3>
                     <p>
-                      步骤 1 选择场站 → 步骤 2 整理材料 → 步骤 3
-                      保存草稿，核对后提交审核
+                      选择场站和评价标准，上传材料后即可提交审核，也可先保存草稿。
                     </p>
                   </div>
                   <div className="business-form rating-station-selection">
@@ -599,7 +631,6 @@ export function RatingPanel({
                             value={s.id}
                             disabled={
                               !s.enabled ||
-                              s.activation_state === "scheduled" ||
                               s.activation_state === "scheduled" ||
                               !s.rules.indicators?.length ||
                               !s.rules.thresholds?.length
@@ -675,18 +706,30 @@ export function RatingPanel({
                 <div className="rating-intake-submit">
                   <button
                     type="submit"
-                    className="primary"
+                    value="draft"
+                    className={
+                      canSubmit && intakeReceipt === null
+                        ? "outline"
+                        : "primary"
+                    }
                     disabled={
-                      busy ||
-                      !sid ||
-                      !standardId ||
-                      !selected?.rules.indicators?.length ||
-                      !selected?.enabled ||
-                      selected.activation_state === "scheduled"
+                      intakeReceipt !== null
+                        ? busy || materialBusy
+                        : intakeBlocked
                     }
                   >
                     {intakeReceipt !== null ? "继续已保存草稿" : "保存评星草稿"}
                   </button>
+                  {canSubmit && intakeReceipt === null && (
+                    <button
+                      type="submit"
+                      value="submit"
+                      className="primary"
+                      disabled={intakeBlocked}
+                    >
+                      提交申报审核
+                    </button>
+                  )}
                 </div>
               </form>
             )}
@@ -744,6 +787,22 @@ export function RatingPanel({
               </h2>
             </div>
             <div className="action-row">
+              {role === "operator" &&
+                view === "applications" &&
+                queue.query.station_id &&
+                !queue.loading &&
+                !queue.error &&
+                queue.query.page === 1 &&
+                apps[0] && (
+                  <button
+                    className="outline"
+                    type="button"
+                    disabled={busy || materialBusy}
+                    onClick={() => void open(apps[0].id)}
+                  >
+                    查看该场站最近匹配申报
+                  </button>
+                )}
               <button
                 className="outline"
                 disabled={materialBusy}
@@ -768,6 +827,11 @@ export function RatingPanel({
             label="星级"
             statuses={statuses}
             kinds={kinds}
+            stationSelection={
+              role === "operator" && view === "applications" && canStations
+                ? "评定进度场站"
+                : undefined
+            }
             busy={busy || materialBusy}
             onSearch={() => setDetail(null)}
           />

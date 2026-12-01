@@ -62,7 +62,19 @@ class StationPage(BaseModel):
     page_size: int
 
 
+class StationConnectorSnapshot(BaseModel):
+    inventory_count: int
+    observed_count: int
+    occupied: int
+    charging: int
+    available: int
+    offline: int
+    fault: int
+    other: int
+
+
 class StationDetail(BaseModel):
+    connector_snapshot: StationConnectorSnapshot | None = None
     source_first_reported_at: str | None
     facilities: StationFacilities
     contact_accessible: bool
@@ -127,6 +139,7 @@ class AuditItem(BaseModel):
     id: int
     actor: str
     action: str
+    menu: str
     object_id: int | None
     created_at: str
     result: Literal["committed"]
@@ -135,6 +148,7 @@ class AuditItem(BaseModel):
 
 class AuditPage(BaseModel):
     items: list[AuditItem]
+    menus: dict[str, str]
     total: int
     page: int
     page_size: int
@@ -330,6 +344,10 @@ class AlertEventResponse(BaseModel):
 
 
 class AlertQueueItem(AlertEventResponse):
+    in_app_notice_at: str | None = None
+    sms_plan_status: (
+        Literal["not_requested", "no_recipients", "simulated", "provider_disabled"] | None
+    ) = None
     operator_id: int
     rule_id: int
     station_name: str
@@ -782,6 +800,7 @@ class OperatorNotice(BaseModel):
     article_id: int
     title: str
     published_at: str
+    pushed_at: str
     reply_count: int
     latest_reply_at: str | None
 

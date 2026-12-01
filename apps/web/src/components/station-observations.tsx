@@ -57,6 +57,36 @@ function initialDates() {
     source: "",
   };
 }
+export function ConnectorSnapshot({
+  snapshot,
+}: {
+  snapshot: ApiSchemas["StationConnectorSnapshot"] | null | undefined;
+}) {
+  return (
+    <section className="connector-snapshot" aria-label="枪口状态快照">
+      <h4>枪口状态快照</h4>
+      {snapshot && snapshot.observed_count > 0 ? (
+        <>
+          <div className="rating-live-states">
+            <span>占用 {snapshot.occupied}</span>
+            <span>充电中 {snapshot.charging}</span>
+            <span>空闲 {snapshot.available}</span>
+            <span>离线 {snapshot.offline}</span>
+            <span>故障 {snapshot.fault}</span>
+            {snapshot.other > 0 && <span>其他或未知 {snapshot.other}</span>}
+          </div>
+          <p className="muted">
+            最近同步快照覆盖 {snapshot.observed_count} 个接口，台账{" "}
+            {snapshot.inventory_count} 个。
+          </p>
+        </>
+      ) : (
+        <p className="muted">暂无枪口状态快照。</p>
+      )}
+    </section>
+  );
+}
+
 export function EnergyHistory({
   stationId,
   ratingColumns = false,

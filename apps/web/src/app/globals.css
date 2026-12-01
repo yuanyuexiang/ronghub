@@ -1079,14 +1079,15 @@ select {
   display: grid;
   gap: 6px;
 }
-.audit-filters input {
+.audit-filters input,
+.audit-filters select {
   width: 100%;
   min-width: 0;
+  max-width: none;
 }
-.audit-filters button {
-  justify-content: center;
-  white-space: nowrap;
-  min-height: 44px;
+.audit-filter-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
 }
 .audit-panel .table-wrap {
   overflow-x: auto;
@@ -2451,6 +2452,20 @@ select {
   color: #60758f;
 }
 
+.statistics-drilldown-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px var(--panel-padding, 24px) 0;
+  color: var(--text-secondary, #475569);
+  font-size: .875rem;
+}
+.statistics-drilldown-path span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
 .subsidy-statistics-filters {
   display: flex;
   flex-wrap: wrap;
@@ -3144,6 +3159,16 @@ select {
   font-size: 12px;
   margin-left: 5px;
   font-weight: 400;
+}
+.operations-equipment-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
 }
 .operations-distributions {
   display: grid;
@@ -6040,6 +6065,9 @@ select {
 .rating-station-profile dt { font-size:12px; color:#75849a; }
 .rating-station-profile dd { margin:4px 0 0; }
 .rating-live-states { display:flex; flex-wrap:wrap; gap:8px; font-size:12px; color:#66768e; }
+.connector-snapshot { display:grid; gap:7px; margin-top:14px; }
+.connector-snapshot h4, .connector-snapshot p { margin:0; }
+.connector-snapshot p { font-size:12px; }
 .rating-live-states span { border:1px solid #dce6f1; padding:5px 8px; border-radius:5px; background:white; }
 .rating-station-grade { display:flex; flex-direction:column; align-items:center; justify-content:center; border-left:1px solid #e1e9f3; padding:12px; gap:6px; }
 .rating-station-grade strong { font-size:48px; line-height:1.2; color:#234f84; }
@@ -6059,7 +6087,15 @@ select {
 .rating-material-card p { overflow-wrap:anywhere; font-size:12px; }
 .rating-self-assessment { border-top:1px solid #e7edf6; }
 .rating-self-assessment summary { cursor:pointer; color:#345984; }
-.rating-intake-submit { border-top:1px solid #e7edf6; }
+.rating-intake-submit {
+  border-top: 1px solid var(--border, #e7edf6);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .rating-intake-submit > button { width: 100%; }
+}
 .ledger-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; padding:20px 24px; align-items:end; }
 .ledger-filters label { display:grid; gap:8px; font-size:13px; }
 .ledger-filters input,.ledger-filters select { min-width:0; width:100%; padding:10px; border:1px solid #dce3ed; border-radius:7px; background:white; }

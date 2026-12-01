@@ -134,22 +134,38 @@ export function StatisticsPanel({ role }: { role: string }) {
       <div className="panel-title">
         <div>
           <h2>{dimensions[data.dimension]}电量排行</h2>
+          {view === "energy" && (
+            <p>按所选区间的观测电量排序，缺测场站保留在列表中。</p>
+          )}
         </div>
+        {view === "energy" && canExport && role !== "association" && (
+          <a
+            className="outline export-link"
+            href={`/api/v1/statistics/analysis/export?layout=ranking&${params}`}
+          >
+            导出电量排名CSV
+          </a>
+        )}
       </div>
       <div className="table-wrap">
         <table className="aligned-records">
           <thead>
             <tr>
               {[
+                ...(view === "energy" ? ["排名"] : []),
                 dimensions[data.dimension],
+                "观测电量 kWh",
                 "场站数",
                 "接口数",
-                "总功率kW",
-                "观测电量kWh",
+                "台账额定功率 kW",
               ].map((heading, column) => (
                 <th
                   key={heading}
-                  className={column > 0 ? "numeric-cell" : undefined}
+                  className={
+                    column > (view === "energy" ? 1 : 0)
+                      ? "numeric-cell"
+                      : undefined
+                  }
                 >
                   {heading}
                 </th>
@@ -157,13 +173,16 @@ export function StatisticsPanel({ role }: { role: string }) {
             </tr>
           </thead>
           <tbody>
-            {data.dimension_ranking.map((s) => (
+            {data.dimension_ranking.map((s, index) => (
               <tr key={s.key}>
+                {view === "energy" && (
+                  <td>{s.kwh === null ? "—" : index + 1}</td>
+                )}
                 <td>{s.name}</td>
+                <td className="numeric-cell">{s.kwh ?? "暂无观测"}</td>
                 <td className="numeric-cell">{s.station_count}</td>
                 <td className="numeric-cell">{s.connectors}</td>
                 <td className="numeric-cell">{s.power_kw}</td>
-                <td className="numeric-cell">{s.kwh ?? "暂无数据"}</td>
               </tr>
             ))}
           </tbody>
@@ -535,7 +554,10 @@ export function StatisticsPanel({ role }: { role: string }) {
                   })}
                 </svg>
               </div>
-              <details className="statistics-detail">
+              <details
+                className="statistics-detail"
+                open={view === "power" || undefined}
+              >
                 <summary>查看周期观测与比较明细</summary>
                 <div className="table-wrap">
                   <table className="aligned-records">

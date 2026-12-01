@@ -1,3 +1,5 @@
+import csv
+import io
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -77,6 +79,19 @@ def test_audit_filters_redaction_paging_and_permissions(accounts, staff):
         assert body["items"][0]["detail"]["before"] == {"enabled": True}
         assert body["items"][0]["detail"]["scores"] == {"valid": "95", "missing": None}
         assert body["items"][0]["result"] == "committed"
+        assert body["items"][0]["menu"] == "账号与权限"
+        assert (
+            reg.get("/api/v1/audits", params={**params, "menu": "accounts"}).json()["total"] == 25
+        )
+        assert reg.get("/api/v1/audits", params={**params, "menu": "stations"}).json()["total"] == 0
+        assert reg.get("/api/v1/audits", params={"menu": "unknown"}).status_code == 422
+        exported = reg.get("/api/v1/audits/export", params={**params, "menu": "accounts"})
+        assert exported.status_code == 200
+        assert len(list(csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))))) == 25
+        assert "secret-proof" not in exported.text and "password_hash" not in exported.text
+        for client in (operator, association):
+            assert client.get("/api/v1/audits/export", params=params).status_code == 403
+
         second = reg.get("/api/v1/audits", params={**params, "page": 2}).json()
         assert len(second["items"]) == 5
         ids = [row["id"] for row in body["items"] + second["items"]]
@@ -105,19 +120,21 @@ def test_audit_filters_redaction_paging_and_permissions(accounts, staff):
             user = db.get(User, reg_id)
             user.allowed_districts = ["测试"]
         assert reg.get("/api/v1/audits").status_code == 403
+        assert reg.get("/api/v1/audits/export").status_code == 403
         with SessionLocal.begin() as db:
             user = db.get(User, reg_id)
             user.allowed_districts = None
             profile = RoleProfile(
                 name="audit-denied-" + secrets.token_hex(8),
                 base_role="regulator",
-                permissions=["stations.read"],
+                permissions=["audits.read"],
             )
             db.add(profile)
             db.flush()
             profile_id = profile.id
             user.role_profile_id = profile.id
-        assert reg.get("/api/v1/audits").status_code == 403
+        assert reg.get("/api/v1/audits").status_code == 200
+        assert reg.get("/api/v1/audits/export").status_code == 403
     finally:
         for client in clients:
             client.close()
@@ -127,4 +144,9 @@ def test_audit_filters_redaction_paging_and_permissions(accounts, staff):
             user.allowed_districts = None
             if profile_id:
                 db.execute(delete(RoleProfile).where(RoleProfile.id == profile_id))
-            db.execute(delete(Audit).where(Audit.user_id == uid))
+            db.execute(
+                delete(Audit).where(
+                    (Audit.user_id == uid)
+                    | ((Audit.user_id == reg_id) & (Audit.action == "audits.export"))
+                )
+            )
