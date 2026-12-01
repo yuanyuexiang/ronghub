@@ -245,33 +245,6 @@ body.refined-workspace .prototype-workspace .metrics :is(p, small) {
   color: #6a7990;
   font-size: 11px;
 }
-body.refined-workspace .prototype-workspace .metrics article:first-child {
-  background: #203f79;
-  border-color: #203f79;
-}
-body.refined-workspace
-  .prototype-workspace
-  .metrics
-  article:first-child
-  :is(strong, div) {
-  color: #fff;
-}
-body.refined-workspace
-  .prototype-workspace
-  .metrics
-  article:first-child
-  :is(p, small) {
-  color: #c0cfeb;
-}
-body.refined-workspace
-  .prototype-workspace
-  .metrics
-  article:first-child
-  > div
-  > svg {
-  color: #dce8ff;
-  background: #ffffff15;
-}
 body.refined-workspace .prototype-workspace .workspace-tasks {
   padding: 20px 24px;
   display: grid;
@@ -521,30 +494,6 @@ body.refined-workspace
   border: 1px solid #e4eaf2;
   border-radius: 11px;
   padding: 22px;
-}
-body.refined-workspace
-  .prototype-workspace
-  .operator-overview
-  .prototype-metric-row
-  article:first-child {
-  background: #203f79;
-  border-color: #203f79;
-}
-body.refined-workspace
-  .prototype-workspace
-  .operator-overview
-  .prototype-metric-row
-  article:first-child
-  strong {
-  color: #fff;
-}
-body.refined-workspace
-  .prototype-workspace
-  .operator-overview
-  .prototype-metric-row
-  article:first-child
-  span {
-  color: #cbd8ee;
 }
 body.refined-workspace
   .prototype-workspace
