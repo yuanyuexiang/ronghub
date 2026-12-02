@@ -9,8 +9,13 @@ Base repository rules live in `AGENTS.md` (imported below). This file adds what 
 ## Orientation
 
 - `项目上下文.md` is the running decision and handoff log. It is written in Chinese, and the newest dated sections at the bottom override older ones. Read its first sections before doing substantive work.
-- `docs/`, `references/`, and `outputs/` are **gitignored**, so they are missing from a fresh clone. Links to them in README, AGENTS.md, and the context file (for example `docs/project/本地开发.md` and `docs/api/openapi.json`) only resolve on machines that have local copies. Keep the ignore rules as they are and do not start tracking these folders.
-- The customer's Mockplus prototype (`references/customer/福州监管/`) is the business baseline. Preview it with `python3 -m http.server 8088 --bind 127.0.0.1 --directory references/customer/福州监管`. Improve visuals and UX freely, but do not redefine business workflows without confirmation.
+- `docs/`, `outputs/`, and `references/standards/` are **gitignored**, so they are missing from a fresh clone. Links to them in README, AGENTS.md, and the context file (for example `docs/project/本地开发.md` and `docs/api/openapi.json`) only resolve on machines that have local copies. Keep the ignore rules as they are.
+- `references/customer/` is tracked and holds the business baseline:
+  - `福州监管/` is the Mockplus prototype export. Preview it with `python3 -m http.server 8088 --bind 127.0.0.1 --directory references/customer/福州监管`. Page JSON lives in `data/pages/<id>.js` and the page tree in `data/project.js` (hierarchy in each node's `path`). The sidebar components inside each page carry leftover template menus, so take menus from `scripts/extract-prototype-navigation.py` instead.
+  - `福州市充电监管平台.xlsx` holds the kickoff notes, its open-risk questions, and the per-role feature lists. Some contract requirements appear only there, not in the prototype.
+- **Build to the prototype.** Its pages, fields, filters, actions, and workflows are the requirement; implement them rather than leaving them out or redefining them.
+- **Do not copy prototype defects.** Where the prototype is wrong (template leftovers, sample data, inconsistent naming, pages that contradict each other), implement the correct behavior and record the decision in `项目上下文.md`.
+- **The prototype's look is not the target.** Keep its business content, but redesign styling and layout so pages look better and are easier to use.
 - `apps/web` runs Next.js 16 with React 19. As `apps/web/AGENTS.md` says, read the matching guide in `apps/web/node_modules/next/dist/docs/` before writing Next-specific code. `next dev` re-adds that block to `apps/web/AGENTS.md`.
 - Pushing to `main` runs `.github/workflows/cd.yml`, which deploys to the public demo at https://ronghub.asksquirrel.ai. Do not push, deploy, or run `git reset`/`git clean` unless the user asks. The context file also records that the user does not want subagents used proactively or messages sent externally.
 

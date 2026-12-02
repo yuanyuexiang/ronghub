@@ -305,3 +305,35 @@ def test_registration_list_and_count_share_snapshot_during_real_applicant_edit(c
         event.remove(engine, "after_cursor_execute", edit_after_select)
     with SessionLocal() as db:
         assert db.get(Registration, c["id"]).company_name == renamed
+
+
+def test_licence_and_other_materials_are_kept_apart_up_to_ten_megabytes(case):
+    c = case
+
+    def send(name, data, kind=None):
+        return c["applicant"].post(
+            "/api/v1/enrollment/me/attachments",
+            headers=c["eh"],
+            files={"file": (name, data, "application/pdf")},
+            data={"kind": kind} if kind else None,
+        )
+
+    licence = send("营业执照.pdf", b"%PDF-1.4\nlicence", "business_license")
+    assert licence.status_code == 201 and licence.json()["kind"] == "business_license"
+    assert send("补充.pdf", b"%PDF-1.4\nother").json()["kind"] == "other"
+    assert send("bad.pdf", b"%PDF-1.4\nbad", "id_card").status_code == 422
+    # Prototype allows up to 10MB per file; the shared 5MiB default must not apply here.
+    large = b"%PDF-1.4\n" + b"0" * (6 * 1024 * 1024)
+    assert send("大文件.pdf", large, "other").status_code == 201
+    assert send("超限.pdf", b"%PDF-1.4\n" + b"0" * (10 * 1024 * 1024)).status_code == 413
+    listed = c["applicant"].get("/api/v1/enrollment/me/attachments").json()["items"]
+    kinds = [m["kind"] for m in listed]
+    assert kinds == ["business_license", "other", "other"]
+    assert (
+        c["applicant"]
+        .post("/api/v1/enrollment/me/submit", headers=c["eh"], json={"version": 1})
+        .status_code
+        == 200
+    )
+    detail = c["reviewer"].get(f"/api/v1/registrations/{c['id']}").json()
+    assert [m["kind"] for m in detail["attachments"]] == kinds

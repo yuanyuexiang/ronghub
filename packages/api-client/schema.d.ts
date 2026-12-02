@@ -3936,21 +3936,6 @@ export interface components {
             /** Items */
             items: components["schemas"]["ApplicationAttachmentItem"][];
         };
-        /** ApplicationMaterialItem */
-        ApplicationMaterialItem: {
-            /** Content Type */
-            content_type: string;
-            /** Created At */
-            created_at: string;
-            /** Filename */
-            filename: string;
-            /** Id */
-            id: number;
-            /** Sha256 */
-            sha256: string;
-            /** Size */
-            size: number;
-        };
         /** ApprovalCounts */
         ApprovalCounts: {
             /** Approval Rate Pct */
@@ -4110,6 +4095,12 @@ export interface components {
         Body_upload_api_v1_enrollment_me_attachments_post: {
             /** File */
             file: string;
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "business_license" | "other";
         };
         /** Body_upload_api_v1_hazards__case_id__attachments_post */
         Body_upload_api_v1_hazards__case_id__attachments_post: {
@@ -5449,6 +5440,8 @@ export interface components {
             filename: string;
             /** Id */
             id: number;
+            /** Kind */
+            kind: ("business_license" | "other") | null;
             /** Sha256 */
             sha256: string;
             /** Size */
@@ -8731,7 +8724,7 @@ export interface components {
         /** RegistrationDetail */
         RegistrationDetail: {
             /** Attachments */
-            attachments: components["schemas"]["ApplicationMaterialItem"][];
+            attachments: components["schemas"]["RegistrationMaterial"][];
             /** Company Name */
             company_name: string;
             /** Contacts */
@@ -8761,6 +8754,23 @@ export interface components {
             username: string;
             /** Version */
             version: number;
+        };
+        /** RegistrationMaterial */
+        RegistrationMaterial: {
+            /** Content Type */
+            content_type: string;
+            /** Created At */
+            created_at: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: ("business_license" | "other") | null;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
         };
         /** RegistrationOptions */
         RegistrationOptions: {
@@ -19034,7 +19044,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApplicationMaterialItem"];
+                    "application/json": components["schemas"]["RegistrationMaterial"];
                 };
             };
             /** @description Login required or invalid credentials */

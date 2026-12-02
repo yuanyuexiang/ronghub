@@ -37,9 +37,14 @@ class EnrollmentProgress(EnrollmentSessionResponse):
     history: list[EnrollmentHistory]
 
 
+class RegistrationMaterial(ApplicationMaterialItem):
+    # None: uploaded before the licence/other slots existed.
+    kind: Literal["business_license", "other"] | None
+
+
 class RegistrationDetail(EnrollmentRecord):
     history: list[EnrollmentHistory]
-    attachments: list[ApplicationMaterialItem]
+    attachments: list[RegistrationMaterial]
 
 
 class RegistrationPage(BaseModel):
@@ -57,7 +62,7 @@ class RegistrationOptions(BaseModel):
     items: list[RegistrationRoleOption]
 
 
-class EnrollmentMaterial(ApplicationMaterialItem):
+class EnrollmentMaterial(RegistrationMaterial):
     submitted_version: int | None
 
 

@@ -736,6 +736,12 @@ class RegistrationAction(Base):
 
 class RegistrationAttachment(Base):
     __tablename__ = "registration_attachments"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IS NULL OR kind IN ('business_license', 'other')",
+            name="ck_registration_attachment_kind",
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), index=True)
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -746,6 +752,8 @@ class RegistrationAttachment(Base):
     size: Mapped[int]
     sha256: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # business_license | other; NULL for materials uploaded before the two slots existed.
+    kind: Mapped[str | None] = mapped_column(String(32))
 
 
 class RatingAttachment(Base):

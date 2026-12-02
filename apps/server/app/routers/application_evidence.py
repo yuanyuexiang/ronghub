@@ -105,8 +105,6 @@ def category(
         or a.version != body.version
     ):
         raise HTTPException(409, "申请不在可维护状态或已更新，请重新读取")
-    if body.category is not None and body.category not in evidence.CATEGORIES:
-        raise HTTPException(422, "不支持的申请材料分类")
     material = db.scalar(
         select(Attachment).where(
             Attachment.id == attachment_id,
@@ -116,6 +114,12 @@ def category(
     )
     if not material:
         raise HTTPException(404, "材料不存在或不属于当前申请")
+    if (
+        body.category is not None
+        and body.category != material.category
+        and body.category not in evidence.selectable_categories(a.kind)
+    ):
+        raise HTTPException(422, "不支持的申请材料分类")
     from app.business_audit import transition
 
     if material.revision != body.revision:

@@ -3,14 +3,14 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import captcha
 from app.authorization import permissions
 from app.config import settings
 from app.contracts import CurrentUser, LoginCaptcha, LoginResponse, OkResponse
 from app.dependencies import DB, Actor, passwords, token_hash
-from app.models import LoginSession, Operator, User
+from app.models import LoginSession, LoginThrottle, Operator, User
 
 router = APIRouter()
 
@@ -60,12 +60,17 @@ def create_session(db, user, response):
             select(RoleProfile).where(RoleProfile.id == user.role_profile_id).with_for_update()
         )
     clear_account(db, user.username)
+    stamp = datetime.now(UTC)
+    # Expired rows are never read again. Prune on successful logins only, so failed
+    # attempts cannot trigger repeated deletes (same approach as captcha.issue).
+    db.execute(delete(LoginSession).where(LoginSession.expires_at <= stamp))
+    db.execute(delete(LoginThrottle).where(LoginThrottle.window_end <= stamp - timedelta(hours=1)))
     token, csrf = secrets.token_urlsafe(40), secrets.token_urlsafe(32)
     db.add(
         LoginSession(
             token_hash=token_hash(token),
             user_id=user.id,
-            expires_at=datetime.now(UTC) + timedelta(hours=8),
+            expires_at=stamp + timedelta(hours=8),
             csrf=csrf,
         )
     )

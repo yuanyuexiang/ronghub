@@ -60,3 +60,43 @@ def test_login_and_business_foreign_keys_do_not_deadlock(accounts):
         business.close()
         pool.shutdown(wait=True, cancel_futures=True)
         client.close()
+
+
+def test_successful_login_prunes_expired_sessions_and_stale_throttles(accounts):
+    from datetime import timedelta
+
+    from sqlalchemy import delete
+
+    from app.dependencies import token_hash
+    from app.models import LoginSession, LoginThrottle, now
+
+    names, password, _ = accounts
+    stale_key = token_hash("account:stale-" + secrets.token_hex(8))
+    fresh_key = token_hash("account:fresh-" + secrets.token_hex(8))
+    with SessionLocal.begin() as db:
+        uid = db.scalar(select(User.id).where(User.username == names[0]))
+        db.add_all(
+            [
+                LoginSession(
+                    token_hash=token_hash("expired-" + secrets.token_hex(8)),
+                    user_id=uid,
+                    expires_at=now() - timedelta(minutes=1),
+                    csrf="x",
+                ),
+                LoginThrottle(key=stale_key, attempts=3, window_end=now() - timedelta(hours=2)),
+                LoginThrottle(key=fresh_key, attempts=3, window_end=now() + timedelta(minutes=5)),
+            ]
+        )
+    try:
+        client = TestClient(app, client=("prune-test-" + secrets.token_hex(8), 1))
+        login = client.post("/api/v1/auth/login", json={"username": names[0], "password": password})
+        assert login.status_code == 200
+        assert client.get("/api/v1/auth/me").status_code == 200
+        with SessionLocal() as db:
+            sessions = db.scalars(select(LoginSession).where(LoginSession.user_id == uid)).all()
+            assert sessions and all(s.expires_at > now() for s in sessions)
+            assert db.get(LoginThrottle, stale_key) is None
+            assert db.get(LoginThrottle, fresh_key) is not None
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(LoginThrottle).where(LoginThrottle.key.in_([stale_key, fresh_key])))

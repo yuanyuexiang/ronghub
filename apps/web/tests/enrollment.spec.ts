@@ -42,10 +42,10 @@ test("enterprise enrollment materials, regulatory approval and first platform lo
       portal.getByRole("heading", { name: `REG-${id} · 草稿待提交` }),
     ).toBeVisible();
     await portal.getByLabel("注册企业地址").fill("演示注册地");
-    await expect(portal.getByLabel("上传注册资质")).toBeDisabled();
+    await expect(portal.getByLabel("上传营业执照")).toBeDisabled();
     await portal.getByRole("button", { name: "保存注册资料" }).click();
-    await expect(portal.getByLabel("上传注册资质")).toBeEnabled();
-    await portal.getByLabel("上传注册资质").setInputFiles({
+    await expect(portal.getByLabel("上传营业执照")).toBeEnabled();
+    await portal.getByLabel("上传营业执照").setInputFiles({
       name: "企业资质.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\nEnrollment test material"),
@@ -57,7 +57,7 @@ test("enterprise enrollment materials, regulatory approval and first platform lo
     await expect(
       portal.getByRole("heading", { name: `REG-${id} · 待监管审核` }),
     ).toBeVisible();
-    await expect(portal.getByLabel("上传注册资质")).toHaveCount(0);
+    await expect(portal.getByLabel("上传营业执照")).toHaveCount(0);
     await reg.goto("/");
     await reg.getByLabel("账号", { exact: true }).fill("regulator");
     await reg.getByLabel("密码", { exact: true }).fill(password);

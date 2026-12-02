@@ -109,7 +109,9 @@ def detail(registration_id: int, user: SnapshotActor, db: SnapshotDB, response: 
         "attachments": [
             metadata(a)
             for a in db.scalars(
-                select(RegistrationAttachment).where(RegistrationAttachment.registration_id == r.id)
+                select(RegistrationAttachment)
+                .where(RegistrationAttachment.registration_id == r.id)
+                .order_by(RegistrationAttachment.id)
             )
         ],
     }

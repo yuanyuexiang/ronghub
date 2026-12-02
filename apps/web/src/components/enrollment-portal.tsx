@@ -3,6 +3,7 @@ import { FilePicker } from "./ui/file-picker";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { enrollmentApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { registrationMaterialSlots } from "../lib/registration-materials";
 type Draft = Pick<
   ApiSchemas["CreateInput"],
   "company_name" | "credit_code" | "registration_address" | "contacts"
@@ -429,12 +430,18 @@ export function EnrollmentPortal() {
               <div>
                 <h2>资质材料</h2>
                 <p>
-                  支持PDF、PNG、JPG；单份5MB，最多10份。演示提交至少需一份材料，正式清单待确认。
+                  支持PDF、PNG、JPG；单份不超过10MB，最多10份。演示提交至少需一份材料，正式清单待确认。
                 </p>
               </div>
             </div>
-            <div className="statistics-detail">
-              {materials.map((m) => (
+            {registrationMaterialSlots.map((slot) => {
+              const items = materials.filter(
+                (m) => (m.kind ?? "other") === slot.kind,
+              );
+              return (
+            <div className="statistics-detail" key={slot.kind}>
+              <h3>{slot.label}</h3>
+              {items.map((m) => (
                 <div className="material-row" key={m.id}>
                   <a
                     href={`/api/v1/enrollment/me/attachments/${m.id}/download`}
@@ -469,12 +476,12 @@ export function EnrollmentPortal() {
                   )}
                 </div>
               ))}
-              {!materials.length && <p className="muted">暂无资质材料</p>}
+              {!items.length && <p className="muted">暂未上传</p>}
               {editable && (
                 <label>
-                  上传资质材料
+                  {`上传${slot.label}`}
                   <FilePicker
-                    aria-label="上传注册资质"
+                    aria-label={`上传${slot.label}`}
                     type="file"
                     accept="application/pdf,image/png,image/jpeg"
                     disabled={busy || dirty}
@@ -483,13 +490,14 @@ export function EnrollmentPortal() {
                       if (file) {
                         const form = new FormData();
                         form.set("file", file);
+                        form.set("kind", slot.kind);
                         run(async () => {
                           read(
                             await enrollmentApi.POST(
                               "/api/v1/enrollment/me/attachments",
                               {
                                 headers,
-                                body: { file: file.name },
+                                body: { file: file.name, kind: slot.kind },
                                 bodySerializer: () => form,
                               },
                             ),
@@ -503,6 +511,8 @@ export function EnrollmentPortal() {
                 </label>
               )}
             </div>
+              );
+            })}
             {editable && (
               <div className="business-form">
                 <button

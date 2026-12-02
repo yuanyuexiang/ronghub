@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select, update
@@ -15,8 +16,9 @@ from app.enrollment_contracts import (
     EnrollmentProgress,
     EnrollmentRecord,
     EnrollmentSessionResponse,
+    RegistrationMaterial,
 )
-from app.material_contracts import ApplicationMaterialItem, binary_responses
+from app.material_contracts import binary_responses
 from app.models import (
     EnrollmentSession,
     Operator,
@@ -247,8 +249,18 @@ def attachments(response: Response, r: enrollment.SnapshotApplicant, db: Snapsho
     }
 
 
-@router.post("/me/attachments", status_code=201, response_model=ApplicationMaterialItem)
-def upload(file: UploadFile, response: Response, r: enrollment.Applicant, db: DB):
+# Prototype HfCrDIMuhD: jpg/jpeg/png/pdf, at most 10MB each.
+MATERIAL_MAX_BYTES = 10 * 1024 * 1024
+
+
+@router.post("/me/attachments", status_code=201, response_model=RegistrationMaterial)
+def upload(
+    file: UploadFile,
+    response: Response,
+    r: enrollment.Applicant,
+    db: DB,
+    kind: Literal["business_license", "other"] = Form("other"),
+):
     r = enrollment.lock(db, r)
     enrollment.editable(r)
     if (
@@ -260,12 +272,12 @@ def upload(file: UploadFile, response: Response, r: enrollment.Applicant, db: DB
         >= 10
     ):
         raise HTTPException(422, "每份注册最多10份材料")
-    values, path = store_upload(file)
+    values, path = store_upload(file, max_bytes=MATERIAL_MAX_BYTES)
     try:
-        a = RegistrationAttachment(registration_id=r.id, **values)
+        a = RegistrationAttachment(registration_id=r.id, kind=kind, **values)
         db.add(a)
         db.flush()
-        result = ApplicationMaterialItem.model_validate(metadata(a))
+        result = RegistrationMaterial.model_validate(metadata(a))
         db.commit()
     except Exception:
         path.unlink(missing_ok=True)

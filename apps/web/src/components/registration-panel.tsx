@@ -7,6 +7,7 @@ import {
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { registrationMaterialLabel } from "../lib/registration-materials";
 import { useCapability } from "./permissions";
 type Registration = ApiSchemas["EnrollmentRecord"];
 type Detail = ApiSchemas["RegistrationDetail"];
@@ -268,7 +269,10 @@ export function RegistrationPanel({
                     >
                       {a.filename}
                     </a>
-                    <small>{Math.ceil(a.size / 1024)}KB</small>
+                    <small>
+                      {registrationMaterialLabel(a.kind)} ·{" "}
+                      {Math.ceil(a.size / 1024)}KB
+                    </small>
                   </div>
                 ))}
                 {!detail.attachments?.length && <p className="muted">无材料</p>}

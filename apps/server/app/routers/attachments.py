@@ -15,7 +15,7 @@ from app.material_contracts import (
     ApplicationAttachmentList,
     binary_responses,
 )
-from app.models import Attachment, StationApplication
+from app.models import Attachment, RegistrationAttachment, StationApplication
 from app.reporting import SnapshotDB
 from app.scopes import records as scoped_records
 from app.storage import store_upload
@@ -52,6 +52,8 @@ def metadata(a):
     if isinstance(a, Attachment):
         result["category"] = a.category
         result["revision"] = a.revision
+    if isinstance(a, RegistrationAttachment):
+        result["kind"] = a.kind
     return result
 
 

@@ -507,3 +507,35 @@ def test_equipment_and_connector_specs_are_frozen_and_invalidate_review(flow):
         with SessionLocal.begin() as db:
             db.execute(delete(Connector).where(Connector.id == connector_id))
             db.execute(delete(Equipment).where(Equipment.id == equipment_id))
+
+
+def test_material_categories_follow_application_kind_and_keep_prior_labels(flow):
+    f = flow
+    c = f["clients"][0]
+    assert request_context(f)["category_options"] == evidence.ACCESS_CATEGORIES
+    first, second = upload(f, "filing.pdf"), upload(f, "photo.pdf")
+    path = f"/api/v1/applications/{f['aid']}/attachments"
+
+    def classify(file, category, revision=None):
+        return c.patch(
+            f"{path}/{file['id']}/category",
+            headers=f["headers"][0],
+            json={
+                "version": 1,
+                "revision": revision or file["revision"],
+                "category": category,
+            },
+        )
+
+    assert classify(first, "project_filing").status_code == 200
+    with SessionLocal.begin() as db:
+        db.get(StationApplication, f["aid"]).kind = "acceptance"
+    options = request_context(f)["category_options"]
+    assert {k: v for k, v in options.items() if k in evidence.ACCEPTANCE_CATEGORIES} == (
+        evidence.ACCEPTANCE_CATEGORIES
+    )
+    assert options["project_filing"] == "项目备案申报表（原分类）"
+    assert "site_agreement" not in options
+    assert classify(second, "project_filing").status_code == 422
+    assert classify(second, "type_test_report").status_code == 200
+    assert classify(first, "project_filing", revision=2).status_code == 200

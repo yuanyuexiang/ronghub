@@ -29,7 +29,9 @@ from app.scopes import records as scoped_records
 from app.scopes import station_scope
 from app.station_facilities import Facilities, public
 
-CATEGORIES = {
+# Prototype ODCdMnxE- (接入审核) lists the filing materials; Vs68hP1nx (竣工验收) lists the
+# acceptance materials. Both remain candidates: nothing is enforced as mandatory yet.
+ACCESS_CATEGORIES = {
     "project_filing": "项目备案申报表",
     "site_agreement": "场地协议书",
     "property_rights": "不动产权证明",
@@ -41,6 +43,34 @@ CATEGORIES = {
     "site_layout_photos": "场站平面布置图、现场照片",
     "other": "其他材料",
 }
+ACCEPTANCE_CATEGORIES = {
+    "type_test_report": "型式试验报告",
+    "metrology_certificate": "计量检定证书",
+    "completion_report": "竣工验收报告",
+    "grid_connection_proof": "电网接入证明",
+    "site_photos": "实景照片",
+    "other": "其他材料",
+}
+# Every known label, so materials classified before a kind changed its list stay readable.
+CATEGORIES = {**ACCESS_CATEGORIES, **ACCEPTANCE_CATEGORIES}
+
+
+def selectable_categories(kind):
+    return ACCEPTANCE_CATEGORIES if kind == "acceptance" else ACCESS_CATEGORIES
+
+
+def category_options(db, a):
+    """Categories this application may choose, plus labels for any it already uses."""
+    options = dict(selectable_categories(a.kind))
+    used = db.scalars(
+        select(Attachment.category)
+        .where(Attachment.application_id == a.id, Attachment.category.is_not(None))
+        .distinct()
+    )
+    for code in used:
+        if code not in options:
+            options[code] = CATEGORIES.get(code, code) + "（原分类）"
+    return options
 
 
 class ApplicationContact(BaseModel):
@@ -330,7 +360,7 @@ def context(db, user, a):
         source_accessible=can_source,
         review_token=token,
         content=value,
-        category_options=CATEGORIES,
+        category_options=category_options(db, a),
         notice="当前来源资料仅供核对；每次提交另行冻结。来源联系信息不复制，本申请联系信息由申请人填写。材料分类为原型候选，正式必填、格式及配额待确认；当前仍PDF/PNG/JPEG、每份5MiB、最多10份。仅同步时间变化不要求重复核对；来源内容、申请或材料变化时需重新读取后提交。",
     )
 

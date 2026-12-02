@@ -22,9 +22,13 @@ def test_export_matches_runtime_and_does_not_connect(monkeypatch):
 
     monkeypatch.setattr(engine, "connect", forbidden)
     generated = artifacts()
+    assert artifacts() == generated, "contract export must be deterministic"
+    # docs/ is gitignored, so a fresh clone has no artifacts to compare. CI guards drift
+    # through the committed packages/api-client/schema.d.ts instead.
     root = Path(__file__).resolve().parents[3]
     for relative, content in generated.items():
-        assert (root / relative).read_text() == content
+        if (root / relative).exists():
+            assert (root / relative).read_text() == content, f"regenerate {relative}"
     schema = app.openapi()
     paths = schema["paths"]
     assert paths["/api/v1/auth/login"]["post"]["security"] == []
