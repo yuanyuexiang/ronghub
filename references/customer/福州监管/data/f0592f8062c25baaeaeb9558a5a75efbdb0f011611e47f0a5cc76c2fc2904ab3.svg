@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<svg version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="12px" height="11px" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="BGPattern" patternUnits="userSpaceOnUse" alignment="0 0" imageRepeat="None" />
+    <mask fill="white" id="Clip564">
+      <path d="M 4.199999999999999 3.729  L 6 0  L 7.800000000000001 3.729  L 12 4.224  L 8.904 6.974  L 9.803999999999998 11  L 6 9.030999999999999  L 2.1959999999999997 11  L 3.096 6.974  L 0 4.224  L 4.199999999999999 3.729  Z " fill-rule="evenodd" />
+    </mask>
+  </defs>
+  <g transform="matrix(1 0 0 1 -2 -2 )">
+    <path d="M 4.199999999999999 3.729  L 6 0  L 7.800000000000001 3.729  L 12 4.224  L 8.904 6.974  L 9.803999999999998 11  L 6 9.030999999999999  L 2.1959999999999997 11  L 3.096 6.974  L 0 4.224  L 4.199999999999999 3.729  Z " fill-rule="nonzero" fill="rgba(255, 255, 255, 0)" stroke="none" transform="matrix(1 0 0 1 2 2 )" class="fill" />
+    <path d="M 4.199999999999999 3.729  L 6 0  L 7.800000000000001 3.729  L 12 4.224  L 8.904 6.974  L 9.803999999999998 11  L 6 9.030999999999999  L 2.1959999999999997 11  L 3.096 6.974  L 0 4.224  L 4.199999999999999 3.729  Z " stroke-width="2.8" stroke-dasharray="0" stroke="rgba(51, 65, 85, 1)" fill="none" transform="matrix(1 0 0 1 2 2 )" class="stroke" mask="url(#Clip564)" />
+  </g>
+</svg>

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="243" height="211" viewBox="0 212 243 211" preserveAspectRatio="none" aria-label="Apple Watch new 42 mm shell concept">
+    <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#534940"/><stop offset=".11" stop-color="#d8c8b5"/>
+      <stop offset=".30" stop-color="#8a7868"/><stop offset=".52" stop-color="#4d443d"/>
+      <stop offset=".77" stop-color="#eee0ce"/><stop offset="1" stop-color="#6b6057"/>
+    </linearGradient>
+    <linearGradient id="caseFace" x1="0" y1="0" x2=".15" y2="1">
+      <stop offset="0" stop-color="#f5f6f2" stop-opacity=".90"/>
+      <stop offset=".20" stop-color="#abb3b5"/>
+      <stop offset=".66" stop-color="#6e777a"/>
+      <stop offset="1" stop-color="#e0e4e0"/>
+    </linearGradient>
+    <linearGradient id="strap" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5c5656"/><stop offset=".18" stop-color="#908083"/>
+      <stop offset=".52" stop-color="#5c5656"/><stop offset=".80" stop-color="#908083"/>
+      <stop offset="1" stop-color="#454044"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#87949b"/><stop offset=".12" stop-color="#232a31"/>
+      <stop offset=".78" stop-color="#080c11"/><stop offset="1" stop-color="#87949b"/>
+    </linearGradient>
+    <linearGradient id="glint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".72"/>
+      <stop offset=".22" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset=".52" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".18"/>
+    </linearGradient>
+    <radialGradient id="dialFace" cx=".29" cy=".16" r=".88">
+      <stop offset="0" stop-color="#cbd4d4"/>
+      <stop offset=".28" stop-color="#5e696f"/>
+      <stop offset=".67" stop-color="#171e24"/>
+      <stop offset="1" stop-color="#889094"/>
+    </radialGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#171d21"/><stop offset=".42" stop-color="#a8b0ae"/>
+      <stop offset="1" stop-color="#343b3f"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb359"/><stop offset=".48" stop-color="#e46816"/>
+      <stop offset="1" stop-color="#8f3109"/>
+    </linearGradient>
+
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".35 .15" numOctaves="2" seed="4" result="n"/>
+      <feColorMatrix in="n" type="saturate" values="0"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <mask id="aperture" maskUnits="userSpaceOnUse" x="-50" y="-50" width="343" height="523">
+      <rect x="-50" y="-50" width="343" height="523" fill="white"/>
+      <rect x="28" y="100" width="187" height="223" rx="41.14" fill="black"/>
+    </mask>
+  </defs>
+    <g mask="url(#aperture)"><path d="M 76.5 0 H 156.5 Q 172.5 0 172.5 16 V 102 H 60.5 V 16 Q 60.5 0 76.5 0 Z" fill="url(#strap)" stroke="#10151a" stroke-opacity=".4" stroke-width="1"/><path d="M 60.5 321 H 172.5 V 407 Q 172.5 423 156.5 423 H 76.5 Q 60.5 423 60.5 407 Z" fill="url(#strap)" stroke="#10151a" stroke-opacity=".4" stroke-width="1"/><path d="M 69.5 14 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 20 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 26 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 32 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 38 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 44 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 50 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 56 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 62 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 68 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 74 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 80 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 86 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 338 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 344 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 350 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 356 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 362 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 368 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 374 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 380 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 386 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 392 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 398 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 404 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 410 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 416 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 69.5 422 H 163.5" stroke="#c1ccd0" stroke-opacity=".045" stroke-width=".7"/><path d="M 65.5 10 V 94 M 167.5 10 V 94 M 65.5 329 V 413 M 167.5 329 V 413" stroke="#c1ccd0" stroke-opacity=".20" stroke-width="1"/><path d="M 67.5 97 H 165.5 M 67.5 326 H 165.5" stroke="#d9e0e1" stroke-opacity=".25" stroke-width="2"/><path d="M 226 173.5 Q 234 174.5 235 181.5 V 213.5 Q 233 219.5 226 219.5 Z" fill="url(#metal)" stroke="#30363b" stroke-width="1"/>
+      <rect x="232" y="179.5" width="9" height="31" rx="5" fill="url(#button)" stroke="#232a2d" stroke-width=".8"/>
+      <path d="M 236 184.5 V 206.5" stroke="#e1e7e3" stroke-opacity=".65" stroke-width=".9"/>
+      <path d="M 226 240.5 H 232 V 268.5 H 226 Z" fill="url(#metal)"/>
+      <rect x="230" y="245.5" width="7" height="17" rx="4" fill="url(#button)" stroke="#252b2d" stroke-width=".7"/><rect x="16" y="89" width="211" height="245" rx="52.36" fill="url(#metal)" stroke="#20272c" stroke-width="1"/>
+    <rect x="17.3" y="90.2" width="208.4" height="242.6" rx="51.36" fill="url(#caseFace)" opacity=".88"/>
+    <rect x="20" y="93" width="203" height="237" rx="48.36" fill="#0b1015" stroke="#d2d9db" stroke-opacity=".60" stroke-width="1"/>
+    <rect x="24" y="96" width="195" height="231" rx="45.14" fill="url(#glass)" stroke="#02070b" stroke-width="1"/>
+    <rect x="26.5" y="98.5" width="190" height="226" rx="42.64" fill="#05090d" stroke="#9faeb4" stroke-opacity=".55" stroke-width=".75"/>
+    <rect x="17" y="90" width="209" height="243" rx="51.36" fill="url(#glint)" opacity=".30"/>
+    <rect x="16" y="89" width="211" height="245" rx="52.36" fill="#cdd5d4" filter="url(#grain)" opacity=".048"/>
+    <path d="M 46.37 95 Q 121.5 88 187.73 94" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M 23 141.36 Q 18 211.5 23 281.64" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g>
+  </svg>
