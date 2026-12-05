@@ -30,8 +30,8 @@ import { RatingProcess } from "./rating-process";
 import { RatingDataSupport } from "./rating-data-support";
 import { RatingIntakeMaterials } from "./rating-intake-materials";
 import { RatingMaterials } from "./rating-materials";
+import type { RatingStandardFocus } from "./rating-standard-form";
 import { RatingStandardWorkbench } from "./rating-standard-workbench";
-import { RatingStandardAvailability } from "./rating-standard-availability";
 type Standard = ApiSchemas["RatingStandardResponse"];
 type Application = ApiSchemas["RatingApplicationDetail"];
 const ratingFieldNames: Record<string, string> = {
@@ -184,10 +184,41 @@ export function RatingPanel({
     [error, setError] = useState(""),
     [operationBusy, setBusy] = useState(false),
     [standardBusy, setStandardBusy] = useState(false),
-    [catalogRevision, setCatalogRevision] = useState(0),
     [materialBusy, setMaterialBusy] = useState(false),
     [showBuilder, setShowBuilder] = useState(false),
     [builderSeed, setBuilderSeed] = useState<Standard | undefined>(undefined);
+  const [builderFocus, setBuilderFocus] = useState<
+    RatingStandardFocus | undefined
+  >();
+  const canConfigure = canStandards && globalScope && role === "association";
+  const [nextStandardVersion, setNextStandardVersion] = useState<number>();
+  const [catalogueLoaded, setCatalogueLoaded] = useState(false);
+  function openStandardEditor(seed?: Standard, focus?: RatingStandardFocus) {
+    void run(async () => {
+      let nextVersion: number | undefined;
+      if (seed && focus) {
+        const { data, error } = await typedApi.GET(
+          "/api/v1/ratings/standards",
+          {
+            cache: "no-store",
+            params: { query: { include_archived: true } },
+          },
+        );
+        if (!data) throw Error(apiError(error, "评价标准读取失败"));
+        nextVersion =
+          Math.max(
+            seed.version,
+            ...data.items
+              .filter((item) => item.code === seed.code)
+              .map((item) => item.version),
+          ) + 1;
+      }
+      setBuilderSeed(seed);
+      setBuilderFocus(focus);
+      setNextStandardVersion(nextVersion);
+      setShowBuilder(true);
+    });
+  }
   const busy = operationBusy || standardBusy;
   const intakeBlocked =
     busy ||
@@ -217,6 +248,7 @@ export function RatingPanel({
   async function load(refreshQueue = true, refreshPublication = true) {
     const s = await api.standards();
     setStandards(s.items);
+    setCatalogueLoaded(true);
     const available = s.items.find(
       (row) =>
         row.enabled &&
@@ -423,10 +455,20 @@ export function RatingPanel({
           ]}
         />
         <section
-          className="panel"
+          className={
+            view === "standards" && !showBuilder
+              ? "rating-catalogue-shell"
+              : "panel"
+          }
           hidden={view !== "standards" && view !== "create"}
         >
-          <div className="panel-title">
+          <div
+            className={
+              view === "standards" && !showBuilder
+                ? "rating-catalogue-heading"
+                : "panel-title"
+            }
+          >
             <h2>
               {view === "create"
                 ? "新增星级申报"
@@ -444,49 +486,37 @@ export function RatingPanel({
                 返回评定进度
               </button>
             )}
-            {view === "standards" &&
-              (showBuilder ? (
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={busy || materialBusy}
-                  onClick={() => {
-                    if (canLeave()) setShowBuilder(false);
-                  }}
-                >
-                  返回评价标准
-                </button>
-              ) : (
-                canStandards &&
-                globalScope &&
-                role === "association" && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || materialBusy}
-                    onClick={() => {
-                      setBuilderSeed(undefined);
-                      setShowBuilder(true);
-                    }}
-                  >
-                    配置新标准版本
-                  </button>
-                )
-              ))}
+            {view === "standards" && showBuilder && (
+              <button
+                type="button"
+                className="outline"
+                disabled={busy || materialBusy}
+                onClick={() => {
+                  if (canLeave()) setShowBuilder(false);
+                }}
+              >
+                返回评价标准
+              </button>
+            )}
           </div>
           {view === "standards" && (
             <div hidden={showBuilder}>
-              <RatingIndicatorCatalogue standards={standards} />
+              <RatingIndicatorCatalogue
+                standards={standards}
+                busy={busy || materialBusy || !catalogueLoaded}
+                onConfigure={canConfigure ? openStandardEditor : undefined}
+              />
             </div>
           )}
           {showBuilder && globalScope && (
             <RatingStandardWorkbench
               key={builderSeed?.id ?? "new"}
               initial={builderSeed}
+              focus={builderFocus}
+              nextVersion={nextStandardVersion}
               csrf={csrf}
               parentBusy={busy || materialBusy}
               onBusy={setStandardBusy}
-              catalogRevision={catalogRevision}
               onCompleted={async () => {
                 await load();
                 setShowBuilder(false);
@@ -494,110 +524,6 @@ export function RatingPanel({
               }}
             />
           )}
-          <div className="table-wrap" hidden={view === "create" || showBuilder}>
-            <table>
-              <thead>
-                <tr>
-                  <th>标准名称</th>
-                  <th>代码 / 版本</th>
-                  <th>指标及权重</th>
-                  <th>类型</th>
-                </tr>
-              </thead>
-              <tbody>
-                {standards.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      {s.name}
-                      <details className="rating-standard-details">
-                        <summary>
-                          查看指标配置 {s.name} V{s.version}
-                        </summary>
-                        <p>
-                          整版生效：{s.effective_on ?? "历史日期未留存"} ·{" "}
-                          {s.activation_state === "scheduled"
-                            ? "尚未生效"
-                            : s.activation_state === "effective"
-                              ? "已生效"
-                              : "历史生效状态未知"}
-                        </p>
-                        {s.rules.indicators?.map((indicator) => (
-                          <article key={indicator.code}>
-                            <p>
-                              {s.rules.indicator_status_version === 1
-                                ? indicator.enabled
-                                  ? "已启用"
-                                  : "已停用，不参与新版本计算"
-                                : "历史指标状态未留存，沿用原版算法"}
-                            </p>
-                            <b>
-                              {indicator.name} · 权重{indicator.weight}
-                            </b>
-                            <p>{indicator.description ?? "历史说明未留存"}</p>
-                            <p>
-                              字段：
-                              {ratingFieldNames[indicator.field_name ?? ""] ??
-                                "历史字段未留存"}{" "}
-                              · 生效：{indicator.effective_from ?? "未知"}
-                            </p>
-                            {indicator.bands?.map((band, n) => (
-                              <p key={n}>
-                                [{band.lower}, {band.upper ?? "+∞"}) ·{" "}
-                                {band.label} → {band.score}分
-                              </p>
-                            )) ?? <p>历史分档未留存</p>}
-                          </article>
-                        ))}
-                        {canStandards &&
-                          globalScope &&
-                          role === "association" &&
-                          s.rules.configuration_version === 2 && (
-                            <button
-                              className="outline"
-                              disabled={busy || materialBusy}
-                              onClick={() => {
-                                setBuilderSeed(s);
-                                setShowBuilder(true);
-                              }}
-                            >
-                              基于此版新建 {s.code} V{s.version + 1}
-                            </button>
-                          )}
-                      </details>
-                    </td>
-                    <td>
-                      {s.code} / V{s.version}
-                    </td>
-                    <td>
-                      {s.rules.indicators
-                        ?.map((i) => `${i.name}（${i.weight}）`)
-                        .join("、") || "历史指标未留存"}
-                    </td>
-                    <td>
-                      <em className="amber">演示标准</em>
-                      <p>{s.enabled ? "已启用" : "已停用"}</p>
-                      {canStandards &&
-                        globalScope &&
-                        role === "association" && (
-                          <RatingStandardAvailability
-                            standard={s}
-                            csrf={csrf}
-                            parentBusy={busy || materialBusy}
-                            onBusy={setStandardBusy}
-                            onChanged={async () => {
-                              await load();
-                              setCatalogRevision((previous) => previous + 1);
-                              onChanged();
-                            }}
-                          />
-                        )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!standards.length && <p className="empty">暂无评价标准</p>}
-          </div>
           <div className="record-pane" hidden={view !== "create"}>
             {canCreate && role === "operator" && (
               <form

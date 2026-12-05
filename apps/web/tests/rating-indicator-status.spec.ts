@@ -1,3 +1,4 @@
+import { openFirstStandardEditor } from "./rating-standard-editor";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -48,9 +49,7 @@ test("indicator-level activation previews real denominators and new versions nev
     await login(ass, "association");
     await navigateWorkspace(ass, "星级评价");
     await navigateWorkspace(ass, "评价标准管理");
-    await ass
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await openFirstStandardEditor(ass);
     let form = ass.locator("form.standard-builder");
     await form.getByLabel("标准代码", { exact: true }).fill(code);
     await form.getByLabel("标准名称", { exact: true }).fill(name);
@@ -109,6 +108,19 @@ test("indicator-level activation previews real denominators and new versions nev
     expect(first.rules.indicator_status_version).toBe(1);
     expect(first.activation_state).toBe("effective");
     expect(first.effective_on).toBe(today);
+    const table = ass.getByRole("table", { name: "综合评价指标", exact: true });
+    await expect(
+      table
+        .getByRole("row")
+        .filter({ hasText: "服务材料" })
+        .getByRole("cell", { name: "30%", exact: true }),
+    ).toBeVisible();
+    await expect(
+      table
+        .getByRole("row")
+        .filter({ hasText: "安全材料" })
+        .getByRole("cell", { name: "40%", exact: true }),
+    ).toBeVisible();
     await login(op, "operator_a");
     await navigateWorkspace(op, "星级申报");
     await navigateWorkspace(op, "新增星级申报");
@@ -133,9 +145,10 @@ test("indicator-level activation previews real denominators and new versions nev
     const path = `/api/v1/ratings/applications/${claim.id}`;
     const original = await (await op.request.get(path)).json();
     await expect(op.getByText(/安全材料 · 已停用/)).toBeVisible();
-    await ass.getByText(`查看指标配置 ${name} V1`, { exact: true }).click();
     await ass
-      .getByRole("button", { name: `基于此版新建 ${code} V2`, exact: true })
+      .getByRole("row")
+      .filter({ hasText: "安全材料" })
+      .getByRole("button", { name: "修改", exact: true })
       .click();
     form = ass.locator("form.standard-builder");
     await expect(form.getByLabel("指标2状态", { exact: true })).toHaveValue(
@@ -288,9 +301,7 @@ test("legacy draft status stays unknown until explicitly chosen and weight previ
     expect(draft.data.indicators[0].enabled).toBeNull();
     await navigateWorkspace(page, "星级评价");
     await navigateWorkspace(page, "评价标准管理");
-    await page
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await page.getByRole("button", { name: "新增指标", exact: true }).click();
     const work = page.getByRole("region", {
       name: "标准草稿工作区",
       exact: true,

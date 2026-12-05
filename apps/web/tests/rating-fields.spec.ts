@@ -1,3 +1,4 @@
+import { openFirstStandardEditor } from "./rating-standard-editor";
 import { returnToBusinessList } from "./business-workspace";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
@@ -47,9 +48,7 @@ test("indicator configuration versions preserve effective dates, frozen platform
     await login(ass, "association");
     await navigateWorkspace(ass, "星级评价");
     await navigateWorkspace(ass, "评价标准管理");
-    await ass
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await openFirstStandardEditor(ass);
     await ass.getByLabel("标准代码", { exact: true }).fill(code);
     await ass.getByLabel("标准名称", { exact: true }).fill(name);
     const today = await ass
@@ -81,14 +80,17 @@ test("indicator configuration versions preserve effective dates, frozen platform
       standard.rules.thresholds.map((item: { stars: number }) => item.stars),
     ).toEqual([1, 2, 3, 4, 5]);
     expect(standard.effective_on).toBe(today);
-    await ass.getByText(`查看指标配置 ${name} V1`, { exact: true }).click();
-    const details = ass.locator("details").filter({
-      has: ass.getByText(`查看指标配置 ${name} V1`, { exact: true }),
-    });
-    await expect(details).toContainText("当前库中设备数量");
-    await expect(details).toContainText("优秀 → 100分");
+    const safetyRow = ass.getByRole("row").filter({ hasText: "安全材料" });
+    await safetyRow.getByRole("button", { name: "详情", exact: true }).click();
+    const details = ass.getByRole("region", { name: "指标详情", exact: true });
+    await expect(details).toContainText("设备数量");
+    await expect(details).toContainText("优秀");
+    await details
+      .getByRole("button", { name: "返回指标列表", exact: true })
+      .click();
+    await safetyRow.getByRole("button", { name: "修改", exact: true }).click();
     await ass
-      .getByRole("button", { name: `基于此版新建 ${code} V2`, exact: true })
+      .getByRole("button", { name: "查看完整配置", exact: true })
       .click();
     await expect(ass.getByLabel("标准代码", { exact: true })).toHaveValue(code);
     await expect(ass.getByLabel("指标2字段", { exact: true })).toHaveValue(
@@ -221,6 +223,42 @@ test("indicator configuration versions preserve effective dates, frozen platform
       path: "test-results/rating-configured-evidence.png",
       fullPage: true,
     });
+    await returnToBusinessList(ass, "星级");
+    await navigateWorkspace(ass, "评价标准管理");
+    const catalogue = ass.getByRole("region", {
+      name: "分类评价指标",
+      exact: true,
+    });
+    await catalogue
+      .getByRole("row")
+      .filter({ hasText: "安全材料" })
+      .getByRole("button", { name: "删除", exact: true })
+      .click();
+    await expect(
+      ass.getByRole("heading", { name: "确认从新版本移除指标" }),
+    ).toBeVisible();
+    const savedRemoval = ass.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/ratings/standards") &&
+        r.request().method() === "POST",
+    );
+    await ass
+      .getByRole("button", { name: "保存标准版本", exact: true })
+      .click();
+    const removal = await savedRemoval;
+    expect(removal.status()).toBe(201);
+    const updatedRules = await removal.json();
+    expect(updatedRules.version).toBe(3);
+    expect(
+      updatedRules.rules.indicators.map((item: { code: string }) => item.code),
+    ).toEqual(["service"]);
+    const catalogAfter = (
+      await (await ass.request.get("/api/v1/ratings/standards")).json()
+    ).items;
+    expect(
+      catalogAfter.find((item: { id: number }) => item.id === standard.id).rules
+        .indicators,
+    ).toEqual(standard.rules.indicators);
   } finally {
     await association.close();
     await operator.close();

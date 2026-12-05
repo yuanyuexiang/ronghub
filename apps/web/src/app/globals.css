@@ -2258,20 +2258,6 @@ select {
   font: inherit;
 }
 
-.rating-standard-details {
-  max-width: 520px;
-  margin-top: 8px;
-  white-space: normal;
-}
-.rating-standard-details summary {
-  color: #235da5;
-  cursor: pointer;
-}
-.rating-standard-details article {
-  border-top: 1px solid #e1e8f0;
-  margin-top: 12px;
-  padding-top: 12px;
-}
 .rating-score-evidence {
   border-left: 3px solid #7a9cc3;
   padding: 8px 12px;
@@ -2301,8 +2287,7 @@ select {
 .standard-draft-heading h3 {
   margin: 0 0 8px;
 }
-.standard-draft-list,
-.standard-archive-list {
+.standard-draft-list {
   border-top: 1px solid #dce5ef;
   margin-top: 24px;
   padding-top: 20px;
@@ -2315,36 +2300,12 @@ select {
   background: #fffbef;
   white-space: normal;
 }
-.standard-availability {
-  display: grid;
-  gap: 8px;
-  max-width: 320px;
-}
-.standard-availability small {
-  color: #71829a;
-}
 .rating-threshold-row {
   display: grid;
   gap: 8px;
   min-width: 150px;
   max-width: 200px;
 }
-.standard-archive-list article {
-  padding: 12px 0;
-  border-bottom: 1px solid #dce5ef;
-}
-
-.standard-availability {
-  display: flex;
-  flex-wrap: wrap;
-  max-width: 300px;
-}
-.standard-availability small,
-.standard-availability .standard-confirm,
-.standard-availability .error {
-  flex-basis: 100%;
-}
-
 .indicator-weight-preview {
   padding: 16px;
   margin: 16px 0;

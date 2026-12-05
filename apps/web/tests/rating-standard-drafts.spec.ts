@@ -1,3 +1,4 @@
+import { openFirstStandardEditor } from "./rating-standard-editor";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -36,9 +37,7 @@ test("standard draft survives partial save, refresh and conflict then finalizes 
     await login(page, "association");
     await navigateWorkspace(page, "星级评价");
     await navigateWorkspace(page, "评价标准管理");
-    await page
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await openFirstStandardEditor(page);
     const work = page.getByRole("region", {
       name: "标准草稿工作区",
       exact: true,
@@ -149,66 +148,38 @@ test("standard draft survives partial save, refresh and conflict then finalizes 
     await expect(
       page.getByRole("region", { name: "标准草稿工作区", exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: `停用标准 ${code} V1`, exact: true })
-      .click();
-    const state = page.getByRole("region", {
-      name: `标准状态确认 ${standard.id}`,
-      exact: true,
-    });
-    await expect(state).toContainText("管理修订 1");
-    const external = await page.request.post(
-      `/api/v1/ratings/standards/${standard.id}/availability`,
-      {
-        headers: { "x-csrf-token": token },
-        data: { revision: 1, enabled: false },
-      },
-    );
-    expect(external.status()).toBe(200);
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await state
-      .getByRole("button", { name: "确认标准状态办理", exact: true })
-      .click();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "标准管理版本已变化" }),
-    ).toBeVisible();
-    await state
-      .getByRole("button", { name: "取消标准状态办理", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: `启用标准 ${code} V1`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "确认标准状态办理", exact: true })
-      .click();
-    await expect(
-      page.getByRole("button", { name: `停用标准 ${code} V1`, exact: true }),
-    ).toBeEnabled();
-    await page
-      .getByRole("button", { name: `删除标准 ${code} V1`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "确认标准状态办理", exact: true })
-      .click();
-    await expect(
-      page.getByRole("button", { name: `删除标准 ${code} V1`, exact: true }),
-    ).toHaveCount(0);
-    const archived = await (
-      await page.request.get(`/api/v1/ratings/standards/${standard.id}`)
-    ).json();
+    const path = `/api/v1/ratings/standards/${standard.id}`;
+    const headers = { "x-csrf-token": token };
+    const availability = (revision: number, enabled: boolean) =>
+      page.request.post(path + "/availability", {
+        headers,
+        data: { revision, enabled },
+      });
+    expect((await availability(1, false)).status()).toBe(200);
+    const stale = await availability(1, true);
+    expect(stale.status()).toBe(409);
+    expect((await stale.json()).detail).toContain("标准管理版本已变化");
+    expect((await availability(2, true)).status()).toBe(200);
+    expect(
+      (
+        await page.request.delete(path, { headers, params: { revision: 3 } })
+      ).status(),
+    ).toBe(200);
+    const archived = await (await page.request.get(path)).json();
     expect(archived.archived).toBe(true);
     expect(archived.revision).toBe(4);
-    await page
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
-    await page.getByText(/已删除归档标准（\d+）/).click();
-    await expect(
-      page.getByText(`${name} · ${code} V1`, { exact: true }),
-    ).toBeVisible();
-    await page.screenshot({
-      path: "test-results/standard-draft-archived.png",
-      fullPage: true,
-    });
+    const history = await (
+      await page.request.get("/api/v1/ratings/standards", {
+        params: { include_archived: true },
+      })
+    ).json();
+    expect(
+      history.items.some(
+        (item: { id: number; archived: boolean }) =>
+          item.id === standard.id && item.archived,
+      ),
+    ).toBe(true);
+    await expect(page.getByText("版本管理", { exact: true })).toHaveCount(0);
   } finally {
     cleanup(code);
   }
@@ -234,9 +205,7 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
     await login(ass, "association");
     await navigateWorkspace(ass, "星级评价");
     await navigateWorkspace(ass, "评价标准管理");
-    await ass
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await openFirstStandardEditor(ass);
     await ass.getByLabel("标准代码", { exact: true }).fill(code);
     await ass.getByLabel("标准名称", { exact: true }).fill(name);
     const saved = ass.waitForResponse(
@@ -263,27 +232,18 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
     const claim = await application.json();
     const path = `/api/v1/ratings/applications/${claim.id}`;
     const before = await (await op.request.get(path)).json();
-    await ass
-      .getByRole("button", { name: `删除标准 ${code} V1`, exact: true })
-      .click();
-    await ass
-      .getByRole("button", { name: "确认标准状态办理", exact: true })
-      .click();
-    await expect(
-      ass.getByRole("alert").filter({ hasText: "标准已被申请引用" }),
-    ).toBeVisible();
-    await ass
-      .getByRole("button", { name: "取消标准状态办理", exact: true })
-      .click();
-    await ass
-      .getByRole("button", { name: `停用标准 ${code} V1`, exact: true })
-      .click();
-    await ass
-      .getByRole("button", { name: "确认标准状态办理", exact: true })
-      .click();
-    await expect(
-      ass.getByRole("button", { name: `启用标准 ${code} V1`, exact: true }),
-    ).toBeEnabled();
+    const standardPath = `/api/v1/ratings/standards/${standard.id}`;
+    const archive = await ass.request.delete(standardPath, {
+      headers: { "x-csrf-token": at },
+      params: { revision: standard.revision },
+    });
+    expect(archive.status()).toBe(409);
+    expect((await archive.json()).detail).toContain("标准已被申请引用");
+    const disabled = await ass.request.post(standardPath + "/availability", {
+      headers: { "x-csrf-token": at },
+      data: { revision: standard.revision, enabled: false },
+    });
+    expect(disabled.status()).toBe(200);
     const denied = await op.request.post("/api/v1/ratings/applications", {
       headers: { "x-csrf-token": ot },
       data: {
@@ -316,9 +276,7 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
         await op.request.get(`/api/v1/ratings/standard-drafts/${draft.id}`)
       ).status(),
     ).toBe(403);
-    await ass
-      .getByRole("button", { name: "配置新标准版本", exact: true })
-      .click();
+    await ass.getByRole("button", { name: "新增指标", exact: true }).click();
     const work = ass.getByRole("region", {
       name: "标准草稿工作区",
       exact: true,

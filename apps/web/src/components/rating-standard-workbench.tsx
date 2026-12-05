@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { RatingStandardForm } from "./rating-standard-form";
+import {
+  RatingStandardForm,
+  type RatingStandardFocus,
+} from "./rating-standard-form";
 import { usePageRefresh } from "./page-refresh";
 import { submissionTime } from "./business-queue";
 type Draft = ApiSchemas["RatingDraftDetail"];
@@ -19,17 +22,19 @@ function value<T>(
 export function RatingStandardWorkbench({
   csrf,
   initial,
+  focus,
+  nextVersion,
   parentBusy,
   onBusy,
   onCompleted,
-  catalogRevision = 0,
 }: {
   csrf: string;
   initial?: Standard;
+  focus?: RatingStandardFocus;
+  nextVersion?: number;
   parentBusy: boolean;
   onBusy: (busy: boolean) => void;
   onCompleted: () => Promise<void>;
-  catalogRevision?: number;
 }) {
   const revision = usePageRefresh(),
     headers = { "x-csrf-token": csrf };
@@ -50,9 +55,6 @@ export function RatingStandardWorkbench({
   });
   const [page, setPage] = useState<ApiSchemas["RatingDraftPage"] | null>(null),
     [reload, setReload] = useState(0);
-  const [archived, setArchived] = useState<Standard[]>([]);
-  const [archiveError, setArchiveError] = useState("");
-  const [archiveLoading, setArchiveLoading] = useState(true);
   const [pendingOpen, setPendingOpen] = useState<Summary | null>(null),
     [pendingDelete, setPendingDelete] = useState<Summary | null>(null);
   const inFlight = useRef(false);
@@ -89,32 +91,6 @@ export function RatingStandardWorkbench({
       });
     return () => controller.abort();
   }, [query, revision, reload]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setArchiveError("");
-    setArchiveLoading(true);
-    typedApi
-      .GET("/api/v1/ratings/standards", {
-        signal: controller.signal,
-        cache: "no-store",
-        params: { query: { include_archived: true } },
-      })
-      .then((response) => {
-        if (!controller.signal.aborted)
-          setArchived(
-            value(response, "归档标准读取失败").items.filter(
-              (row) => row.archived,
-            ),
-          );
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setArchiveError(error.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setArchiveLoading(false);
-      });
-    return () => controller.abort();
-  }, [revision, reload, catalogRevision]);
   async function operation(fn: () => Promise<void>, ownConfirmation = false) {
     if (inFlight.current || (parentBusy && !ownConfirmation)) return;
     inFlight.current = true;
@@ -263,6 +239,8 @@ export function RatingStandardWorkbench({
         csrf={csrf}
         key={editorKey}
         initial={initial}
+        focus={editorKey === 0 ? focus : undefined}
+        nextVersion={editorKey === 0 ? nextVersion : undefined}
         draft={draft?.data}
         busy={locked || !!completed || (!!draft && draft.status !== "draft")}
         onDirty={() => setDirty(true)}
@@ -482,60 +460,6 @@ export function RatingStandardWorkbench({
           </button>
         </div>
       )}
-      <details className="standard-archive-list">
-        <summary>
-          已删除归档标准（
-          {archiveError
-            ? "读取失败"
-            : archiveLoading
-              ? "读取中"
-              : archived.length}
-          ）
-        </summary>
-        <p className="inline-note">
-          仅管理人员可查看；标准代码与版本保留，不可重新启用或复用。
-        </p>
-        {archiveError && (
-          <p className="error" role="alert">
-            {archiveError}
-          </p>
-        )}
-        {!archiveError &&
-          !archiveLoading &&
-          archived.map((row) => (
-            <article key={row.id}>
-              <b>
-                {row.name} · {row.code} V{row.version}
-              </b>
-              <p>管理修订 {row.revision} · 已归档</p>
-              <details>
-                <summary>查看留档配置 #{row.id}</summary>
-                {row.rules.indicators?.map((indicator) => (
-                  <div key={indicator.code}>
-                    <b>{indicator.name}</b>
-                    <p>
-                      {row.rules.indicator_status_version === 1
-                        ? indicator.enabled
-                          ? "已启用"
-                          : "已停用"
-                        : "历史指标状态未留存"}
-                    </p>
-                    <p>
-                      {indicator.description ?? "历史说明未知"} · 生效
-                      {indicator.effective_from ?? "未知"}
-                    </p>
-                    {indicator.bands?.map((band, index) => (
-                      <p key={index}>
-                        [{band.lower},{band.upper ?? "+∞"}) · {band.label} →{" "}
-                        {band.score}分
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </details>
-            </article>
-          ))}
-      </details>
     </section>
   );
 }

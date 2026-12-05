@@ -97,7 +97,7 @@ test("association review and publication can be assigned to different staff", as
     ).toBe(200);
     await open(review, record.id);
     await expect(
-      review.getByRole("button", { name: "配置新标准版本", exact: true }),
+      review.getByRole("button", { name: "新增指标", exact: true }),
     ).toHaveCount(0);
     await expect(
       review.getByRole("button", { name: "发布星级结果", exact: true }),
@@ -137,7 +137,7 @@ test("association review and publication can be assigned to different staff", as
       publish.getByRole("button", { name: "保存人工复核", exact: true }),
     ).toHaveCount(0);
     await expect(
-      publish.getByRole("button", { name: "配置新标准版本", exact: true }),
+      publish.getByRole("button", { name: "新增指标", exact: true }),
     ).toHaveCount(0);
     await publish
       .getByLabel("评审意见", { exact: true })
