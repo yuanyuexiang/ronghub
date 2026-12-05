@@ -19,6 +19,9 @@ import { RichContent, type RichDocument } from "./rich-document";
 import { InspectionExport } from "./inspection-export";
 import { InspectionPlans } from "./inspection-plans";
 import { InspectionMaterials } from "./inspection-materials";
+import { QueryBar, RowLink, TableToolbar } from "./list-kit";
+const stamp = (value: string) =>
+  new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 type Task = ApiSchemas["InspectionDetailResponse"];
 const states: Record<string, string> = {
   assigned: "待整改",
@@ -318,121 +321,116 @@ export function InspectionPanel({
       <section className="panel" hidden={!detail && view !== "tasks"}>
         <div className="record-pane" hidden={!!detail || view !== "tasks"}>
           <div className="panel-title">
-            <h2>{role === "operator" ? "企业整改任务" : "巡检任务跟踪"}</h2>
-            <div className="action-row view-heading-actions">
-              {canAssign && role === "regulator" && (
-                <>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || materialBusy || planBusy}
-                    onClick={() => setView("plans")}
-                  >
-                    巡检计划
-                  </button>
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={busy || materialBusy || planBusy}
-                    onClick={() => setView("quick")}
-                  >
-                    单站快捷下发
-                  </button>
-                </>
-              )}
-              <button
-                className="outline"
-                onClick={() => run(load)}
-                disabled={busy || materialBusy}
-              >
-                刷新任务
-              </button>
-            </div>
+            <h2>{role === "operator" ? "巡检任务" : "巡检任务管理"}</h2>
           </div>
-          <form
-            className="application-filters"
-            onSubmit={(event) => {
-              event.preventDefault();
+          <QueryBar
+            busy={busy || materialBusy || queue.loading}
+            searchLabel="查询巡检记录"
+            resetLabel="重置巡检筛选"
+            onSearch={() => {
               if (busy || materialBusy) return;
               setDetail(null);
               queue.apply();
             }}
+            onReset={() => {
+              setDetail(null);
+              queue.reset();
+            }}
+            more={
+              <>
+                <label>
+                  任务编号
+                  <input
+                    aria-label="巡检检索编号"
+                    type="number"
+                    min="1"
+                    value={queue.draft.record_id}
+                    onChange={(e) => queue.setDraft({ ...queue.draft, record_id: e.target.value })}
+                  />
+                </label>
+                <label>
+                  办理状态
+                  <select
+                    aria-label="巡检筛选状态"
+                    value={queue.draft.status}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next === "pending_publish") setView("plans");
+                      else queue.setDraft({ ...queue.draft, status: next });
+                    }}
+                  >
+                    <option value="">全部</option>
+                    {role === "regulator" && canAssign && (
+                      <option value="pending_publish">待发布</option>
+                    )}
+                    {Object.entries(states).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  隐患等级
+                  <select
+                    aria-label="巡检筛选等级"
+                    value={queue.draft.kind}
+                    onChange={(e) => queue.setDraft({ ...queue.draft, kind: e.target.value })}
+                  >
+                    <option value="">全部</option>
+                    <option value="normal">一般巡检</option>
+                    <option value="major">重大隐患</option>
+                  </select>
+                </label>
+                <label>
+                  逾期情况
+                  <select
+                    aria-label="巡检筛选逾期"
+                    value={queue.draft.overdue || ""}
+                    onChange={(e) => queue.setDraft({ ...queue.draft, overdue: e.target.value })}
+                  >
+                    <option value="">全部</option>
+                    <option value="true">仅逾期</option>
+                    <option value="false">非逾期（含已关闭）</option>
+                  </select>
+                </label>
+              </>
+            }
           >
             <label>
-              任务、场站或企业
+              任务名称
               <input
                 aria-label="巡检检索名称"
+                placeholder="请输入任务、场站或企业"
                 maxLength={150}
                 value={queue.draft.q}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, q: e.target.value })
-                }
+                onChange={(e) => queue.setDraft({ ...queue.draft, q: e.target.value })}
               />
             </label>
-            <label>
-              任务编号
+            <div className="query-range">
+              <span className="query-range-label">创建时间</span>
               <input
-                aria-label="巡检检索编号"
-                type="number"
-                min="1"
-                value={queue.draft.record_id}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, record_id: e.target.value })
+                type="date"
+                aria-label="巡检创建开始日期"
+                value={queue.draft.created_from || ""}
+                max={queue.draft.created_to || undefined}
+                onChange={(event) =>
+                  queue.setDraft({ ...queue.draft, created_from: event.target.value })
                 }
               />
-            </label>
-            <label>
-              办理状态
-              <select
-                aria-label="巡检筛选状态"
-                value={queue.draft.status}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  if (next === "pending_publish") setView("plans");
-                  else queue.setDraft({ ...queue.draft, status: next });
-                }}
-              >
-                <option value="">全部状态</option>
-                {role === "regulator" && canAssign && (
-                  <option value="pending_publish">待发布</option>
-                )}
-                {Object.entries(states).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              隐患等级
-              <select
-                aria-label="巡检筛选等级"
-                value={queue.draft.kind}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, kind: e.target.value })
+              <em>至</em>
+              <input
+                type="date"
+                aria-label="巡检创建结束日期"
+                value={queue.draft.created_to || ""}
+                min={queue.draft.created_from || undefined}
+                onChange={(event) =>
+                  queue.setDraft({ ...queue.draft, created_to: event.target.value })
                 }
-              >
-                <option value="">全部等级</option>
-                <option value="normal">一般巡检</option>
-                <option value="major">重大隐患</option>
-              </select>
-            </label>
+              />
+            </div>
             <label>
-              逾期情况
-              <select
-                aria-label="巡检筛选逾期"
-                value={queue.draft.overdue || ""}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, overdue: e.target.value })
-                }
-              >
-                <option value="">全部任务</option>
-                <option value="true">仅逾期</option>
-                <option value="false">非逾期（含已关闭）</option>
-              </select>
-            </label>
-            <label>
-              反馈状态
+              执行状态
               <select
                 aria-label="巡检反馈状态"
                 value={queue.draft.execution_state || ""}
@@ -447,82 +445,40 @@ export function InspectionPanel({
                     queue.setDraft({ ...queue.draft, execution_state: value });
                 }}
               >
-                <option value="">全部反馈情况</option>
-                <option value="not_reported">未反馈</option>
-                <option value="reported">已反馈</option>
+                <option value="">全部</option>
+                <option value="not_reported">未执行</option>
+                <option value="reported">已执行</option>
                 <option value="unknown">历史未留存</option>
               </select>
             </label>
-            <fieldset className="queue-date-range">
-              <legend>任务创建日期（北京时间）</legend>
-              <label>
-                开始日期
-                <input
-                  type="date"
-                  aria-label="巡检创建开始日期"
-                  value={queue.draft.created_from || ""}
-                  max={queue.draft.created_to || undefined}
-                  onChange={(event) =>
-                    queue.setDraft({
-                      ...queue.draft,
-                      created_from: event.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                结束日期
-                <input
-                  type="date"
-                  aria-label="巡检创建结束日期"
-                  value={queue.draft.created_to || ""}
-                  min={queue.draft.created_from || undefined}
-                  onChange={(event) =>
-                    queue.setDraft({
-                      ...queue.draft,
-                      created_to: event.target.value,
-                    })
-                  }
-                />
-              </label>
-            </fieldset>
-            <button
-              className="primary"
-              disabled={busy || materialBusy || queue.loading}
-            >
-              查询巡检记录
-            </button>
-            <button
-              type="button"
-              className="outline"
-              disabled={busy || materialBusy || queue.loading}
-              onClick={() => {
-                setDetail(null);
-                queue.reset();
-              }}
-            >
-              重置巡检筛选
-            </button>
-          </form>
-          {(queue.query.created_from ||
-            queue.query.created_to ||
-            queue.query.execution_state) && (
-            <p className="muted application-list-note">
-              已查询创建日期 {queue.query.created_from || "不限"} 至{" "}
-              {queue.query.created_to || "不限"} · 反馈
-              {queue.query.execution_state === "reported"
-                ? "已反馈"
-                : queue.query.execution_state === "not_reported"
-                  ? "未反馈"
-                  : queue.query.execution_state === "unknown"
-                    ? "历史未留存"
-                    : "全部"}
-            </p>
-          )}
-          <InspectionExport
-            query={queue.query}
-            busy={busy || materialBusy || queue.loading || Boolean(queue.error)}
-          />
+          </QueryBar>
+          <TableToolbar>
+            {canAssign && role === "regulator" && (
+              <button
+                type="button"
+                className="primary"
+                aria-label="巡检计划"
+                disabled={busy || materialBusy || planBusy}
+                onClick={() => setView("plans")}
+              >
+                新增
+              </button>
+            )}
+            <InspectionExport
+              query={queue.query}
+              busy={busy || materialBusy || queue.loading || Boolean(queue.error)}
+            />
+            {canAssign && role === "regulator" && (
+              <button
+                type="button"
+                className="outline"
+                disabled={busy || materialBusy || planBusy}
+                onClick={() => setView("quick")}
+              >
+                单站快捷下发
+              </button>
+            )}
+          </TableToolbar>
           {queue.error && (
             <p role="alert" className="error">
               {queue.error}
@@ -534,18 +490,16 @@ export function InspectionPanel({
             </p>
           )}
           <div className="table-wrap">
-            <table aria-label="巡检任务列表">
+            <table aria-label="巡检任务列表" className="fit-table">
               <thead>
                 <tr>
                   {[
-                    "任务编号",
                     "任务名称",
                     "任务站点",
                     ...(role === "regulator" ? ["目标运营商"] : []),
+                    "创建时间",
                     "执行状态",
-                    "创建时间（北京时间）",
-                    "任务期限（北京时间）",
-                    "执行时间（北京时间）",
+                    "执行时间",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -555,63 +509,42 @@ export function InspectionPanel({
               <tbody>
                 {tasks.map((t) => (
                   <tr key={t.id}>
-                    <td>TASK-{t.id}</td>
-                    <td>{t.title}</td>
-                    <td>{t.station_name}</td>
-                    {role === "regulator" && <td>{t.operator_name}</td>}
-                    <td>
-                      {t.last_reported_performed_at
-                        ? "已执行"
-                        : t.execution_state === "not_reported"
-                          ? "未执行"
-                          : "历史未留存"}
-                      {t.overdue && <em className="amber">已逾期</em>}
-                      <br />
+                    <td className="mid" title={`TASK-${t.id}`}>
+                      {t.title}
+                    </td>
+                    <td className="mid">{t.station_name}</td>
+                    {role === "regulator" && <td className="mid">{t.operator_name}</td>}
+                    <td>{stamp(t.created_at)}</td>
+                    <td className="nowrap">
+                      <em className={t.last_reported_performed_at ? "green" : "amber"}>
+                        {t.last_reported_performed_at
+                          ? "已执行"
+                          : t.execution_state === "not_reported"
+                            ? "未执行"
+                            : "历史未留存"}
+                      </em>
+                      {t.overdue && <em className="red">已逾期</em>}
                       <small className="muted">
-                        {states[t.status]}
+                        {" "}
+                        · {states[t.status]}
                         {t.execution_state === "reported" ? " · 已反馈" : ""}
                       </small>
                     </td>
                     <td>
-                      {new Date(t.created_at).toLocaleString("zh-CN", {
-                        timeZone: "Asia/Shanghai",
-                      })}
-                    </td>
-                    <td>
-                      {t.due_at
-                        ? new Date(t.due_at).toLocaleString("zh-CN", {
-                            timeZone: "Asia/Shanghai",
-                          })
-                        : "未设置期限"}
-                    </td>
-                    <td>
-                      填报：
-                      {t.last_reported_performed_at
-                        ? new Date(t.last_reported_performed_at).toLocaleString(
-                            "zh-CN",
-                            {
-                              timeZone: "Asia/Shanghai",
-                            },
-                          )
-                        : "未留存"}
+                      {t.last_reported_performed_at ? stamp(t.last_reported_performed_at) : "—"}
+                      <small className="muted">
+                        截止 {t.due_at ? stamp(t.due_at) : "未设置期限"}
+                      </small>
                       {t.last_reply_submitted_at && (
-                        <small className="muted application-station-line">
-                          反馈提交{" "}
-                          {new Date(t.last_reply_submitted_at).toLocaleString(
-                            "zh-CN",
-                            {
-                              timeZone: "Asia/Shanghai",
-                            },
-                          )}
-                        </small>
+                        <small className="muted">反馈提交 {stamp(t.last_reply_submitted_at)}</small>
                       )}
                     </td>
-                    <td>
-                      <button
-                        className="outline"
-                        disabled={busy || materialBusy}
-                        onClick={() =>
-                          run(async () => {
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink
+                          disabled={busy || materialBusy}
+                          onClick={() =>
+                            run(async () => {
                             setTaskOrigin("tasks");
                             setDetail(await readDetail(t.id));
                             setComment("");
@@ -620,10 +553,31 @@ export function InspectionPanel({
                             setContactPhone("");
                             setPerformedAt("");
                           })
-                        }
-                      >
-                        处理任务
-                      </button>
+                          }
+                        >
+                          详情
+                        </RowLink>
+                        {role === "operator" && canReply && (
+                          <RowLink
+                            disabled={
+                              busy || materialBusy || !["assigned", "returned"].includes(t.status)
+                            }
+                            onClick={() =>
+                              run(async () => {
+                            setTaskOrigin("tasks");
+                            setDetail(await readDetail(t.id));
+                            setComment("");
+                            setCommentDocument(null);
+                            setContactName("");
+                            setContactPhone("");
+                            setPerformedAt("");
+                          })
+                            }
+                          >
+                            执行
+                          </RowLink>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -633,18 +587,7 @@ export function InspectionPanel({
               <p className="empty">当前条件下没有巡检记录</p>
             )}
           </div>
-          <QueuePagination
-            queue={queue}
-            label="巡检"
-            busy={busy || materialBusy}
-          />
-          <details className="table-note">
-            <summary>查看任务状态说明</summary>
-            <p className="muted">
-              查询时按任务期限判断逾期。已关闭或无期限的任务不计逾期。
-              已执行按企业填报的执行时间展示，反馈与监管复核过程可在任务详情查看。
-            </p>
-          </details>
+          <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} />
         </div>
         {detail && (
           <div

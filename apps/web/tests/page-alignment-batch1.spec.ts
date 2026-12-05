@@ -169,13 +169,18 @@ test("regulator process and both station result workspaces show actual events, p
       .getByRole("button", { name: "查询评审过程", exact: true })
       .click();
     await expect(
-      reg.getByRole("region", { name: "评审过程记录", exact: true }),
-    ).toContainText(`RATE-${record.id}`);
+      reg
+        .getByRole("region", { name: "评审过程记录", exact: true })
+        .getByTitle(`查看评定档案 RATE-${record.id}`, { exact: true })
+        .first(),
+    ).toBeVisible();
     await expect(
-      reg.getByRole("columnheader", {
-        name: "变更前星级 / 有效期",
-        exact: true,
-      }),
+      reg
+        .getByRole("columnheader", {
+          name: "修改前星级",
+          exact: true,
+        })
+        .first(),
     ).toBeVisible();
     await reg.screenshot({
       path: "../../.backups/page-batch1-regulator-process.png",

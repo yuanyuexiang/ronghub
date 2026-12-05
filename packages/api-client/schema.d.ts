@@ -1862,6 +1862,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/map/stations/{station_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Station Photo */
+        get: operations["station_photo_api_v1_map_stations__station_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operators": {
         parameters: {
             query?: never;
@@ -2976,6 +2993,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/construction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Construction
+         * @description Prototype UcZqdnYOi / F7sKSE-r8 建站统计 with 环比 and 同比.
+         */
+        get: operations["construction_api_v1_statistics_construction_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statistics/export": {
         parameters: {
             query?: never;
@@ -3036,6 +3073,26 @@ export interface paths {
         };
         /** Summary */
         get: operations["summary_api_v1_statistics_faults_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statistics/hourly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hourly
+         * @description Prototype LBxMmsc6o 充电时段统计.
+         */
+        get: operations["hourly_api_v1_statistics_hourly_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3155,6 +3212,26 @@ export interface paths {
         };
         /** Stations */
         get: operations["stations_api_v1_statistics_runtime_stations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statistics/utilization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Utilization
+         * @description Prototype 5V43GjU5J 利用率统计.
+         */
+        get: operations["utilization_api_v1_statistics_utilization_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3923,6 +4000,20 @@ export interface components {
             /** Submitted */
             submitted: number;
         };
+        /** ApprovalMonth */
+        ApprovalMonth: {
+            /** Approved */
+            approved: number;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Rate Pct */
+            rate_pct: string | null;
+            /** Rejected */
+            rejected: number;
+        };
         /** ArticleInput */
         ArticleInput: {
             /**
@@ -4517,6 +4608,57 @@ export interface components {
             name: string | null;
             /** Status */
             status: string;
+        };
+        /** ConstructionReport */
+        ConstructionReport: {
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "district" | "operator";
+            /**
+             * Granularity
+             * @enum {string}
+             */
+            granularity: "month" | "year";
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Previous End
+             * Format: date
+             */
+            previous_end: string;
+            /** Rows */
+            rows: components["schemas"]["ConstructionRow"][];
+            /**
+             * Year Ago End
+             * Format: date
+             */
+            year_ago_end: string;
+        };
+        /** ConstructionRow */
+        ConstructionRow: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Power Kw */
+            power_kw: string;
+            /** Power Mom Pct */
+            power_mom_pct: string | null;
+            /** Power Yoy Pct */
+            power_yoy_pct: string | null;
+            /** Rank */
+            rank: number;
+            /** Stations */
+            stations: number;
+            /** Stations Mom Pct */
+            stations_mom_pct: string | null;
+            /** Stations Yoy Pct */
+            stations_yoy_pct: string | null;
         };
         /** Contact */
         Contact: {
@@ -5972,6 +6114,30 @@ export interface components {
              */
             status: "ok";
         };
+        /** HourRow */
+        HourRow: {
+            /** Hour */
+            hour: number;
+            /** Kwh */
+            kwh: string;
+            /** Orders */
+            orders: number;
+        };
+        /** HourlyReport */
+        HourlyReport: {
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Rows */
+            rows: components["schemas"]["HourRow"][];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+        };
         /** IndicatorBand */
         IndicatorBand: {
             /** Label */
@@ -6771,6 +6937,10 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+            /** Pending Reviews */
+            pending_reviews?: {
+                [key: string]: string[];
+            };
             /** Total */
             total: number;
         };
@@ -7204,11 +7374,22 @@ export interface components {
         };
         /** OperationsDashboard */
         OperationsDashboard: {
+            /** Approval Trend */
+            approval_trend?: components["schemas"]["ApprovalMonth"][] | null;
             approvals: components["schemas"]["ApprovalCounts"] | null;
             /** Approved Company Records */
             approved_company_records: number | null;
             /** Charging Equipment Power Kw */
             charging_equipment_power_kw?: string | null;
+            /** Connector States */
+            connector_states?: {
+                [key: string]: number;
+            };
+            /**
+             * Connectors
+             * @default 0
+             */
+            connectors: number;
             /** Current Equipment */
             current_equipment: number;
             /** Current Equipment Power Kw */
@@ -7239,6 +7420,11 @@ export interface components {
              * @default 场站分布为当前授权台账状态，不反推历史库存或累计接入历史。订单按北京开始时间归属且仅汇总已完成的已知指标；日电量按业务日分来源独立统计，不互相补造，缺观测不填零。最近12个月截至所选日期，首月从月初起，末月可能未结束。企业审核计数只含留存的通过记录，不把旧台账当审核证明。
              */
             notice: string;
+            /**
+             * Offline Stations
+             * @default 0
+             */
+            offline_stations: number;
             /** Operators With Stations */
             operators_with_stations: number;
             /** Orders */
@@ -7959,6 +8145,8 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /** Operator Name */
+            operator_name?: string | null;
             /** Station Count */
             station_count: number;
             /** Streams */
@@ -8053,6 +8241,11 @@ export interface components {
         };
         /** RankingRow */
         RankingRow: {
+            /**
+             * From Orders
+             * @default false
+             */
+            from_orders: boolean;
             /** Source */
             source: string;
             /** Station Id */
@@ -9943,6 +10136,8 @@ export interface components {
         StationApplicationHistory: {
             /** Action */
             action: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Comment */
             comment: string;
             /** Created At */
@@ -11053,6 +11248,37 @@ export interface components {
             months: components["schemas"]["MonthObservation"][];
             /** Source */
             source: string;
+        };
+        /** UtilizationReport */
+        UtilizationReport: {
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Granularity
+             * @enum {string}
+             */
+            granularity: "week" | "month" | "year";
+            /** Rows */
+            rows: components["schemas"]["UtilizationRow"][];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+        };
+        /** UtilizationRow */
+        UtilizationRow: {
+            /** District Pct */
+            district_pct: string | null;
+            /** Operator Pct */
+            operator_pct: string | null;
+            /** Period */
+            period: string;
+            /** Station Pct */
+            station_pct: string | null;
         };
         /** ValidationIssue */
         ValidationIssue: {
@@ -13832,6 +14058,7 @@ export interface operations {
                 station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
+                materials?: "" | "uploaded" | "missing";
             };
             header?: never;
             path?: never;
@@ -13996,6 +14223,7 @@ export interface operations {
                 station_id?: number | null;
                 submitted_from?: string | null;
                 submitted_to?: string | null;
+                materials?: "" | "uploaded" | "missing";
             };
             header?: never;
             path?: never;
@@ -15197,6 +15425,7 @@ export interface operations {
                 page_size?: number;
                 actor?: string;
                 action?: string;
+                verb?: string;
                 menu?: string;
                 object_id?: number | null;
                 start_at?: string | null;
@@ -15280,6 +15509,7 @@ export interface operations {
             query?: {
                 actor?: string;
                 action?: string;
+                verb?: string;
                 menu?: string;
                 object_id?: number | null;
                 start_at?: string | null;
@@ -17055,9 +17285,9 @@ export interface operations {
                 q?: string;
                 credit_code?: string;
                 enabled?: boolean | null;
-                state?: "" | "pending" | "rejected" | "approved" | "disabled";
                 rank_date?: string | null;
                 page?: number;
+                state?: string;
             };
             header?: never;
             path?: never;
@@ -17138,8 +17368,8 @@ export interface operations {
                 q?: string;
                 credit_code?: string;
                 enabled?: boolean | null;
-                state?: "" | "pending" | "rejected" | "approved" | "disabled";
                 rank_date?: string | null;
+                state?: string;
             };
             header?: never;
             path?: never;
@@ -19021,7 +19251,7 @@ export interface operations {
                 district?: string;
                 operator_id?: number | null;
                 status?: "" | "pending" | "access_approved" | "accepted" | "operating" | "decommissioned";
-                equipment_type?: ("dc" | "ac" | "ac_dc" | "wireless" | "ordered" | "v2g" | "other") | ("" | "swapping");
+                equipment_type?: ("dc" | "ac" | "ac_dc" | "wireless" | "ordered" | "v2g" | "other") | ("" | "swapping" | "charging");
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 period?: "day" | "month" | "year";
@@ -21594,6 +21824,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MapStationPage"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    station_photo_api_v1_map_stations__station_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                station_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
                 };
             };
             /** @description Login required or invalid credentials */
@@ -27662,6 +27971,88 @@ export interface operations {
             };
         };
     };
+    construction_api_v1_statistics_construction_get: {
+        parameters: {
+            query: {
+                period_date: string;
+                dimension?: "district" | "operator";
+                granularity?: "month" | "year";
+                district?: string;
+                operator_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstructionReport"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     export_api_v1_statistics_export_get: {
         parameters: {
             query: {
@@ -27946,6 +28337,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaultSummary"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    hourly_api_v1_statistics_hourly_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                district?: string;
+                operator_id?: number | null;
+                station_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HourlyReport"];
                 };
             };
             /** @description Login required or invalid credentials */
@@ -28530,6 +29003,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuntimeStationPage"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    utilization_api_v1_statistics_utilization_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                granularity?: "week" | "month" | "year";
+                district?: string;
+                operator_id?: number | null;
+                station_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UtilizationReport"];
                 };
             };
             /** @description Login required or invalid credentials */

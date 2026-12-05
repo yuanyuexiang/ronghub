@@ -20,6 +20,12 @@ async function login(page: Page, name: string) {
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
   await navigateWorkspace(page, "告警数据");
 }
+async function openAlertTab(page: import("@playwright/test").Page, name: string) {
+  // Tabs sit on the list; an open event detail keeps them hidden.
+  const tab = page.getByRole("tab", { name, exact: true });
+  if (await tab.isVisible()) await tab.click();
+}
+
 test("alert confirmation staff cannot configure rules or inject observations", async ({
   browser,
 }) => {
@@ -61,6 +67,7 @@ test("alert confirmation staff cannot configure rules or inject observations", a
       .getByLabel("告警监测对象")
       .fill("independent-target-" + station.station_id);
     await navigateWorkspace(confirmer, "事件跟踪");
+    await openAlertTab(confirmer, "设备离线告警");
     async function sample(value: string) {
       await navigateWorkspace(observer, "规则配置");
       await observer.getByLabel("告警样本值").fill(value);
@@ -75,19 +82,17 @@ test("alert confirmation staff cannot configure rules or inject observations", a
       const done = await response;
       expect(done.status()).toBe(200);
       await navigateWorkspace(observer, "事件跟踪");
+      await openAlertTab(observer, "设备离线告警");
       return done.json();
     }
     const opened = await sample("40");
     expect(opened.outcome).toBe("opened");
     const row = (page: Page) =>
       page.getByRole("row").filter({
-        has: page.getByRole("cell", {
-          name: `ALERT-${opened.event_id}`,
-          exact: true,
-        }),
+        has: page.getByTitle(`ALERT-${opened.event_id}`, { exact: true }),
       });
     await row(observer)
-      .getByRole("button", { name: "告警详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       observer.getByLabel("告警确认依据", { exact: true }),
@@ -96,10 +101,10 @@ test("alert confirmation staff cannot configure rules or inject observations", a
       observer.getByRole("button", { name: "确认已查看告警", exact: true }),
     ).toHaveCount(0);
     await confirmer
-      .getByRole("button", { name: "刷新告警", exact: true })
+      .getByRole("button", { name: "刷新数据", exact: true })
       .click();
     await row(confirmer)
-      .getByRole("button", { name: "告警详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await confirmer
       .getByLabel("告警确认依据", { exact: true })
@@ -124,7 +129,7 @@ test("alert confirmation staff cannot configure rules or inject observations", a
     });
     expect((await sample("0")).outcome).toBe("recovered");
     await confirmer
-      .getByRole("button", { name: "刷新告警", exact: true })
+      .getByRole("button", { name: "刷新数据", exact: true })
       .click();
     await expect(row(confirmer)).toContainText("已恢复");
     await expect(row(confirmer)).toContainText("已人工确认");

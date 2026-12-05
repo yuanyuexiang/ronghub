@@ -5,6 +5,7 @@ import { companyApi } from "../lib/company-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
+import { MultiSelect, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { RegistrationReview } from "./registration-review";
 type Contact = ApiSchemas["CompanyContact"];
 type CompanyState = ApiSchemas["CompanyListItem"]["state"];
@@ -158,35 +159,13 @@ export function CompanyPanel({
       <section ref={workspaceRef} className="panel company-workspace">
         <div className="record-pane" hidden={!!detail || reviewing !== null}>
           <div className="panel-title">
-            <div>
-              <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
-              {canRank && (
-                <p>
-                  电量排名按授权范围内的运营商分来源计算，使用所选北京时间日期。
-                </p>
-              )}
-            </div>
-            {canExport && exportQuery && (
-              <a
-                className="outline export-link"
-                title="按已查询的企业条件导出，最多 10,000 家"
-                href={
-                  "/api/v1/companies/export?" +
-                  new URLSearchParams(
-                    Object.entries(exportQuery).filter(
-                      ([, value]) => value !== "",
-                    ),
-                  )
-                }
-              >
-                导出企业CSV
-              </a>
-            )}
+            <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
           </div>
-          <form
-            className="application-filters company-filters"
-            onSubmit={(e) => {
-              e.preventDefault();
+          <QueryBar
+            busy={busy}
+            searchLabel="查询企业"
+            resetLabel="重置筛选"
+            onSearch={() => {
               appliedListQuery.current = {
                 q,
                 credit_code: credit,
@@ -196,12 +175,41 @@ export function CompanyPanel({
               if (page !== 1) setPage(1);
               else void run(load);
             }}
+            onReset={() => {
+              const date = lastBeijingDay();
+              setQ("");
+              setCredit("");
+              setStatus("");
+              setRankDate(date);
+              appliedListQuery.current = {
+                q: "",
+                credit_code: "",
+                state: "",
+                rank_date: canRank ? date : "",
+              };
+              if (page !== 1) setPage(1);
+              else void run(load);
+            }}
+            more={
+              canRank ? (
+                <label title="电量排名按授权范围内的运营商计算，使用所选北京时间日期">
+                  排名日期
+                  <input
+                    type="date"
+                    aria-label="排名日期（北京）"
+                    required
+                    value={rankDate}
+                    onChange={(e) => setRankDate(e.target.value)}
+                  />
+                </label>
+              ) : undefined
+            }
           >
             <label>
               企业名称
               <input
                 aria-label="搜索企业名称"
-                placeholder="输入企业名称"
+                placeholder="请输入企业名称"
                 value={q}
                 maxLength={150}
                 onChange={(e) => setQ(e.target.value)}
@@ -211,73 +219,53 @@ export function CompanyPanel({
               统一社会信用代码
               <input
                 aria-label="搜索信用代码"
-                placeholder="输入完整信用代码"
+                placeholder="请输入信用代码"
                 value={credit}
                 maxLength={18}
                 onChange={(e) => setCredit(e.target.value)}
               />
             </label>
-            <label>
-              状态
-              <select
-                aria-label="企业状态"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
+            <MultiSelect
+              label="状态"
+              ariaLabel="企业状态"
+              options={[
+                ...(showEnrollment
+                  ? ([
+                      ["pending", "待审核"],
+                      ["rejected", "已驳回"],
+                    ] as const)
+                  : []),
+                ["approved", "已通过"],
+                ["disabled", "已停用"],
+              ]}
+              value={status}
+              onChange={setStatus}
+            />
+          </QueryBar>
+          {canExport && exportQuery && (
+            <TableToolbar>
+              <a
+                className="primary export-link"
+                aria-label="导出企业CSV"
+                title="按已查询的企业条件导出，最多 10,000 家"
+                href={
+                  "/api/v1/companies/export?" +
+                  new URLSearchParams(
+                    Object.entries(exportQuery).filter(([, value]) => value !== ""),
+                  )
+                }
               >
-                <option value="">全部状态</option>
-                {showEnrollment && <option value="pending">待审核</option>}
-                {showEnrollment && <option value="rejected">已驳回</option>}
-                <option value="approved">已通过</option>
-                <option value="disabled">已停用</option>
-              </select>
-            </label>
-            {canRank && (
-              <label>
-                排名日期（北京）
-                <input
-                  type="date"
-                  required
-                  value={rankDate}
-                  onChange={(e) => setRankDate(e.target.value)}
-                />
-              </label>
-            )}
-            <div className="action-row company-filter-actions">
-              <button className="primary" aria-label="查询企业" disabled={busy}>
-                查询
-              </button>
-              <button
-                className="outline"
-                type="button"
-                aria-label="重置筛选"
-                disabled={busy}
-                onClick={() => {
-                  const date = lastBeijingDay();
-                  setQ("");
-                  setCredit("");
-                  setStatus("");
-                  setRankDate(date);
-                  appliedListQuery.current = {
-                    q: "",
-                    credit_code: "",
-                    state: "",
-                    rank_date: canRank ? date : "",
-                  };
-                  if (page !== 1) setPage(1);
-                  else void run(load);
-                }}
-              >
-                重置
-              </button>
-            </div>
-          </form>
+                导出
+              </a>
+            </TableToolbar>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
           )}
           <div className="table-wrap">
-            <table className="aligned-records company-table">
+            <table className="aligned-records company-table fit-table">
               <thead>
                 <tr>
                   {[
@@ -313,23 +301,15 @@ export function CompanyPanel({
                       {canRank && (
                         <td>
                           {c.energy_ranks?.length ? (
-                            c.energy_ranks.map((entry) => (
-                              <div key={entry.source} className="company-rank">
-                                <strong>第 {entry.rank} 名</strong>
-                                <small>
-                                  {entry.source} ·{" "}
-                                  {entry.kwh.replace(
-                                    /(\.\d*?[1-9])0+$|\.0+$/,
-                                    "$1",
-                                  )}{" "}
-                                  度
-                                </small>
-                              </div>
-                            ))
-                          ) : (
-                            <span className="muted">
-                              {registration ? "—" : "当日无观测"}
+                            <span
+                              title={c.energy_ranks
+                                .map((entry) => `${entry.kwh.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")} 度`)
+                                .join("；")}
+                            >
+                              {c.energy_ranks[0].rank}
                             </span>
+                          ) : (
+                            <span className="muted">—</span>
                           )}
                         </td>
                       )}
@@ -355,42 +335,34 @@ export function CompanyPanel({
                           : "—"}
                       </td>
                       <td>
-                        <div className="action-row">
-                          <button
-                            className="outline"
+                        <div className="row-links">
+                          <RowLink
                             disabled={busy}
                             onClick={() =>
                               registration
                                 ? (setDetail(null), setReviewing(c.id))
-                                : run(() => open(c.id))
+                                : void run(() => open(c.id))
                             }
                           >
                             详情
-                          </button>
+                          </RowLink>
                           {canStatus && role === "regulator" && (
-                            <button
-                              className="outline"
+                            <RowLink
+                              danger={!registration && c.enabled}
                               disabled={busy || registration}
-                              title={
-                                registration
-                                  ? "审核通过后才可停用或恢复"
-                                  : undefined
-                              }
+                              title={registration ? "审核通过后才可停用或恢复" : undefined}
                               onClick={() =>
-                                run(async () => {
+                                void run(async () => {
                                   await open(c.id);
                                   setTimeout(
-                                    () =>
-                                      document
-                                        .getElementById("company-status-reason")
-                                        ?.focus(),
+                                    () => document.getElementById("company-status-reason")?.focus(),
                                     0,
                                   );
                                 })
                               }
                             >
                               {registration || c.enabled ? "停用" : "恢复"}
-                            </button>
+                            </RowLink>
                           )}
                         </div>
                       </td>
@@ -401,25 +373,15 @@ export function CompanyPanel({
             </table>
             {!items.length && <p className="empty">当前条件下没有企业</p>}
           </div>
-          <div className="business-form">
-            <button
-              className="outline"
-              disabled={busy || page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              企业上一页
-            </button>
-            <span>
-              第{page}页 · 共{total}家企业
-            </span>
-            <button
-              className="outline"
-              disabled={busy || page * 20 >= total}
-              onClick={() => setPage(page + 1)}
-            >
-              企业下一页
-            </button>
-          </div>
+          <Pager
+            page={page}
+            pageSize={20}
+            total={total}
+            busy={busy}
+            onPage={setPage}
+            prevLabel="企业上一页"
+            nextLabel="企业下一页"
+          />
         </div>
         {reviewing !== null && (
           <RegistrationReview

@@ -138,7 +138,7 @@ test("device claim freezes historical evidence through materials review and disb
       .filter({
         has: reg.getByRole("cell", { name: `SUB-${claim.id}`, exact: true }),
       })
-      .getByRole("button", { name: "补贴详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     for (const button of ["通过补贴审核", "登记发放状态（不付款）"]) {
       await reg

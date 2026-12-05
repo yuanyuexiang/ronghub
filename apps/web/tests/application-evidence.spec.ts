@@ -95,7 +95,7 @@ test("rejected replacement retains the first submitted file and immutable contac
     await op
       .getByRole("row")
       .filter({ hasText: `APP-${application.id}` })
-      .getByRole("button", { name: "查看处理", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const evidence = op.getByRole("region", {
       name: "申请送审资料",

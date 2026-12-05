@@ -7,7 +7,7 @@ import {
   type LeaveGuardRegistrar,
 } from "./business-workspace";
 import { usePageRefresh } from "./page-refresh";
-import { PageSizeAndJump } from "./page-size-and-jump";
+import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { NoticeRecords } from "./notice-records";
 import { OperatorNotices } from "./operator-notices";
 import { NoticeRecipients } from "./notice-recipients";
@@ -141,6 +141,8 @@ export function ContentPanel({
       [],
     ),
     [reply, setReply] = useState(""),
+    // Prototype bT8j_6ApW: the operator reply form opens from 回复, not with the detail.
+    [replyOpen, setReplyOpen] = useState(false),
     [replyDocument, setReplyDocument] = useState<RichDocument | null>(null),
     [replyContact, setReplyContact] = useState(""),
     [replyPhone, setReplyPhone] = useState(""),
@@ -154,6 +156,7 @@ export function ContentPanel({
   const operatorNotice = role === "operator" && contentView === "notice";
   const noticeManagement =
     role === "regulator" && canManage && manage && contentView === "notice";
+  const operatorReading = role === "operator" && !manage;
   const publicationManagement = manage && contentView === "information";
   const [publicationDraft, setPublicationDraft] =
     useState(noPublicationFilters);
@@ -306,8 +309,9 @@ export function ContentPanel({
     if (!data) throw new Error(apiError(error, "内容详情读取失败"));
     return data;
   }
-  async function open(id: number) {
+  async function open(id: number, withReply = false) {
     setDetail(await getDetail(id));
+    setReplyOpen(withReply);
     setReply("");
     setReplyDocument(null);
     setReplyContact("");
@@ -854,7 +858,7 @@ export function ContentPanel({
           <OperatorNotices
             busy={busy}
             refreshKey={recordsVersion}
-            onOpen={(id) => run(() => open(id))}
+            onOpen={(id, withReply) => run(() => open(id, withReply))}
           />
         </div>
       )}
@@ -868,101 +872,181 @@ export function ContentPanel({
         }
       >
         <div className="panel-title">
-          <h2>{manage ? "发布内容台账" : "公告资讯与通知"}</h2>
-          {canManage && role === "regulator" && (
-            <div className="action-row view-heading-actions">
-              {canCreate && (
-                <button
-                  className="primary"
-                  onClick={() => {
-                    if (!canLeave()) return;
-                    setManage(true);
-                    draftBaseline.current = JSON.stringify(newDraft);
-                    setDraft(newDraft);
-                    setEditing(null);
-                    setShowForm(true);
-                  }}
-                >
-                  新建内容草稿
-                </button>
-              )}
-              {noticeManagement && (
-                <button
-                  type="button"
-                  className="outline"
-                  onClick={() => {
-                    setError("");
-                    setShowRecipientRecords(true);
-                  }}
-                >
-                  查看企业回复记录
-                </button>
-              )}
-              <button
-                className="outline"
-                onClick={() => {
-                  if (!canLeave()) return;
-                  setManage(!manage);
-                  setPublicationDraft(noPublicationFilters);
-                  setPublicationFilters(noPublicationFilters);
-                  setPage(1);
-                }}
-              >
-                切换到{manage ? "阅读" : "管理"}视图
-              </button>
-            </div>
+          <h2>
+            {noticeManagement
+              ? "自定义通知发布"
+              : publicationManagement
+                ? "资讯发布"
+                : manage
+                  ? "发布内容台账"
+                  : "公告资讯与通知"}
+          </h2>
+          {canManage && role === "regulator" && !publicationManagement && !noticeManagement && (
+            <button
+              className="outline"
+              onClick={() => {
+                if (!canLeave()) return;
+                setManage(!manage);
+                setPublicationDraft(noPublicationFilters);
+                setPublicationFilters(noPublicationFilters);
+                setPage(1);
+              }}
+            >
+              切换到{manage ? "阅读" : "管理"}视图
+            </button>
           )}
         </div>
-        <form
-          className="search content-list-filters"
-          onSubmit={(e) => {
-            e.preventDefault();
+        <QueryBar
+          busy={busy || listLoading}
+          searchLabel="查询内容"
+          resetLabel="重置筛选"
+          onSearch={() => {
             setAppliedQ(q);
             setPublicationFilters({ ...publicationDraft });
             setPage(1);
           }}
+          onReset={() => {
+            setQ("");
+            setAppliedQ("");
+            setKindFilter(
+              noticeManagement ? "notice" : publicationManagement ? "information" : kindFilter,
+            );
+            setIncludeDeleted(false);
+            setPublicationDraft(noPublicationFilters);
+            setPublicationFilters({ ...noPublicationFilters });
+            setPage(1);
+          }}
+          more={
+            publicationManagement || (manage && !noticeManagement) ? (
+              <>
+                <label>
+                  内容分类
+                  <select
+                    aria-label="内容分类"
+                    value={kindFilter}
+                    disabled={busy || listLoading}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (
+                        value === "information" ||
+                        value === "" ||
+                        value === "announcement" ||
+                        value === "news" ||
+                        value === "notice" ||
+                        value === "protocol" ||
+                        value === "contact"
+                      ) {
+                        setKindFilter(value);
+                        setPage(1);
+                      }
+                    }}
+                  >
+                    {contentView === "all" && <option value="">全部分类</option>}
+                    {contentView === "information" && (
+                      <option value="information">资讯与公告</option>
+                    )}
+                    {availableKinds.map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    aria-label="显示已删除内容"
+                    checked={includeDeleted}
+                    onChange={(e) => {
+                      setIncludeDeleted(e.target.checked);
+                      setPage(1);
+                    }}
+                  />
+                  显示已删除内容
+                </label>
+              </>
+            ) : noticeManagement ? (
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  aria-label="显示已删除内容"
+                  checked={includeDeleted}
+                  onChange={(e) => {
+                    setIncludeDeleted(e.target.checked);
+                    setPage(1);
+                  }}
+                />
+                显示已删除内容
+              </label>
+            ) : undefined
+          }
         >
+          {!publicationManagement && !noticeManagement && !manage && (
+            <label>
+              内容分类
+              <select
+                aria-label="内容分类"
+                value={kindFilter}
+                disabled={busy || listLoading}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (
+                    value === "information" ||
+                    value === "" ||
+                    value === "announcement" ||
+                    value === "news" ||
+                    value === "notice" ||
+                    value === "protocol" ||
+                    value === "contact"
+                  ) {
+                    setKindFilter(value);
+                    setPage(1);
+                  }
+                }}
+              >
+                {contentView === "all" && <option value="">全部分类</option>}
+                {contentView === "information" && <option value="information">资讯与公告</option>}
+                {availableKinds.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
-            内容分类
-            <select
-              aria-label="内容分类"
-              value={kindFilter}
-              disabled={busy || listLoading}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (
-                  value === "information" ||
-                  value === "" ||
-                  value === "announcement" ||
-                  value === "news" ||
-                  value === "notice" ||
-                  value === "protocol" ||
-                  value === "contact"
-                ) {
-                  setKindFilter(value);
-                  setPage(1);
-                }
-              }}
-            >
-              {contentView === "all" && <option value="">全部分类</option>}
-              {contentView === "information" && (
-                <option value="information">资讯与公告</option>
-              )}
-              {availableKinds.map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            标题
+            <input
+              aria-label="搜索内容标题"
+              placeholder="请输入标题"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </label>
-          <input
-            aria-label="搜索内容标题"
-            placeholder="搜索内容标题"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
           {(publicationManagement || noticeManagement) && (
             <>
+              <div className="query-range">
+                <span className="query-range-label">
+                  {noticeManagement ? "推送时间" : "发布时间"}
+                </span>
+                <input
+                  type="date"
+                  aria-label={noticeManagement ? "推送开始日期" : "发布开始日期"}
+                  value={publicationDraft.published_from}
+                  onChange={(event) =>
+                    setPublicationDraft({ ...publicationDraft, published_from: event.target.value })
+                  }
+                />
+                <em>至</em>
+                <input
+                  type="date"
+                  aria-label={noticeManagement ? "推送结束日期" : "发布结束日期"}
+                  value={publicationDraft.published_to}
+                  onChange={(event) =>
+                    setPublicationDraft({ ...publicationDraft, published_to: event.target.value })
+                  }
+                />
+              </div>
               <label>
                 {noticeManagement ? "推送状态" : "发布状态"}
                 <select
@@ -971,18 +1055,13 @@ export function ContentPanel({
                   onChange={(event) =>
                     setPublicationDraft({
                       ...publicationDraft,
-                      publish_state: event.target
-                        .value as PublicationFilters["publish_state"],
+                      publish_state: event.target.value as PublicationFilters["publish_state"],
                     })
                   }
                 >
                   <option value="">全部</option>
-                  <option value="pending">
-                    {noticeManagement ? "待推送" : "待发布"}
-                  </option>
-                  <option value="published">
-                    {noticeManagement ? "已推送" : "已发布"}
-                  </option>
+                  <option value="pending">{noticeManagement ? "待推送" : "待发布"}</option>
+                  <option value="published">{noticeManagement ? "已推送" : "已发布"}</option>
                   <option value="withdrawn">已撤下</option>
                 </select>
               </label>
@@ -993,87 +1072,62 @@ export function ContentPanel({
                     aria-label="运营商回复状态"
                     value={publicationDraft.replied}
                     onChange={(event) =>
-                      setPublicationDraft({
-                        ...publicationDraft,
-                        replied: event.target.value,
-                      })
+                      setPublicationDraft({ ...publicationDraft, replied: event.target.value })
                     }
                   >
                     <option value="">全部</option>
-                    <option value="true">已回复</option>
                     <option value="false">未回复</option>
+                    <option value="true">已回复</option>
                   </select>
                 </label>
               )}
-              {(
-                [
-                  ["published_from", "开始日期"],
-                  ["published_to", "结束日期"],
-                ] as const
-              ).map(([field, label]) => (
-                <label key={field}>
-                  {noticeManagement ? "推送" : "发布"}
-                  {label}
-                  <input
-                    type="date"
-                    value={publicationDraft[field]}
-                    onChange={(event) =>
-                      setPublicationDraft({
-                        ...publicationDraft,
-                        [field]: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-              ))}
             </>
           )}
-          <button type="submit" className="primary">
-            查询内容
-          </button>
-          {(publicationManagement || noticeManagement) && (
-            <button
-              type="button"
-              className="outline"
-              onClick={() => {
-                setQ("");
-                setAppliedQ("");
-                setKindFilter(noticeManagement ? "notice" : "information");
-                setIncludeDeleted(false);
-                setPublicationDraft(noPublicationFilters);
-                setPublicationFilters({ ...noPublicationFilters });
-                setPage(1);
-              }}
-            >
-              重置筛选
-            </button>
-          )}
-        </form>
+        </QueryBar>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         {manage && (
-          <div className="content-batch-bar">
-            <label>
-              <input
-                type="checkbox"
-                aria-label="显示已删除内容"
-                checked={includeDeleted}
-                onChange={(e) => {
-                  setIncludeDeleted(e.target.checked);
-                  setPage(1);
+          <TableToolbar>
+            {canCreate && (
+              <button
+                className="primary"
+                aria-label="新建内容草稿"
+                onClick={() => {
+                  if (!canLeave()) return;
+                  setManage(true);
+                  draftBaseline.current = JSON.stringify(newDraft);
+                  setDraft(newDraft);
+                  setEditing(null);
+                  setShowForm(true);
                 }}
-              />
-              显示已删除内容
-            </label>
-            <span>
-              已选{Object.keys(selection).length}/100份草稿（跨页保留版本）
-            </span>
+              >
+                新增
+              </button>
+            )}
+            {canExport && !listLoading && (
+              <a
+                className="primary export-link"
+                aria-label="导出当前查询内容元数据"
+                href={`/api/v1/content/export?${new URLSearchParams({
+                  q: appliedQ,
+                  include_deleted: String(includeDeleted),
+                  kind: kindFilter,
+                  ...Object.fromEntries(
+                    Object.entries(publicationFilters).filter(([, value]) => value),
+                  ),
+                })}`}
+              >
+                导出
+              </a>
+            )}
             {canPublish && (
               <button
                 className="outline"
+                aria-label={noticeManagement ? "批量推送" : "批量发布草稿"}
+                title="勾选草稿后批量办理"
                 disabled={busy || showForm || !Object.keys(selection).length}
                 onClick={() =>
                   setBatchPending({
@@ -1085,13 +1139,13 @@ export function ContentPanel({
                   })
                 }
               >
-                {noticeManagement ? "批量推送" : "批量发布草稿"}
+                {noticeManagement ? "批量推送" : "批量发布"}
               </button>
             )}
-            {canDelete && (
+            {canDelete && !!Object.keys(selection).length && (
               <button
                 className="outline"
-                disabled={busy || showForm || !Object.keys(selection).length}
+                disabled={busy || showForm}
                 onClick={() =>
                   setBatchPending({
                     action: "delete",
@@ -1106,50 +1160,43 @@ export function ContentPanel({
               </button>
             )}
             {!!Object.keys(selection).length && (
-              <button
-                className="outline"
-                disabled={busy}
-                onClick={() => setSelection({})}
-              >
+              <button className="outline" disabled={busy} onClick={() => setSelection({})}>
                 清空草稿选择
               </button>
             )}
-            {canExport && !listLoading && (
-              <a
+            {noticeManagement && (
+              <button
+                type="button"
                 className="outline"
-                href={`/api/v1/content/export?${new URLSearchParams({
-                  q: appliedQ,
-                  include_deleted: String(includeDeleted),
-                  kind: kindFilter,
-                  ...Object.fromEntries(
-                    Object.entries(publicationFilters).filter(
-                      ([, value]) => value,
-                    ),
-                  ),
-                })}`}
+                onClick={() => {
+                  setError("");
+                  setShowRecipientRecords(true);
+                }}
               >
-                导出当前查询内容元数据
-              </a>
+                查看企业回复记录
+              </button>
             )}
-          </div>
+            {!!Object.keys(selection).length && (
+              <span className="table-toolbar-note">
+                已选{Object.keys(selection).length}/100份草稿
+              </span>
+            )}
+          </TableToolbar>
         )}
 
         {listLoading && <p role="status">正在读取内容…</p>}
         <div className="table-wrap">
-          <table>
+          <table className="fit-table">
             <thead>
               <tr>
+                {manage && (canPublish || canDelete) && (
+                  <th className="nowrap" aria-label="选择草稿" />
+                )}
                 {(noticeManagement
-                  ? [
-                      "编号",
-                      "标题",
-                      "推送状态",
-                      "推送时间（北京时间）",
-                      "运营商回复状态",
-                      "最近回复时间（北京时间）",
-                      "操作",
-                    ]
-                  : ["编号", "标题", "类型", "发布状态", "发布时间", "操作"]
+                  ? ["标题", "推送时间", "推送状态", "运营商回复状态", "回复时间", "操作"]
+                  : publicationManagement
+                    ? ["标题", "发布时间", "发布状态", "操作"]
+                    : ["标题", "类型", "发布状态", "发布时间", "操作"]
                 ).map((title) => (
                   <th key={title}>{title}</th>
                 ))}
@@ -1161,60 +1208,63 @@ export function ContentPanel({
                   a.status === "published" &&
                   a.published_at &&
                   new Date(a.published_at).getTime() <= Date.now();
+                const stateLabel = noticeManagement
+                  ? sent
+                    ? "已推送"
+                    : ["draft", "published"].includes(a.status)
+                      ? "待推送"
+                      : statuses[a.status]
+                  : publicationManagement &&
+                      (a.status === "draft" || (a.status === "published" && !sent))
+                    ? "待发布"
+                    : statuses[a.status];
+                const when =
+                  a.published_at && (!noticeManagement || sent || a.status === "withdrawn")
+                    ? new Date(a.published_at).toLocaleString("zh-CN", {
+                        timeZone: "Asia/Shanghai",
+                        hour12: false,
+                      })
+                    : "—";
+                const state = (
+                  <em className={sent || a.status === "published" ? "green" : "amber"}>
+                    {stateLabel}
+                  </em>
+                );
                 return (
                   <tr key={a.id}>
-                    <td>
-                      {manage &&
-                        a.status === "draft" &&
-                        (canPublish || canDelete) && (
-                          <input
-                            type="checkbox"
-                            aria-label={`选择草稿 ${a.id}`}
-                            checked={selection[a.id] !== undefined}
-                            disabled={
-                              busy ||
-                              showForm ||
-                              (selection[a.id] === undefined &&
-                                Object.keys(selection).length >= 100)
-                            }
-                            onChange={(e) =>
-                              setSelection((current) => {
-                                const next = { ...current };
-                                if (e.target.checked) next[a.id] = a.version;
-                                else delete next[a.id];
-                                return next;
-                              })
-                            }
-                          />
-                        )}
-                      POST-{a.id}
+                    {manage && (canPublish || canDelete) && (
+                      <td className="nowrap">
+                      {a.status === "draft" && (
+                        <input
+                          type="checkbox"
+                          className="row-check"
+                          aria-label={`选择草稿 ${a.id}`}
+                          checked={selection[a.id] !== undefined}
+                          disabled={
+                            busy ||
+                            showForm ||
+                            (selection[a.id] === undefined && Object.keys(selection).length >= 100)
+                          }
+                          onChange={(e) =>
+                            setSelection((current) => {
+                              const next = { ...current };
+                              if (e.target.checked) next[a.id] = a.version;
+                              else delete next[a.id];
+                              return next;
+                            })
+                          }
+                        />
+                      )}
+                      </td>
+                    )}
+                    <td className="wide" title={`POST-${a.id}`}>
+                      {a.title}
                     </td>
-                    <td>{a.title}</td>
-                    {!noticeManagement && <td>{kinds[a.kind]}</td>}
-                    <td>
-                      {noticeManagement
-                        ? sent
-                          ? "已推送"
-                          : ["draft", "published"].includes(a.status)
-                            ? "待推送"
-                            : statuses[a.status]
-                        : publicationManagement &&
-                            (a.status === "draft" ||
-                              (a.status === "published" && !sent))
-                          ? "待发布"
-                          : statuses[a.status]}
-                    </td>
-                    <td>
-                      {a.published_at &&
-                      (!noticeManagement || sent || a.status === "withdrawn")
-                        ? new Date(a.published_at).toLocaleString("zh-CN", {
-                            timeZone: "Asia/Shanghai",
-                          })
-                        : "—"}
-                    </td>
-                    {noticeManagement && (
+                    {noticeManagement ? (
                       <>
-                        <td>
+                        <td>{when}</td>
+                        <td className="nowrap">{state}</td>
+                        <td className="nowrap">
                           {a.notice_replies?.operator_count
                             ? `${a.notice_replies.operator_count} 家已回复`
                             : sent
@@ -1223,70 +1273,69 @@ export function ContentPanel({
                         </td>
                         <td>
                           {a.notice_replies?.latest_reply_at
-                            ? new Date(
-                                a.notice_replies.latest_reply_at,
-                              ).toLocaleString("zh-CN", {
+                            ? new Date(a.notice_replies.latest_reply_at).toLocaleString("zh-CN", {
                                 timeZone: "Asia/Shanghai",
+                                hour12: false,
                               })
                             : "—"}
                         </td>
                       </>
+                    ) : publicationManagement ? (
+                      <>
+                        <td>{when}</td>
+                        <td className="nowrap">{state}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="nowrap">{kinds[a.kind]}</td>
+                        <td className="nowrap">{state}</td>
+                        <td>{when}</td>
+                      </>
                     )}
-                    <td>
-                      <div className="record-row-actions">
-                        <button
-                          className="outline"
-                          disabled={busy || showForm}
-                          onClick={() => run(() => open(a.id))}
-                        >
-                          查看内容
-                        </button>
-                        {(publicationManagement || noticeManagement) &&
-                          a.status === "draft" && (
-                            <>
-                              {canEdit && (
-                                <button
-                                  className="outline"
-                                  disabled={busy || !!batchPending}
-                                  onClick={() =>
-                                    run(async () =>
-                                      editDraft(await getDetail(a.id)),
-                                    )
-                                  }
-                                >
-                                  修改
-                                </button>
-                              )}
-                              {canDelete && (
-                                <button
-                                  className="outline"
-                                  disabled={busy || !!batchPending}
-                                  onClick={() =>
-                                    setBatchPending({
-                                      action: "delete",
-                                      items: [{ id: a.id, version: a.version }],
-                                    })
-                                  }
-                                >
-                                  删除
-                                </button>
-                              )}
-                              {noticeManagement && canPublish && (
-                                <button
-                                  className="outline"
-                                  disabled={busy || !!batchPending}
-                                  onClick={() =>
-                                    setBatchPending({
-                                      action: "publish",
-                                      items: [{ id: a.id, version: a.version }],
-                                    })
-                                  }
-                                >
-                                  推送
-                                </button>
-                              )}
-                            </>
-                          )}
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink disabled={busy || showForm} onClick={() => run(() => open(a.id))}>
+                          详情
+                        </RowLink>
+                        {(publicationManagement || noticeManagement) && a.status === "draft" && (
+                          <>
+                            {canEdit && (
+                              <RowLink
+                                disabled={busy || !!batchPending}
+                                onClick={() => run(async () => editDraft(await getDetail(a.id)))}
+                              >
+                                修改
+                              </RowLink>
+                            )}
+                            {canDelete && (
+                              <RowLink
+                                danger
+                                disabled={busy || !!batchPending}
+                                onClick={() =>
+                                  setBatchPending({
+                                    action: "delete",
+                                    items: [{ id: a.id, version: a.version }],
+                                  })
+                                }
+                              >
+                                删除
+                              </RowLink>
+                            )}
+                            {canPublish && (
+                              <RowLink
+                                disabled={busy || !!batchPending}
+                                onClick={() =>
+                                  setBatchPending({
+                                    action: "publish",
+                                    items: [{ id: a.id, version: a.version }],
+                                  })
+                                }
+                              >
+                                {noticeManagement ? "推送" : "发布"}
+                              </RowLink>
+                            )}
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1296,38 +1345,21 @@ export function ContentPanel({
           </table>
           {!items.length && <p className="empty">暂无可查看内容</p>}
         </div>
-        <div className="business-form">
-          <button
-            className="outline"
-            disabled={page <= 1 || busy || listLoading}
-            onClick={() => setPage(page - 1)}
-          >
-            上一页
-          </button>
-          <span>
-            第{page}页 · 共{total}条
-          </span>
-          <button
-            className="outline"
-            disabled={page * pageSize >= total || busy || listLoading}
-            onClick={() => setPage(page + 1)}
-          >
-            下一页
-          </button>
-          {(publicationManagement || noticeManagement) && (
-            <PageSizeAndJump
-              page={page}
-              pageSize={pageSize}
-              total={total}
-              busy={busy || listLoading}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          )}
-        </div>
+        <Pager
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          busy={busy || listLoading}
+          onPage={setPage}
+          onPageSize={
+            publicationManagement || noticeManagement
+              ? (size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }
+              : undefined
+          }
+        />
       </section>
       {noticeManagement && (
         <div
@@ -1368,31 +1400,63 @@ export function ContentPanel({
           <div className="panel-title">
             <div>
               <h2>{detail.title}</h2>
-              <p>
-                {kinds[detail.kind]} · {statuses[detail.status]} · V
-                {detail.version}
-              </p>
+              {operatorReading ? (
+                <p>
+                  发布时间：
+                  {detail.published_at
+                    ? new Date(detail.published_at).toLocaleString("zh-CN", {
+                        timeZone: "Asia/Shanghai",
+                      })
+                    : "未发布"}
+                  {" · "}发布来源：福州市充电监管平台
+                </p>
+              ) : (
+                <p>
+                  {kinds[detail.kind]} · {statuses[detail.status]} · V
+                  {detail.version}
+                </p>
+              )}
               {detail.portal_public && (
                 <p className="portal-consent">
                   已选择门户公开：发布且到时后，正文及全部附件对匿名访客开放；撤下后停止访问。
                 </p>
               )}
             </div>
-            <button
-              className="outline"
-              disabled={busy}
-              onClick={() => {
-                if (!canLeave()) return;
-                setDetail(null);
-                setReplyFiles([]);
-                setReply("");
-                setReplyDocument(null);
-                setReplyContact("");
-                setReplyPhone("");
-              }}
-            >
-              关闭内容详情
-            </button>
+            <div className="action-row view-heading-actions">
+              <button
+                className="outline"
+                disabled={busy}
+                aria-label="关闭内容详情"
+                onClick={() => {
+                  if (!canLeave()) return;
+                  setDetail(null);
+                  setReplyOpen(false);
+                  setReplyFiles([]);
+                  setReply("");
+                  setReplyDocument(null);
+                  setReplyContact("");
+                  setReplyPhone("");
+                }}
+              >
+                {operatorReading ? "返回" : "关闭内容详情"}
+              </button>
+              {operatorReading && canReply && detail.kind === "notice" && (
+                <button
+                  className="primary"
+                  disabled={busy || replyOpen}
+                  onClick={() => {
+                    setReplyOpen(true);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById("notice-reply-form")
+                        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+                    );
+                  }}
+                >
+                  回复
+                </button>
+              )}
+            </div>
           </div>
           <div
             className={
@@ -1430,7 +1494,7 @@ export function ContentPanel({
               )}
               {(detail.kind === "notice" || detail.replies.length > 0) && (
                 <>
-                  {!!detail.deliveries.length && (
+                  {!!detail.deliveries.length && !operatorReading && (
                     <section>
                       <h3>逐企业站内记录</h3>
                       <p className="muted">
@@ -1501,12 +1565,12 @@ export function ContentPanel({
                       </div>
                     </section>
                   )}
-                  {detail.kind === "notice" && !detail.deliveries.length && (
+                  {detail.kind === "notice" && !detail.deliveries.length && !operatorReading && (
                     <p className="muted">
                       此通知未留存逐企业记录，不补造历史推送结果。
                     </p>
                   )}
-                  <h3>企业回复</h3>
+                  <h3>{operatorReading ? "回复记录" : "企业回复"}</h3>
                   {detail.replies?.map((r) => (
                     <article className="timeline notice-reply" key={r.id}>
                       <b>{r.operator_name}</b>
@@ -1557,8 +1621,28 @@ export function ContentPanel({
                   {!detail.replies?.length && <p className="muted">暂无回复</p>}
                   {canReply &&
                     role === "operator" &&
-                    detail.kind === "notice" && (
-                      <>
+                    detail.kind === "notice" &&
+                    replyOpen && (
+                      <section id="notice-reply-form" className="notice-reply-form" aria-label="回复通知">
+                        <div className="notice-reply-form-head">
+                          <h3>回复通知</h3>
+                          <button
+                            type="button"
+                            className="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!canLeave()) return;
+                              setReplyOpen(false);
+                              setReply("");
+                              setReplyDocument(null);
+                              setReplyFiles([]);
+                              setReplyContact("");
+                              setReplyPhone("");
+                            }}
+                          >
+                            取消回复
+                          </button>
+                        </div>
                         <div>
                           <p>通知回复</p>
                           <RichEditor
@@ -1687,7 +1771,7 @@ export function ContentPanel({
                         >
                           提交通知回复
                         </button>
-                      </>
+                      </section>
                     )}
                 </>
               )}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 const actions: Record<string, string> = {
   review: "人工复核",
   publish: "结果公示",
@@ -28,9 +29,11 @@ const clock = (value: string) =>
 export function RatingProcess({
   onOpen,
   busy,
+  title = "评审过程管理",
 }: {
   onOpen: (id: number) => void;
   busy: boolean;
+  title?: string;
 }) {
   const [draft, setDraft] = useState({ q: "", action: "" });
   const [query, setQuery] = useState({ ...draft, page: 1 });
@@ -118,135 +121,118 @@ export function RatingProcess({
       });
     return () => controller.abort();
   }, [query, revision]);
+  // Prototype I83I7WA9v / ru6KXuEXr: records grouped under each station's name.
+  const groups: { name: string; rows: NonNullable<typeof data>["items"] }[] = [];
+  for (const row of data?.items ?? []) {
+    const last = groups[groups.length - 1];
+    if (last && last.name === row.station_name) last.rows.push(row);
+    else groups.push({ name: row.station_name, rows: [row] });
+  }
+  const stars = (value: number | null | undefined) =>
+    value == null ? "—" : value === 0 ? "0星" : `${"★".repeat(value)}`;
   return (
     <section className="panel rating-process-panel" aria-label="评审过程记录">
       <div className="panel-title">
-        <div>
-          <h2>评审过程管理</h2>
-          <p>
-            按实际评定动作查询，保留办理账号、时间及变更前后快照；未留存的历史不以当前结果补写。
-          </p>
-        </div>
+        <h2>{title}</h2>
       </div>
-      <form
-        className="business-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery({ ...draft, page: 1 });
+      <QueryBar
+        busy={loading || busy}
+        searchLabel="查询评审过程"
+        resetLabel="重置评审过程"
+        onSearch={() => setQuery({ ...draft, page: 1 })}
+        onReset={() => {
+          setDraft({ q: "", action: "" });
+          setQuery({ q: "", action: "", page: 1 });
         }}
+        more={
+          <label>
+            评定动作
+            <select
+              aria-label="评审过程动作"
+              value={draft.action}
+              onChange={(e) => setDraft({ ...draft, action: e.target.value })}
+            >
+              <option value="">全部</option>
+              {Object.entries(actions).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        }
       >
         <label>
-          场站 / 运营商
+          场站名称
           <input
             aria-label="评审过程场站企业"
+            placeholder="输入联想"
             maxLength={150}
             value={draft.q}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
           />
         </label>
-        <label>
-          评定动作
-          <select
-            aria-label="评审过程动作"
-            value={draft.action}
-            onChange={(e) => setDraft({ ...draft, action: e.target.value })}
-          >
-            <option value="">全部动作</option>
-            {Object.entries(actions).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary" disabled={loading || busy}>
-          查询评审过程
-        </button>
-        <button
-          type="button"
-          className="outline"
-          disabled={loading || busy}
-          onClick={() => {
-            setDraft({ q: "", action: "" });
-            setQuery({ q: "", action: "", page: 1 });
-          }}
-        >
-          重置评审过程
-        </button>
-      </form>
+      </QueryBar>
       {canExport && (
-        <button
-          className="outline"
-          disabled={busy || loading || exporting}
-          onClick={() => void download()}
-        >
-          导出评审过程
-        </button>
+        <TableToolbar>
+          <button
+            className="primary"
+            aria-label="导出评审过程"
+            disabled={busy || loading || exporting}
+            onClick={() => void download()}
+          >
+            导出
+          </button>
+        </TableToolbar>
       )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              {[
-                "场站 / 运营商",
-                "申报编号",
-                "评定时间（北京）",
-                "评定账号",
-                "动作",
-                "变更前星级 / 有效期",
-                "变更后星级 / 有效期",
-                "变更后状态",
-                "操作",
-              ].map((name) => (
-                <th key={name}>{name}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  {row.station_name}
-                  <small className="muted">{row.operator_name}</small>
-                </td>
-                <td>RATE-{row.application_id}</td>
-                <td>{clock(row.created_at)}</td>
-                <td>{row.actor_username}</td>
-                <td>{actions[row.action] ?? row.action}</td>
-                <td>
-                  {row.snapshot_recorded
-                    ? `${row.before?.stars ?? "未留存"} / ${row.before?.valid_until ?? "未留存"}`
-                    : "历史快照未留存"}
-                </td>
-                <td>
-                  {row.snapshot_recorded
-                    ? `${row.after?.stars ?? "未留存"} / ${row.after?.valid_until ?? "未留存"}`
-                    : "历史快照未留存"}
-                </td>
-                <td>
-                  {row.after?.status
-                    ? (statuses[row.after.status] ?? row.after.status)
-                    : "未留存"}
-                </td>
-                <td>
-                  <button
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => onOpen(row.application_id)}
-                  >
-                    查看评定档案
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {groups.map((group) => (
+        <section key={group.name} className="process-group" aria-label={group.name}>
+          <h3>{group.name}</h3>
+          <div className="table-wrap">
+            <table className="fit-table">
+              <thead>
+                <tr>
+                  {["评定时间", "评定人", "修改前星级", "修改后星级", "修改后有效期", "星级状态"].map(
+                    (name) => (
+                      <th key={name}>{name}</th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {group.rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="link-cell"
+                        disabled={busy}
+                        title={`查看评定档案 RATE-${row.application_id}`}
+                        onClick={() => onOpen(row.application_id)}
+                      >
+                        {clock(row.created_at)}
+                      </button>
+                    </td>
+                    <td>{row.actor_username}</td>
+                    <td className="stars-cell">{row.snapshot_recorded ? stars(row.before?.stars) : "—"}</td>
+                    <td className="stars-cell">{row.snapshot_recorded ? stars(row.after?.stars) : "—"}</td>
+                    <td>{(row.snapshot_recorded && row.after?.valid_until) || "—"}</td>
+                    <td>
+                      {row.after?.status ? (statuses[row.after.status] ?? row.after.status) : "—"}
+                      <small className="muted"> · {actions[row.action] ?? row.action}</small>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
       {loading ? (
         <p role="status" className="empty">
           正在读取评审过程…
@@ -254,25 +240,15 @@ export function RatingProcess({
       ) : data?.total === 0 ? (
         <p className="empty">当前条件下没有评审过程记录</p>
       ) : null}
-      <div className="publication-pagination">
-        <button
-          className="outline"
-          disabled={loading || busy || query.page <= 1}
-          onClick={() => setQuery({ ...query, page: query.page - 1 })}
-        >
-          评审过程上一页
-        </button>
-        <span>
-          第{query.page}页 · 共{data?.total ?? 0}条过程记录
-        </span>
-        <button
-          className="outline"
-          disabled={loading || busy || query.page * 20 >= (data?.total ?? 0)}
-          onClick={() => setQuery({ ...query, page: query.page + 1 })}
-        >
-          评审过程下一页
-        </button>
-      </div>
+      <Pager
+        page={query.page}
+        pageSize={20}
+        total={data?.total ?? 0}
+        busy={loading || busy}
+        onPage={(page) => setQuery({ ...query, page })}
+        prevLabel="评审过程上一页"
+        nextLabel="评审过程下一页"
+      />
     </section>
   );
 }

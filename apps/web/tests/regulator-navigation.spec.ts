@@ -113,13 +113,10 @@ test("page actions stay inside their business workspace and auxiliary tools stay
     page.getByRole("button", { name: "巡检计划", exact: true }),
   ).toBeVisible();
   await navigateWorkspace(page, "告警数据");
-  await page
-    .getByRole("navigation", { name: "告警数据分类" })
-    .getByRole("button", { name: "设备离线告警", exact: true })
-    .click();
-  await expect(page.getByLabel("告警筛选类型", { exact: true })).toHaveValue(
-    "device_offline",
-  );
+  await page.getByRole("tab", { name: "设备离线告警", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "设备离线告警", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
   await navigateWorkspace(page, "角色管理");
   await expect(page).toHaveURL(/view=roles/);
   await page.reload();

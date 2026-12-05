@@ -1,4 +1,5 @@
 "use client";
+import { Pager, QueryBar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -85,85 +86,75 @@ export function RatingPublications({
       className={`panel ${layout === "table" ? "rating-result-panel" : ""}`}
     >
       <div className="panel-title">
-        <div>
-          <h2>{title}</h2>
-          <p>当前授权场站的最新结果 · 演示评定 · 到期日当日有效（北京时间）</p>
-        </div>
-        <span className="pill">{total} 个场站</span>
+        <h2>{title}</h2>
       </div>
-      <form
-        className="business-form"
-        onSubmit={(e) => {
-          e.preventDefault();
+      <QueryBar
+        busy={loading}
+        searchLabel="查询公示"
+        onSearch={() => {
           setPage(1);
           setFilters({ ...filters, q: query, result_state: state, stars });
         }}
+        onReset={() => {
+          setQuery("");
+          setState("");
+          setStars("");
+          setPage(1);
+          setFilters({ q: "", result_state: "", stars: "", station_type: "" });
+        }}
+        more={
+          <>
+            <label>
+              场站种类
+              <select
+                aria-label="公示场站种类"
+                value={filters.station_type}
+                onChange={(event) => {
+                  setPage(1);
+                  setFilters({ ...filters, station_type: event.target.value });
+                }}
+              >
+                <option value="">全部</option>
+                <option value="charging">充电站</option>
+                <option value="swapping">换电站</option>
+              </select>
+            </label>
+            <label>
+              有效星级
+              <select aria-label="公示有效星级" value={stars} onChange={(e) => setStars(e.target.value)}>
+                <option value="">全部</option>
+                {[0, 1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}星
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        }
       >
         <label>
-          场站种类
-          <select
-            aria-label="公示场站种类"
-            value={filters.station_type}
-            onChange={(event) => {
-              setPage(1);
-              setFilters({ ...filters, station_type: event.target.value });
-            }}
-          >
-            <option value="">全部</option>
-            <option value="charging">充电站</option>
-            <option value="swapping">换电站</option>
-          </select>
-        </label>
-        <label>
-          场站 / 企业
+          场站名称
           <input
             aria-label="公示场站企业"
+            placeholder="输入联想"
             value={query}
             maxLength={100}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         <label>
-          结果状态
-          <select
-            aria-label="公示结果状态"
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-          >
-            <option value="">全部状态</option>
-            {[
-              "valid",
-              "expired",
-              "delisted",
-              "validity_unknown",
-              "inactive",
-              "evaluating",
-            ].map((key) => (
+          评星状态
+          <select aria-label="公示结果状态" value={state} onChange={(e) => setState(e.target.value)}>
+            <option value="">全部</option>
+            {["valid", "expired", "delisted", "validity_unknown", "inactive", "evaluating"].map((key) => (
               <option key={key} value={key}>
                 {resultStates[key]}
               </option>
             ))}
           </select>
         </label>
-        <label>
-          有效星级
-          <select
-            aria-label="公示有效星级"
-            value={stars}
-            onChange={(e) => setStars(e.target.value)}
-          >
-            <option value="">全部星级</option>
-            {[0, 1, 2, 3, 4, 5].map((n) => (
-              <option key={n} value={n}>
-                {n}星
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="outline" disabled={loading}>
-          查询公示
-        </button>
-      </form>
+      </QueryBar>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -177,7 +168,7 @@ export function RatingPublications({
         <>
           {layout === "table" ? (
             <div className="table-wrap">
-              <table>
+              <table className="fit-table">
                 <thead>
                   <tr>
                     {[
@@ -220,77 +211,69 @@ export function RatingPublications({
               </table>
             </div>
           ) : (
-            <div className="publication-grid">
-              {items.map((a) => (
-                <article
-                  className="publication-card"
-                  key={a.id}
-                  data-testid={`${testIdPrefix}-${a.id}`}
-                >
-                  <div className="action-row">
-                    <span
-                      className={
-                        a.result_state === "valid" ? "pill green" : "pill amber"
-                      }
-                    >
-                      {resultStates[a.result_state]}
-                    </span>
-                    <small>{a.district}</small>
-                  </div>
-                  <h3>{a.station_name}</h3>
-                  <p className="publication-stars">
-                    {a.effective_stars === null
-                      ? "星级待确认"
-                      : a.effective_stars > 0
-                        ? "★".repeat(a.effective_stars)
-                        : "当前有效星级 0"}
-                  </p>
-                  {a.show_association_mark && (
-                    <small>演示评定 {a.effective_stars} 星</small>
-                  )}
-                  <p>
-                    {a.operator_name} ·{" "}
-                    {a.station_type === "charging"
-                      ? "充电站"
-                      : a.station_type === "swapping"
-                        ? "换电站"
-                        : a.station_type === "mixed"
-                          ? "充换电站"
-                          : "种类未提供"}
-                  </p>
-                  <p className="muted">{a.address}</p>
-                  <p>有效期至：{a.valid_until ?? "未确认"}</p>
-                  <button
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => onOpen(a.id)}
-                  >
-                    查看评定档案
-                  </button>
-                </article>
-              ))}
+            <div className="publication-grid prototype-cards">
+              {items.map((a) => {
+                const badge =
+                  a.result_state === "delisted"
+                    ? "已摘牌"
+                    : a.result_state === "evaluating"
+                      ? "评星中"
+                      : a.effective_stars
+                        ? `${"一二三四五"[a.effective_stars - 1]}星`
+                        : resultStates[a.result_state];
+                return (
+                  <article className="publication-card" key={a.id} data-testid={`${testIdPrefix}-${a.id}`}>
+                    <header>
+                      <h3>{a.station_name}</h3>
+                      <span className="type-chip">
+                        {a.station_type === "swapping" ? "换电站" : a.station_type === "mixed" ? "充换电站" : "充电站"}
+                      </span>
+                    </header>
+                    <div className="publication-body">
+                      <div>
+                        <span className={a.result_state === "valid" ? "star-badge" : "star-badge muted"}>
+                          {badge}
+                        </span>
+                        {a.show_association_mark && <small className="association-mark">协会认证</small>}
+                        <small className="muted demo-rating-note">
+                          {a.result_state === "valid" && a.effective_stars
+                            ? `演示评定 ${a.effective_stars} 星`
+                            : "当前有效星级 0"}
+                        </small>
+                      </div>
+                      <div className="photo-slot" aria-hidden>
+                        {a.effective_stars ? "★".repeat(a.effective_stars) : "—"}
+                      </div>
+                    </div>
+                    <dl>
+                      <div>
+                        <dt>运营企业：</dt>
+                        <dd>{a.operator_name}</dd>
+                      </div>
+                      <div>
+                        <dt>场站地址：</dt>
+                        <dd>{a.address || "—"}</dd>
+                      </div>
+                    </dl>
+                    <footer>
+                      <span>有效期至：{a.valid_until ?? "未确认"}</span>
+                      <button
+                        type="button"
+                        className="link-cell"
+                        aria-label={`查看评定档案 ${a.station_name}`}
+                        disabled={busy}
+                        onClick={() => onOpen(a.id)}
+                      >
+                        评定档案
+                      </button>
+                    </footer>
+                  </article>
+                );
+              })}
             </div>
           )}
           {!items.length && <p className="empty">暂无符合条件的公示结果</p>}
-          <div className="publication-pagination">
-            <button
-              className="outline"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage(page - 1)}
-            >
-              上一页
-            </button>
-            <span>
-              第 {page} / {Math.max(1, Math.ceil(total / 6))} 页
-            </span>
-            <button
-              className="outline"
-              disabled={page * 6 >= total || loading}
-              onClick={() => setPage(page + 1)}
-            >
-              下一页
-            </button>
-          </div>
+          <Pager page={page} pageSize={6} total={total} busy={loading} onPage={setPage} />
         </>
       )}
     </section>

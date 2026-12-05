@@ -103,6 +103,8 @@ class ActiveStationApplication(BaseModel):
 class MapStationPage(BaseModel):
     items: list[MapStation]
     active_applications: dict[int, ActiveStationApplication] = Field(default_factory=dict)
+    # Staff only: application kinds awaiting review per listed station.
+    pending_reviews: dict[int, list[str]] = Field(default_factory=dict)
     total: Count
     page: int
     page_size: int

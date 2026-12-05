@@ -222,7 +222,35 @@
 }
 
 .supervision-map-stars {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: #805600;
+  font-size: 13px;
+}
+
+.supervision-map-photo {
+  margin: 4px 0 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f3f6fa;
+}
+
+.supervision-map-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.supervision-map-photo.loading img {
+  visibility: hidden;
+}
+
+.supervision-map-photo figcaption {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
   font-size: 13px;
 }
 
@@ -269,4 +297,9 @@
   .supervision-map .supervision-map-filters {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.supervision-map-photo.missing figcaption {
+  aspect-ratio: auto;
+  padding: 12px;
 }

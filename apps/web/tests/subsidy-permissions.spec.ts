@@ -90,7 +90,7 @@ test("review-only staff can approve but cannot adjust, edit policy or record dis
       .filter({
         has: reg.getByRole("cell", { name: `SUB-${record.id}`, exact: true }),
       })
-      .getByRole("button", { name: "补贴详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       reg.getByRole("button", { name: "登记金额调整", exact: true }),

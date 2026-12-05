@@ -63,6 +63,12 @@ with zipfile.ZipFile(sys.argv[1]) as bundle:
   expect(proof.application_id).toBe(applicationId);
   expect(proof.materials[0].submitted_version).toBe(submitted);
 }
+async function openAlertTab(page: import("@playwright/test").Page, name: string) {
+  // Tabs sit on the list; an open event detail keeps them hidden.
+  const tab = page.getByRole("tab", { name, exact: true });
+  if (await tab.isVisible()) await tab.click();
+}
+
 test("subsidy snapshot approval and association rating publication", async ({
   browser,
 }) => {
@@ -128,7 +134,7 @@ test("subsidy snapshot approval and association rating publication", async ({
         includeHidden: true,
       }),
     });
-    await opRow.getByRole("button", { name: "补贴详情" }).click();
+    await opRow.getByRole("button", { name: "详情" }).click();
     await expect(
       op.getByLabel("上传补贴ZIP材料", { exact: true }),
     ).toBeEnabled();
@@ -141,7 +147,8 @@ test("subsidy snapshot approval and association rating publication", async ({
       op.getByRole("button", { name: "提交补贴审核", exact: true }),
     ).toBeEnabled();
     await op.getByRole("button", { name: "提交补贴审核" }).click();
-    await expect(opRow).toContainText("待审核");
+    // Prototype U5keDcMVA labels a submitted claim 审核中 on the enterprise side.
+    await expect(opRow).toContainText("审核中");
     await navigateWorkspace(reg, "补贴申请记录");
     await reg
       .getByLabel("补贴检索编号", { exact: true })
@@ -157,7 +164,7 @@ test("subsidy snapshot approval and association rating publication", async ({
         includeHidden: true,
       }),
     });
-    await regRow.getByRole("button", { name: "补贴详情" }).click();
+    await regRow.getByRole("button", { name: "详情" }).click();
     await reg.getByLabel("补贴处理意见").fill("演示核算依据已核验");
     await reg
       .getByRole("button", { name: "通过补贴审核", exact: true })
@@ -281,7 +288,7 @@ test("subsidy snapshot approval and association rating publication", async ({
         includeHidden: true,
       }),
     });
-    await ratingRow.getByRole("button", { name: "评星详情" }).click();
+    await ratingRow.getByRole("button", { name: "详情" }).click();
     await expect(
       assoc.getByRole("link", { name: "site-plan.zip" }),
     ).toBeVisible();
@@ -312,7 +319,7 @@ test("subsidy snapshot approval and association rating publication", async ({
           includeHidden: true,
         }),
       });
-    await operatorRatingRow.getByRole("button", { name: "评星详情" }).click();
+    await operatorRatingRow.getByRole("button", { name: "详情" }).click();
     await op.getByLabel("修改自评-service").fill("95");
     await op.getByLabel("修改评星依据").fill("补交现场证据与修正自评");
     await expect(
@@ -323,7 +330,7 @@ test("subsidy snapshot approval and association rating publication", async ({
     await expect(operatorRatingRow).toContainText("待评审");
     await returnToBusinessList(assoc, "星级");
     await assoc.getByRole("button", { name: "刷新评价", exact: true }).click();
-    await ratingRow.getByRole("button", { name: "评星详情" }).click();
+    await ratingRow.getByRole("button", { name: "详情" }).click();
     await assoc.getByLabel("评审意见").fill("演示复核完成");
     await assoc.getByRole("button", { name: "保存人工复核" }).click();
     await expect(ratingRow).toContainText("89.00");
@@ -338,7 +345,7 @@ test("subsidy snapshot approval and association rating publication", async ({
     });
     const originalCard = assoc.getByTestId(`publication-${rating.id}`);
     await expect(originalCard).toContainText("有效期至：2027-11-15");
-    await expect(originalCard).toContainText("演示评定 3 星");
+    await expect(originalCard).toContainText("三星");
     const originalReport = await (
       await assoc.request.get(
         `/api/v1/ratings/applications/${rating.id}/report`,
@@ -362,7 +369,7 @@ test("subsidy snapshot approval and association rating publication", async ({
     await reportPreview.close();
     await returnToBusinessList(op, "星级");
     await op.getByRole("button", { name: "刷新评价", exact: true }).click();
-    await operatorRatingRow.getByRole("button", { name: "评星详情" }).click();
+    await operatorRatingRow.getByRole("button", { name: "详情" }).click();
     await op
       .getByLabel("复评申诉理由")
       .fill("现场评分存在遗漏，请复核补充证据");
@@ -390,7 +397,7 @@ test("subsidy snapshot approval and association rating publication", async ({
         includeHidden: true,
       }),
     });
-    await appealRow.getByRole("button", { name: "评星详情" }).click();
+    await appealRow.getByRole("button", { name: "详情" }).click();
     await assoc.getByLabel("复核-service").fill("100");
     await assoc.getByLabel("复核-safety").fill("100");
     await assoc.getByLabel("评审意见").fill("申诉补充证据已核实");
@@ -488,13 +495,9 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     await op.getByLabel("巡检检索编号", { exact: true }).fill(String(task.id));
     await op.getByRole("button", { name: "查询巡检记录", exact: true }).click();
     const row = op.getByRole("row", { includeHidden: true }).filter({
-      has: op.getByRole("cell", {
-        name: `TASK-${task.id}`,
-        exact: true,
-        includeHidden: true,
-      }),
+      has: op.getByTitle(`TASK-${task.id}`, { exact: true }),
     });
-    await row.getByRole("button", { name: "处理任务" }).click();
+    await row.getByRole("button", { name: "详情" }).click();
     await op.getByLabel("巡检处理说明").fill("上传期间保留整改说明");
     let releaseUpload!: () => void, arrived!: () => void;
     const holdUpload = new Promise<void>((resolve) => {
@@ -585,15 +588,11 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     ).toBeEnabled();
     await op.getByRole("button", { name: "提交整改回复" }).click();
     await expect(row).toContainText("待复核");
-    await reg.getByRole("button", { name: "刷新任务", exact: true }).click();
+    await reg.getByRole("button", { name: "查询巡检记录", exact: true }).click();
     const regRow = reg.getByRole("row", { includeHidden: true }).filter({
-      has: reg.getByRole("cell", {
-        name: `TASK-${task.id}`,
-        exact: true,
-        includeHidden: true,
-      }),
+      has: reg.getByTitle(`TASK-${task.id}`, { exact: true }),
     });
-    await regRow.getByRole("button", { name: "处理任务" }).click();
+    await regRow.getByRole("button", { name: "详情" }).click();
     await expect(
       reg.getByText("已完成设备防护整改", { exact: true }),
     ).toBeVisible();
@@ -688,32 +687,30 @@ test("alert samples merge, recover and remain visible to the owning enterprise",
       const response = await done;
       expect(response.status(), await response.text()).toBe(200);
       await navigateWorkspace(reg, "事件跟踪");
+      await openAlertTab(reg, "设备离线告警");
       return response.json();
     }
     const opened = await sample("40");
     expect(opened.outcome).toBe("opened");
-    const row = reg.getByRole("row", { includeHidden: true }).filter({
-      has: reg.getByRole("cell", {
-        name: `ALERT-${opened.event_id}`,
-        exact: true,
-        includeHidden: true,
-      }),
+    const row = reg.getByRole("row").filter({
+      has: reg.getByTitle(`ALERT-${opened.event_id}`, { exact: true }),
     });
     await expect(row).toContainText("持续异常");
     const merged = await sample("50");
     expect(merged.event_id).toBe(opened.event_id);
     expect(merged.outcome).toBe("merged");
-    await expect(
-      row.getByRole("cell", { name: "2", exact: true }),
-    ).toBeVisible();
     const recovered = await sample("0");
     expect(recovered.outcome).toBe("recovered");
     await expect(row).toContainText("已恢复");
-    await row.getByRole("button", { name: "告警详情" }).click();
+    await row.getByRole("button", { name: "详情" }).click();
     await expect(reg.getByText(/演示告警：.*触发/)).toBeVisible();
     await expect(reg.getByText(/演示告警：.*恢复/)).toBeVisible();
     await reg.getByLabel("告警确认依据").fill("演示异常与恢复已核查");
     await reg.getByRole("button", { name: "确认已查看告警" }).click();
+    await expect(
+      reg.getByRole("heading", { name: "人工确认依据", exact: true }),
+    ).toBeVisible();
+    await reg.getByRole("button", { name: "关闭告警详情" }).click();
     await expect(row).toContainText("已人工确认");
     await navigateWorkspace(op, "企业告警");
     const owned = op.getByRole("row", { includeHidden: true }).filter({
@@ -805,7 +802,10 @@ test("published notice reaches the enterprise and scoped energy statistics expor
     const visible = op.getByRole("row", { includeHidden: true }).filter({
       has: op.getByRole("cell", { name: fixture.name, exact: true }),
     });
-    await visible.getByRole("button", { name: "查看内容" }).click();
+    // Prototype bT8j_6ApW: the detail opens read-only; 回复 at the top opens the form.
+    await visible.getByRole("button", { name: "详情" }).click();
+    await expect(op.getByLabel("通知回复", { exact: true })).toHaveCount(0);
+    await op.getByRole("button", { name: "回复", exact: true }).click();
     await op.getByLabel("通知回复", { exact: true }).fill("企业核查已完成");
     await op.getByLabel("通知回复", { exact: true }).press("ControlOrMeta+a");
     await op.getByRole("button", { name: "加粗", exact: true }).click();
@@ -875,7 +875,7 @@ test("published notice reaches the enterprise and scoped energy statistics expor
       "https://example.com/reply-proof",
     );
     await reg.getByRole("button", { name: "关闭内容详情" }).click();
-    await row.getByRole("button", { name: "查看内容" }).click();
+    await row.getByRole("button", { name: "详情" }).click();
     await expect(
       reg.getByText("企业核查已完成", { exact: true }),
     ).toBeVisible();

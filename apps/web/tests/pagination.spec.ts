@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, pagerTotal, test, expect } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const password = JSON.parse(
@@ -43,16 +43,18 @@ test("station ledger and application picker reach records beyond the first page"
     );
     await page.getByLabel("搜索场站", { exact: true }).fill(group);
     await page.getByRole("button", { name: "查询", exact: true }).click();
-    await expect(
-      page.getByText("第1页 · 共25个场站", { exact: true }),
-    ).toBeVisible();
+    await expect(pagerTotal(page, 25)).toBeVisible();
+    // Ten rows a page: the last of 25 stations sits on page 3.
     await page.getByRole("button", { name: "场站下一页", exact: true }).click();
+    await expect(page.getByRole("button", { name: "第2页" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.getByRole("button", { name: "第3页", exact: true }).click();
     await expect(page.getByText(target.name, { exact: true })).toBeVisible();
     await page.getByLabel("搜索场站", { exact: true }).fill(target.name);
     await page.getByRole("button", { name: "查询", exact: true }).click();
-    await expect(
-      page.getByText("第1页 · 共1个场站", { exact: true }),
-    ).toBeVisible();
+    await expect(pagerTotal(page, 1)).toBeVisible();
     await navigateWorkspace(page, /^(场站申请|接入管理)$/);
     await page
       .getByRole("button", { name: "新增接入申请", exact: true })

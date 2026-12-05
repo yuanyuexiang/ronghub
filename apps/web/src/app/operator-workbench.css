@@ -210,3 +210,100 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Prototype a5f7lKByn: the workbench map card is just the map. */
+.workbench-map .map-page,
+.workbench-map .map-canvas-panel {
+  gap: 0;
+}
+body.refined-workspace .prototype-workspace .workbench-map .map-canvas-panel,
+.workbench-map .map-canvas-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.workbench-map .map-canvas-panel > .panel-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 12px;
+  border: 0;
+}
+.workbench-map .map-canvas-panel > .panel-title p {
+  margin: 0;
+  color: #66778f;
+  font-size: 12px;
+}
+.map-title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.map-quick-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+body .workspace main.content .map-quick-filter input,
+body .workspace main.content .map-quick-filter select,
+.map-quick-filter input,
+.map-quick-filter select {
+  width: 128px;
+  height: 34px;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+body .workspace main.content .map-quick-filter select,
+.map-quick-filter select {
+  padding-right: 30px;
+}
+body .workspace main.content .map-quick-filter button,
+.map-quick-filter button {
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.workbench-map .map-workspace.compact {
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid #e0e7f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.workbench-map .map-workspace.compact .station-map-container {
+  height: 460px;
+}
+.map-list-fold {
+  border-top: 1px solid #e0e7f0;
+}
+.map-list-fold > summary {
+  padding: 10px 14px;
+  color: #42536a;
+  font-size: 13px;
+  cursor: pointer;
+}
+.map-list-fold .map-station-list {
+  max-height: 360px;
+  border-left: 0;
+  padding-top: 4px;
+}
+.workbench-map .map-data-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  body .workspace main.content .map-quick-filter input,
+  body .workspace main.content .map-quick-filter select,
+  .map-quick-filter input,
+  .map-quick-filter select {
+    width: calc(50% - 4px);
+  }
+}

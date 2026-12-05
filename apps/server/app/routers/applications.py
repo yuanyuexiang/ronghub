@@ -1,7 +1,7 @@
 import csv
 import io
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -101,6 +101,9 @@ class ApplicationFilters(BaseModel):
     station_id: int | None = Field(None, ge=1, le=9223372036854775807)
     submitted_from: date | None = None
     submitted_to: date | None = None
+    # Prototype VX2WaA7Ljjn 资料上传: no category is mandatory yet, so 已上传 means
+    # at least one active material and 未上传 means none.
+    materials: Literal["", "uploaded", "missing"] = ""
 
 
 Filters = Annotated[ApplicationFilters, Depends()]
@@ -131,6 +134,9 @@ def filtered_applications(user, filters):
         stmt = stmt.where(StationApplication.station_id == filters.station_id)
     if filters.application_id is not None:
         stmt = stmt.where(StationApplication.id == filters.application_id)
+    if filters.materials:
+        uploaded = active_materials > 0
+        stmt = stmt.where(uploaded if filters.materials == "uploaded" else ~uploaded)
     return apply_beijing_days(stmt, last_submit, filters.submitted_from, filters.submitted_to)
 
 
@@ -218,7 +224,7 @@ def export_applications(user: SnapshotActor, db: SnapshotDB, filters: Filters):
 
 @router.get("/api/v1/applications/{application_id}", response_model=StationApplicationDetail)
 def application_detail(application_id: int, user: SnapshotActor, db: SnapshotDB):
-    from app.models import ApprovalAction, StationApplication
+    from app.models import ApprovalAction, StationApplication, User
 
     a = db.scalar(
         scoped_records(select(StationApplication), StationApplication, user).where(
@@ -232,9 +238,15 @@ def application_detail(application_id: int, user: SnapshotActor, db: SnapshotDB)
     return {
         **named_output(db, a),
         "history": [
-            {"action": r.action, "comment": r.comment, "created_at": r.created_at.isoformat()}
-            for r in db.scalars(
-                select(ApprovalAction)
+            {
+                "action": r.action,
+                "comment": r.comment,
+                "created_at": r.created_at.isoformat(),
+                "actor_name": username if operator_id == a.operator_id else None,
+            }
+            for r, username, operator_id in db.execute(
+                select(ApprovalAction, User.username, User.operator_id)
+                .outerjoin(User, User.id == ApprovalAction.actor_id)
                 .where(ApprovalAction.application_id == a.id)
                 .order_by(ApprovalAction.id)
             )

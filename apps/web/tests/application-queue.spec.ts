@@ -43,13 +43,18 @@ test("application queue reaches history with combined filters and resets after c
     await expect(
       page.getByText("申请第2页 · 共25条", { exact: true }),
     ).toBeVisible();
+    // The enterprise list shows ten a page: the oldest of 25 is on page 3.
+    await page.getByRole("button", { name: "申请下一页", exact: true }).click();
+    await expect(
+      page.getByText("申请第3页 · 共25条", { exact: true }),
+    ).toBeVisible();
     const oldest = fixture.application_ids[0];
     await page
       .getByRole("row")
       .filter({
         has: page.getByRole("cell", { name: `APP-${oldest}`, exact: true }),
       })
-      .getByRole("button", { name: "查看处理" })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       page.getByRole("heading", {
@@ -62,7 +67,7 @@ test("application queue reaches history with combined filters and resets after c
       .getByRole("button", { name: "← 返回申请列表", exact: true })
       .click();
     await expect(
-      page.getByText("申请第2页 · 共25条", { exact: true }),
+      page.getByText("申请第3页 · 共25条", { exact: true }),
     ).toBeVisible();
     await page.getByLabel("检索申请编号").fill(String(oldest));
     await page.getByRole("button", { name: "查询申请", exact: true }).click();
@@ -107,7 +112,7 @@ test("application queue reaches history with combined filters and resets after c
       .filter({
         has: page.getByRole("cell", { name: `APP-${record.id}`, exact: true }),
       })
-      .getByRole("button", { name: "查看处理", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       page.getByRole("heading", {

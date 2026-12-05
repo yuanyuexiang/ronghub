@@ -78,6 +78,11 @@ def test_audit_filters_redaction_paging_and_permissions(accounts, staff):
         assert "secret-proof" not in result.text and "password_hash" not in result.text
         assert body["items"][0]["detail"]["before"] == {"enabled": True}
         assert body["items"][0]["detail"]["scores"] == {"valid": "95", "missing": None}
+        by_verb = {**params, "action": "", "verb": "enqueue"}
+        by_verb["end_at"] = (created + timedelta(days=2)).isoformat()
+        verb_rows = reg.get("/api/v1/audits", params=by_verb).json()["items"]
+        assert [row["action"] for row in verb_rows] == ["sync.enqueue"]
+        assert reg.get("/api/v1/audits", params={"verb": "Bad Verb"}).status_code == 422
         assert body["items"][0]["result"] == "committed"
         assert body["items"][0]["menu"] == "账号与权限"
         assert (

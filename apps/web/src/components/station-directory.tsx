@@ -10,7 +10,7 @@ import {
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { PageSizeAndJump } from "./page-size-and-jump";
+import { ConfirmDialog, Pager, QueryBar, RowLink, Stars, TableToolbar } from "./list-kit";
 import { businessStates, stationTypes } from "./station-map-types";
 
 const initial = {
@@ -79,18 +79,22 @@ export function StationDirectory({
   multidimensional = false,
   onApplication,
   actions,
+  csrf,
 }: {
+  csrf?: string;
   onOpen: (id: number) => void;
   multidimensional?: boolean;
-  actionMode?: "access" | "operation" | "operator";
+  actionMode?: "access" | "operation" | "operator" | "ledger";
   onApplication?: (id: number, name: string, kind: string) => void;
   actions?: ReactNode;
 }) {
   const [draft, setDraft] = useState(initial),
     [applied, setApplied] = useState(initial),
     [page, setPage] = useState(1),
-    [pageSize, setPageSize] = useState(multidimensional ? 10 : 20);
-  const [filterVisible, setFilterVisible] = useState(true);
+    [pageSize, setPageSize] = useState(10);
+  const [pendingReviews, setPendingReviews] = useState<Record<number, string[]>>({});
+  const [confirming, setConfirming] = useState<{ row: Row; kind: string } | null>(null);
+  const [acting, setActing] = useState(false);
   const [districts, setDistricts] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
@@ -103,8 +107,7 @@ export function StationDirectory({
   const canExport = useCapability("stations.export");
   const canCreateApplication = useCapability("applications.create");
   const canReadApplications = useCapability("applications.read");
-  const includeApplicationState =
-    actionMode === "operator" && canReadApplications;
+  const includeApplicationState = Boolean(actionMode) && canReadApplications;
   const [activeApplications, setActiveApplications] = useState<
     NonNullable<ApiSchemas["MapStationPage"]["active_applications"]>
   >({});
@@ -131,8 +134,7 @@ export function StationDirectory({
       .catch((e) => {
         if (!controller.signal.aborted) setOptionsError(e.message);
       });
-    if (multidimensional)
-      typedApi
+    typedApi
         .GET("/api/v1/map/options", {
           signal: controller.signal,
           cache: "no-store",
@@ -147,7 +149,7 @@ export function StationDirectory({
           if (!controller.signal.aborted) setOptionsError(e.message);
         });
     return () => controller.abort();
-  }, [revision, multidimensional]);
+  }, [revision]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const sequence = ++request.current;
@@ -177,6 +179,7 @@ export function StationDirectory({
         }
         setRows(data.items);
         setActiveApplications(data.active_applications ?? {});
+        setPendingReviews(data.pending_reviews ?? {});
         setTotal(data.total);
       } catch (e) {
         if (!signal.aborted && sequence === request.current) {
@@ -222,30 +225,221 @@ export function StationDirectory({
       if (!controller.signal.aborted) setExporting(false);
     }
   }
+  // Prototype 8otSNi9va / Vs68hP1nx / Oj8LDCEPD: approve a pending 投运 or 核销 straight
+  // from the row after 提示 · 是否确认; other reviews open the application itself.
+  async function confirmOperation() {
+    if (!confirming || !csrf) return;
+    const { row, kind } = confirming;
+    setActing(true);
+    setError("");
+    try {
+      const { data: list, error: listError } = await typedApi.GET(
+        "/api/v1/applications",
+        {
+          cache: "no-store",
+          params: {
+            query: { station_id: row.id, kind, status: "submitted", page_size: 1 },
+          },
+        },
+      );
+      const target = list?.items[0];
+      if (!target) throw new Error(apiError(listError, "该场站没有待审核的申请"));
+      const { data, error } = await typedApi.POST(
+        "/api/v1/applications/{application_id}/actions",
+        {
+          headers: { "x-csrf-token": csrf },
+          params: { path: { application_id: target.id } },
+          body: { action: "approve", version: target.version, comment: "" },
+        },
+      );
+      if (!data) throw new Error(apiError(error, "办理失败"));
+      setConfirming(null);
+      const controller = new AbortController();
+      await load(controller.signal);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "办理失败");
+      setConfirming(null);
+    } finally {
+      setActing(false);
+    }
+  }
+  const select = (
+    key: keyof Filters,
+    label: string,
+    options: Record<string, string>,
+    aria = `${label}筛选`,
+  ) => (
+    <label key={key}>
+      {label}
+      <select
+        aria-label={aria}
+        value={draft[key]}
+        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+      >
+        <option value="">全部</option>
+        {Object.entries(options).map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const staff = actionMode === "access" || actionMode === "operation" || actionMode === "ledger";
+  function rowActions(row: Row) {
+    const pending = pendingReviews[row.id] ?? [];
+    const waiting = (kind: string) => pending.includes(kind);
+    const operationKind = row.status === "operating" ? "decommission" : "commission";
+    const operationButton = (
+      <RowLink
+        key="operation"
+        danger={operationKind === "decommission"}
+        disabled={!waiting(operationKind)}
+        title={waiting(operationKind) ? undefined : "该场站没有待审核的申请"}
+        onClick={() =>
+          csrf && actionMode === "operation"
+            ? setConfirming({ row, kind: operationKind })
+            : onApplication?.(row.id, row.name, operationKind)
+        }
+      >
+        {operationKind === "decommission" ? "核销" : "投运"}
+      </RowLink>
+    );
+    const detail = (
+      <RowLink key="detail" label={`查看详情 ${row.name}`} onClick={() => onOpen(row.id)}>
+        详情
+      </RowLink>
+    );
+    if (actionMode === "operation") return [operationButton];
+    if (staff && onApplication)
+      return [
+        detail,
+        <RowLink
+          key="access"
+          disabled={!waiting("access")}
+          title={waiting("access") ? undefined : "该场站没有待审核的接入申请"}
+          onClick={() => onApplication(row.id, row.name, "access")}
+        >
+          接入审核
+        </RowLink>,
+        operationButton,
+        ...(actionMode === "access"
+          ? [
+              <RowLink
+                key="acceptance"
+                disabled={!waiting("acceptance")}
+                title={waiting("acceptance") ? undefined : "该场站没有待审核的竣工验收申请"}
+                onClick={() => onApplication(row.id, row.name, "acceptance")}
+              >
+                竣工验收
+              </RowLink>,
+            ]
+          : []),
+      ];
+    if (actionMode !== "operator" || !onApplication) return [detail];
+    const active = activeApplications[row.id];
+    const accessed = ["access_approved", "accepted", "operating"].includes(row.status);
+    // Prototype note: 接入变更 is greyed while an access application is under review.
+    const changeBlocked =
+      active && (active.status === "submitted" || active.kind !== "change");
+    const out = [detail];
+    if (canCreateApplication && canReadApplications && (row.status === "pending" || accessed))
+      out.push(
+        <RowLink
+          key="apply"
+          disabled={row.status !== "pending" && Boolean(changeBlocked)}
+          title={changeBlocked ? "该场站已有办理中的申请" : undefined}
+          onClick={() =>
+            onApplication(row.id, row.name, row.status === "pending" ? "access" : "change")
+          }
+        >
+          {row.status === "pending" ? "接入申请" : "接入变更"}
+        </RowLink>,
+      );
+    if (canCreateRating && canReadRatings && accessed)
+      out.push(
+        <RowLink key="rating" onClick={() => onApplication(row.id, row.name, "rating")}>
+          星级申报
+        </RowLink>,
+      );
+    return out;
+  }
+  const reset = () => {
+    setDraft(initial);
+    setApplied({ ...initial });
+    setPage(1);
+  };
   return (
     <section className="panel station-directory" aria-label="场站信息查询">
       <div className="panel-title">
         <h2>场站列表</h2>
-        {actions}
-        {multidimensional && (
-          <button
-            type="button"
-            className="outline"
-            aria-expanded={filterVisible}
-            onClick={() => setFilterVisible(!filterVisible)}
-          >
-            {filterVisible ? "隐藏筛选" : "展开筛选"}
-          </button>
-        )}
       </div>
-      <form
-        className="directory-filters"
-        hidden={!filterVisible}
-        onSubmit={(e) => {
-          e.preventDefault();
+      <QueryBar
+        busy={loading}
+        resetLabel="重置场站筛选"
+        onSearch={() => {
           setPage(1);
           setApplied({ ...draft });
         }}
+        onReset={reset}
+        more={
+          <>
+            <label>
+              运营商
+              <select
+                aria-label="场站运营商筛选"
+                value={draft.operator_id}
+                onChange={(e) => setDraft({ ...draft, operator_id: e.target.value })}
+              >
+                <option value="">全部授权运营商</option>
+                {operators.map((operator) => (
+                  <option key={operator.id} value={operator.id}>
+                    {operator.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {select("station_type", "场站种类", stationTypes)}
+            {!multidimensional &&
+              select("status", "流转状态", businessStates, "场站状态筛选")}
+            {multidimensional && (
+              <label>
+                接入状态
+                <select
+                  aria-label="接入状态筛选"
+                  value={draft.access_state}
+                  onChange={(e) => setDraft({ ...draft, access_state: e.target.value })}
+                >
+                  <option value="">全部</option>
+                  <option value="pending_review" disabled={!canReadApplications}>
+                    待审核
+                  </option>
+                  <option value="rejected" disabled={!canReadApplications}>
+                    已驳回
+                  </option>
+                  <option value="connected">已接入</option>
+                </select>
+              </label>
+            )}
+            {multidimensional && canReadRatings && (
+              <label>
+                星级评级
+                <select
+                  aria-label="星级评级筛选"
+                  value={draft.stars}
+                  onChange={(e) => setDraft({ ...draft, stars: e.target.value })}
+                >
+                  <option value="">全部</option>
+                  {[1, 2, 3, 4, 5].map((stars) => (
+                    <option key={stars} value={stars}>
+                      {stars}星
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
+        }
       >
         <label>
           场站名称
@@ -258,141 +452,36 @@ export function StationDirectory({
           />
         </label>
         <label>
-          所属区域
-          {multidimensional ? (
-            <select
-              aria-label="场站区域筛选"
-              value={draft.district}
-              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-            >
-              <option value="">全部授权区域</option>
-              {districts.map((district) => (
-                <option key={district}>{district}</option>
-              ))}
-            </select>
-          ) : (
-            <input
-              aria-label="场站区域筛选"
-              placeholder="全部授权区域"
-              maxLength={50}
-              value={draft.district}
-              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-            />
-          )}
-        </label>
-        <label>
-          所属运营商
+          区域
           <select
-            aria-label="场站运营商筛选"
-            value={draft.operator_id}
-            onChange={(e) =>
-              setDraft({ ...draft, operator_id: e.target.value })
-            }
+            aria-label="场站区域筛选"
+            value={draft.district}
+            onChange={(e) => setDraft({ ...draft, district: e.target.value })}
           >
-            <option value="">全部授权运营商</option>
-            {operators.map((operator) => (
-              <option key={operator.id} value={operator.id}>
-                {operator.name}
-              </option>
+            <option value="">全部授权区域</option>
+            {districts.map((district) => (
+              <option key={district}>{district}</option>
             ))}
           </select>
         </label>
-        {(
-          [
-            ["station_type", "场站种类", stationTypes],
-            ...(!multidimensional
-              ? [["status", "接入与流转状态", businessStates] as const]
-              : []),
-            ["site_state", "站点运营状态", siteStates],
-            ["source_sync_state", "场站同步状态", syncStates],
-          ] as const
-        ).map(([key, label, options]) => (
-          <label key={key}>
-            {label}
-            <select
-              aria-label={key === "status" ? "场站状态筛选" : `${label}筛选`}
-              value={draft[key]}
-              onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        {select("site_state", "站点状态", siteStates, "站点运营状态筛选")}
+        {select("source_sync_state", "场站同步状态", syncStates)}
+      </QueryBar>
+      {(canExport || actions) && (
+        <TableToolbar>
+          {canExport && (
+            <button
+              className="primary"
+              aria-label="导出场站CSV"
+              disabled={loading || exporting}
+              onClick={exportRows}
             >
-              <option value="">全部</option>
-              {Object.entries(options).map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-        {multidimensional && (
-          <label>
-            接入状态
-            <select
-              aria-label="接入状态筛选"
-              value={draft.access_state}
-              onChange={(e) =>
-                setDraft({ ...draft, access_state: e.target.value })
-              }
-            >
-              <option value="">全部</option>
-              <option value="pending_review" disabled={!canReadApplications}>
-                待审核
-              </option>
-              <option value="rejected" disabled={!canReadApplications}>
-                已驳回
-              </option>
-              <option value="connected">已接入</option>
-            </select>
-          </label>
-        )}
-        {multidimensional && canReadRatings && (
-          <label>
-            星级评级
-            <select
-              aria-label="星级评级筛选"
-              value={draft.stars}
-              onChange={(e) => setDraft({ ...draft, stars: e.target.value })}
-            >
-              <option value="">全部</option>
-              {[1, 2, 3, 4, 5].map((stars) => (
-                <option key={stars} value={stars}>
-                  {stars}星
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div className="directory-filter-actions">
-          <button className="primary" disabled={loading}>
-            查询
-          </button>
-          <button
-            type="button"
-            className="outline"
-            disabled={loading}
-            onClick={() => {
-              setDraft(initial);
-              setApplied({ ...initial });
-              setPage(1);
-            }}
-          >
-            重置场站筛选
-          </button>
-        </div>
-      </form>
-      <div className="directory-toolbar">
-        <span>
-          共 <b>{total}</b> 个场站
-        </span>
-        {canExport && (
-          <button
-            className="outline"
-            disabled={loading || exporting}
-            onClick={exportRows}
-          >
-            {exporting ? "正在导出…" : "导出场站CSV"}
-          </button>
-        )}
-      </div>
+              {exporting ? "正在导出…" : "导出"}
+            </button>
+          )}
+          {actions}
+        </TableToolbar>
+      )}
       {optionsError && (
         <p role="alert" className="error application-list-note">
           {optionsError}
@@ -409,193 +498,72 @@ export function StationDirectory({
         </p>
       )}
       <div className="table-wrap" aria-busy={loading}>
-        <table className={onApplication ? "station-action-table" : undefined}>
+        <table className="fit-table">
           <thead>
             <tr>
               {[
                 "场站名称",
                 "运营商",
-                multidimensional ? "区域" : "所属区域",
+                "区域",
                 "详细地址",
-                ...(multidimensional ? ["首次接入时间（来源）"] : []),
                 "场站种类",
-                "当前星级",
-                multidimensional ? "接入状态" : "接入与流转状态",
+                "接入状态",
+                "首次接入时间",
                 "投运核销",
-                "站点运营状态",
-                "场站同步状态",
-                ...(!multidimensional ? ["首次接入时间（来源）"] : []),
+                actionMode === "operator" ? "当前星级" : "星级评级",
                 "操作",
               ].map((label) => (
-                <th key={label}>{label}</th>
+                <th key={label} className={label === "操作" ? "nowrap" : undefined}>
+                  {label}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => {
-              const active = activeApplications[row.id];
-              const changeBlocked =
-                active &&
-                (active.status === "submitted" || active.kind !== "change");
-              const acceptanceBlocked =
-                row.status !== "access_approved" ||
-                (active &&
-                  (active.status === "submitted" ||
-                    active.kind !== "acceptance"));
-              return (
-                <tr key={row.id}>
-                  <td>
-                    <b>{row.name}</b>
-                  </td>
-                  <td>{row.operator_name}</td>
-                  <td>{row.district || "未提供"}</td>
-                  <td>{row.address || "未提供"}</td>
-                  {multidimensional && (
-                    <td>{clock(row.source_first_connected_at)}</td>
-                  )}
-                  <td>{stationTypes[row.station_type] || "未提供"}</td>
-                  <td>
-                    {row.effective_stars == null
-                      ? "未评定"
-                      : `${row.effective_stars}星`}
-                  </td>
-                  <td>
-                    <em
-                      className={row.status === "operating" ? "green" : "amber"}
-                    >
-                      {multidimensional
-                        ? accessStatus(row)
-                        : businessStates[row.status] || row.status}
-                    </em>
-                  </td>
-                  <td>
-                    {row.status === "operating"
-                      ? "已投运"
-                      : row.status === "decommissioned"
-                        ? "已核销"
-                        : "—"}
-                  </td>
-                  <td>{siteStates[row.site_state] || "未提供"}</td>
-                  <td>{syncStates[row.source_sync_state] || "未提供"}</td>
-                  {!multidimensional && (
-                    <td>{clock(row.source_first_connected_at)}</td>
-                  )}
-                  <td>
-                    <div className="record-row-actions">
-                      <button
-                        className="outline"
-                        aria-label={`查看详情 ${row.name}`}
-                        onClick={() => onOpen(row.id)}
-                      >
-                        查看详情
-                      </button>
-                      {onApplication && actionMode === "operator" && (
-                        <>
-                          {canCreateApplication &&
-                            canReadApplications &&
-                            [
-                              "pending",
-                              "access_approved",
-                              "accepted",
-                              "operating",
-                            ].includes(row.status) && (
-                              <button
-                                type="button"
-                                className="outline"
-                                disabled={
-                                  row.status !== "pending" &&
-                                  Boolean(changeBlocked)
-                                }
-                                title={
-                                  changeBlocked
-                                    ? "该场站已有办理中的申请"
-                                    : undefined
-                                }
-                                onClick={() =>
-                                  onApplication(
-                                    row.id,
-                                    row.name,
-                                    row.status === "pending"
-                                      ? "access"
-                                      : "change",
-                                  )
-                                }
-                              >
-                                {row.status === "pending"
-                                  ? "接入申请"
-                                  : "接入变更"}
-                              </button>
-                            )}
-                          {canCreateApplication &&
-                            canReadApplications &&
-                            [
-                              "access_approved",
-                              "accepted",
-                              "operating",
-                            ].includes(row.status) && (
-                              <button
-                                type="button"
-                                className="outline"
-                                disabled={Boolean(acceptanceBlocked)}
-                                title={
-                                  acceptanceBlocked
-                                    ? "已有办理中的申请或场站已验收"
-                                    : undefined
-                                }
-                                onClick={() =>
-                                  onApplication(row.id, row.name, "acceptance")
-                                }
-                              >
-                                验收申请
-                              </button>
-                            )}
-                          {canCreateRating &&
-                            canReadRatings &&
-                            [
-                              "access_approved",
-                              "accepted",
-                              "operating",
-                            ].includes(row.status) && (
-                              <button
-                                type="button"
-                                className="outline"
-                                onClick={() =>
-                                  onApplication(row.id, row.name, "rating")
-                                }
-                              >
-                                星级申报
-                              </button>
-                            )}
-                        </>
-                      )}
-                      {onApplication &&
-                        actionMode !== "operator" &&
-                        (actionMode === "operation"
-                          ? [
-                              ["commission", "投运"],
-                              ["decommission", "核销"],
-                            ]
-                          : [
-                              ["access", "接入审核"],
-                              ["change", "接入变更"],
-                              ["acceptance", "竣工验收"],
-                            ]
-                        ).map(([kind, label]) => (
-                          <button
-                            key={kind}
-                            className="outline"
-                            onClick={() =>
-                              onApplication(row.id, row.name, kind)
-                            }
-                          >
-                            {label}
-                          </button>
-                        ))}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td className="mid">
+                  <b>{row.name}</b>
+                </td>
+                <td className="mid">{row.operator_name}</td>
+                <td className="nowrap">{row.district || "—"}</td>
+                <td className="wide">{row.address || "—"}</td>
+                <td className="nowrap">{stationTypes[row.station_type] || "—"}</td>
+                <td className="nowrap">
+                  <em
+                    className={
+                      accessStatus(row) === "已接入"
+                        ? "green"
+                        : accessStatus(row) === "已驳回"
+                          ? "red"
+                          : "amber"
+                    }
+                  >
+                    {multidimensional || staff
+                      ? accessStatus(row)
+                      : businessStates[row.status] || row.status}
+                  </em>
+                </td>
+                <td>
+                  {row.source_first_connected_at
+                    ? clock(row.source_first_connected_at)
+                    : "—"}
+                </td>
+                <td className="nowrap">
+                  {row.status === "operating"
+                    ? "已投运"
+                    : row.status === "decommissioned"
+                      ? "已核销"
+                      : "—"}
+                </td>
+                <td className="nowrap">
+                  <Stars value={row.effective_stars} />
+                </td>
+                <td className="nowrap">
+                  <div className="row-links">{rowActions(row)}</div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -607,38 +575,31 @@ export function StationDirectory({
       {!loading && !error && !rows.length && (
         <p className="empty">当前条件下没有场站数据</p>
       )}
-      <div className="business-form directory-pagination">
-        <button
-          className="outline"
-          disabled={loading || page <= 1}
-          onClick={() => setPage(page - 1)}
-        >
-          场站上一页
-        </button>
-        <span role="status">
-          {loading ? "场站加载中…" : `第${page}页 · 共${total}个场站`}
-        </span>
-        <button
-          className="outline"
-          disabled={loading || page * pageSize >= total}
-          onClick={() => setPage(page + 1)}
-        >
-          场站下一页
-        </button>
-        {multidimensional && (
-          <PageSizeAndJump
-            page={page}
-            pageSize={pageSize}
-            total={total}
-            busy={loading}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        )}
-      </div>
+      <Pager
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        busy={loading}
+        onPage={setPage}
+        onPageSize={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+        prevLabel="场站上一页"
+        nextLabel="场站下一页"
+      />
+      {confirming && (
+        <ConfirmDialog
+          busy={acting}
+          message={
+            confirming.kind === "decommission"
+              ? `是否确认核销「${confirming.row.name}」？核销后场站不再提供服务。`
+              : `电站启用后，该电站正常提供服务，是否确认【启用】「${confirming.row.name}」？`
+          }
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => void confirmOperation()}
+        />
+      )}
     </section>
   );
 }

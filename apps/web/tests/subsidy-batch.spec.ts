@@ -1,4 +1,4 @@
-import { test, expect, navigateWorkspace, type Page } from "./fixtures";
+import { test, expect, navigateWorkspace, type Page, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -82,15 +82,16 @@ test("batch review freezes cross-page versions, rolls back conflicts and support
     await navigateWorkspace(page, "补贴申请记录");
     await query(page, data.name);
     await expect(
-      page.getByText("补贴第1页 · 共26条", { exact: true }),
+      pagerTotal(page, 26),
     ).toBeVisible();
-    const actionBounds = await button(page, "补贴详情").first().boundingBox();
+    const actionBounds = await button(page, "详情").first().boundingBox();
     expect(actionBounds).not.toBeNull();
     expect(actionBounds!.x + actionBounds!.width).toBeLessThanOrEqual(
       page.viewportSize()!.width,
     );
     const newest = data.claim_ids[25],
       oldest = data.claim_ids[0];
+    await button(page, "批量审核").click();
     await box(page, newest).check();
     await button(page, "补贴下一页").click();
     await box(page, oldest).check();
@@ -235,13 +236,17 @@ test("batch selection caps at one hundred and query reset clears cross-page sele
     await login(page, "regulator");
     await navigateWorkspace(page, "补贴申请记录");
     await query(page, data.name);
+    await button(page, "批量审核").click();
     const batch = page.getByRole("region", {
       name: "补贴批量审核",
       exact: true,
     });
     for (let index = 1; index <= 5; index++) {
       await expect(
-        page.getByText(`补贴第${index}页 · 共101条`, { exact: true }),
+        page.getByRole("button", { name: `第${index}页`, exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+      await expect(
+        pagerTotal(page, 101),
       ).toBeVisible();
       await button(page, "选择本页待审补贴").click();
       await expect(batch).toContainText(`已选${index * 20}/100条`);

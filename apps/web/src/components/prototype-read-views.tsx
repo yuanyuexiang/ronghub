@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { PageSizeAndJump } from "./page-size-and-jump";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 import { useCapability } from "./permissions";
 function useRead<T>(
   query: object,
@@ -185,29 +186,55 @@ export function MonitoringWorkspace() {
       setExporting(false);
     }
   }
+  const reset = { q: "", district: "", element: "operating" };
+  const stateLabel = (
+    {
+      unknown: "未知",
+      available: "可用",
+      preparing: "准备中",
+      unavailable: "不可用",
+      faulted: "故障",
+      reserved: "已预约",
+      finishing: "结束中",
+      suspended_ev: "车辆暂停",
+      suspended_evse: "设备暂停",
+      charging: "充电",
+      idle: "空闲",
+      offline: "离线",
+      fault: "故障",
+      occupied: "占用",
+    } as Record<string, string>
+  );
   return (
     <div className="business-stack">
       <section className="panel prototype-monitor" aria-label="动态监控工作区">
         <div className="panel-title">
-          <div>
-            <h2>监控数据</h2>
-            <p>运营设备、枪口来源状态与台账同步时间；电气/环境测点待接入</p>
+          <h2>监控数据</h2>
+          <div className="action-row">
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={auto}
+                onChange={(e) => setAuto(e.target.checked)}
+              />
+              每分钟刷新
+            </label>
+            <button
+              type="button"
+              className="primary"
+              disabled={loading}
+              onClick={() => setQuery((q) => ({ ...q, refresh: q.refresh + 1 }))}
+            >
+              更新
+            </button>
           </div>
-          <label>
-            <input
-              type="checkbox"
-              checked={auto}
-              onChange={(e) => setAuto(e.target.checked)}
-            />
-            每分钟刷新
-          </label>
         </div>
         <div className="prototype-metric-row">
           {[
-            ["充电站", data ? (data.station_types.charging ?? 0) : "—"],
-            ["换电站", data ? (data.station_types.swapping ?? 0) : "—"],
-            ["运营设备", data?.equipment_count ?? "—"],
-            ["电气设备", "待接入"],
+            ["充电站（个）", data ? (data.station_types.charging ?? 0) : "—"],
+            ["换电站（个）", data ? (data.station_types.swapping ?? 0) : "—"],
+            ["运营设备（个）", data?.equipment_count ?? "—"],
+            ["电气设备（个）", "待接入"],
             ["非电环境", "待接入"],
           ].map(([k, v]) => (
             <article key={k}>
@@ -216,33 +243,28 @@ export function MonitoringWorkspace() {
             </article>
           ))}
         </div>
-        <form
-          className="prototype-query"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery({ ...query, ...draft, page: 1 });
+        <QueryBar
+          busy={loading}
+          searchLabel="查询监控"
+          resetLabel="重置监控"
+          onSearch={() => setQuery({ ...query, ...draft, page: 1 })}
+          onReset={() => {
+            setDraft(reset);
+            setQuery({ ...query, ...reset, page: 1 });
           }}
         >
           <label>
             场站名称
             <input
               aria-label="监控场站名称"
+              placeholder="请输入场站名称"
               value={draft.q}
               onChange={(e) => setDraft({ ...draft, q: e.target.value })}
               maxLength={150}
             />
           </label>
           <label>
-            所属区域
-            <input
-              aria-label="监控所属区域"
-              value={draft.district}
-              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-              maxLength={50}
-            />
-          </label>
-          <label>
-            要素类别
+            要素类型
             <select
               aria-label="监控要素类别"
               value={draft.element}
@@ -253,47 +275,36 @@ export function MonitoringWorkspace() {
               <option value="environmental">非电环境</option>
             </select>
           </label>
-          <button className="primary" disabled={loading}>
-            查询监控
-          </button>
-          <button
-            type="button"
-            className="outline"
-            disabled={loading}
-            onClick={() => {
-              const reset = { q: "", district: "", element: "operating" };
-              setDraft(reset);
-              setQuery({ ...query, ...reset, page: 1 });
-            }}
-          >
-            重置监控
-          </button>
-          {canExport && (
+          <label>
+            所属区域
+            <input
+              aria-label="监控所属区域"
+              placeholder="请输入所属区域"
+              value={draft.district}
+              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+              maxLength={50}
+            />
+          </label>
+        </QueryBar>
+        {canExport && (
+          <TableToolbar>
             <button
               type="button"
-              className="outline"
+              className="primary"
+              aria-label="导出监控清单"
               disabled={loading || exporting}
               onClick={() => void download()}
             >
-              导出监控清单
+              导出
             </button>
-          )}
-        </form>
+          </TableToolbar>
+        )}
         <Feedback error={error || exportError} loading={loading} />
         <div className="table-wrap">
-          <table>
+          <table className="fit-table">
             <thead>
               <tr>
-                {[
-                  "场站名称",
-                  "所属区域",
-                  "要素类别",
-                  "设备名称 / 编码",
-                  "枪口编码",
-                  "来源状态",
-                  "更新时间（台账）",
-                  "数据来源",
-                ].map((x) => (
+                {["场站名称", "要素类别", "设备名称", "运行状况", "更新时间"].map((x) => (
                   <th key={x}>{x}</th>
                 ))}
               </tr>
@@ -301,39 +312,20 @@ export function MonitoringWorkspace() {
             <tbody>
               {data?.items.map((row) => (
                 <tr key={row.id}>
-                  <td>
+                  <td className="mid">
                     {row.station_name}
                     <small>{row.operator_name}</small>
                   </td>
-                  <td>{row.district || "未提供"}</td>
-                  <td>运营设备</td>
-                  <td>
+                  <td className="nowrap">运营设备</td>
+                  <td className="mid">
                     {row.equipment_name}
-                    <small>{row.equipment_code}</small>
+                    <small>
+                      {row.equipment_code}
+                      {row.connector_code ? ` · 枪 ${row.connector_code}` : ""}
+                    </small>
                   </td>
-                  <td>{row.connector_code ?? "未提供"}</td>
-                  <td>
-                    {(
-                      {
-                        unknown: "未知",
-                        available: "可用",
-                        preparing: "准备中",
-                        unavailable: "不可用",
-                        faulted: "故障",
-                        reserved: "已预约",
-                        finishing: "结束中",
-                        suspended_ev: "车辆暂停",
-                        suspended_evse: "设备暂停",
-                        charging: "充电",
-                        idle: "空闲",
-                        offline: "离线",
-                        fault: "故障",
-                        occupied: "占用",
-                      } as Record<string, string>
-                    )[row.state] ?? row.state}
-                  </td>
-                  <td>{stamp(row.synced_at)}</td>
-                  <td>{row.source}</td>
+                  <td className="nowrap">{stateLabel[row.state] ?? row.state}</td>
+                  <td className="nowrap">{stamp(row.synced_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -346,15 +338,13 @@ export function MonitoringWorkspace() {
               : "该类测点尚未接入，未以运营设备替代。"}
           </p>
         )}
-        <Pages
+        <Pager
           page={query.page}
           pageSize={query.pageSize}
           total={data?.total ?? 0}
-          disabled={loading}
-          onChange={(page) => setQuery({ ...query, page })}
-          onPageSizeChange={(pageSize) =>
-            setQuery({ ...query, pageSize, page: 1 })
-          }
+          busy={loading}
+          onPage={(page) => setQuery({ ...query, page })}
+          onPageSize={(pageSize) => setQuery({ ...query, pageSize, page: 1 })}
         />
       </section>
     </div>
@@ -419,32 +409,27 @@ export function DailyEnergyWorkspace() {
     <div className="business-stack">
       <section className="panel" aria-label="电量与补贴日汇总">
         <div className="panel-title">
-          <div>
-            <h2>电量数据</h2>
-            <p>按业务日和独立来源汇总；补贴不按申请区间平均拆分到日期</p>
-          </div>
+          <h2>电量数据</h2>
         </div>
-        <form
-          className="prototype-query"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery({ ...query, ...draft, page: 1 });
+        <QueryBar
+          busy={loading}
+          searchLabel="查询日汇总"
+          onSearch={() => setQuery({ ...query, ...draft, page: 1 })}
+          onReset={() => {
+            setDraft(initial);
+            setQuery({ ...query, ...initial, page: 1 });
           }}
         >
-          <label>
-            开始日期
+          <div className="query-range">
+            <span className="query-range-label">时间区间</span>
             <input
               aria-label="日汇总开始日期"
               type="date"
               required
               value={draft.start_date}
-              onChange={(e) =>
-                setDraft({ ...draft, start_date: e.target.value })
-              }
+              onChange={(e) => setDraft({ ...draft, start_date: e.target.value })}
             />
-          </label>
-          <label>
-            结束日期
+            <em>至</em>
             <input
               aria-label="日汇总结束日期"
               type="date"
@@ -452,48 +437,27 @@ export function DailyEnergyWorkspace() {
               value={draft.end_date}
               onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
             />
-          </label>
-          <label>
-            独立来源
-            <input
-              aria-label="日汇总来源"
-              maxLength={50}
-              value={draft.source}
-              onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-            />
-          </label>
-          <button className="primary" disabled={loading}>
-            查询日汇总
-          </button>
-          <button
-            type="button"
-            className="outline"
-            disabled={loading}
-            onClick={() => {
-              setDraft(initial);
-              setQuery({ ...query, ...initial, page: 1 });
-            }}
-          >
-            重置筛选
-          </button>
-          {canExport && (
+          </div>
+        </QueryBar>
+        {canExport && (
+          <TableToolbar>
             <button
               type="button"
-              className="outline"
+              className="primary"
+              aria-label="导出日汇总"
               disabled={loading || exporting}
               onClick={() => void download()}
             >
-              导出日汇总
+              导出
             </button>
-          )}
-        </form>
+          </TableToolbar>
+        )}
         <Feedback error={error || exportError} loading={loading} />
         <div className="table-wrap">
-          <table>
+          <table className="fit-table">
             <thead>
               <tr>
                 <th>日期</th>
-                <th>独立来源</th>
                 <th>电量汇总（度）</th>
                 <th>补贴汇总（元）</th>
               </tr>
@@ -502,9 +466,8 @@ export function DailyEnergyWorkspace() {
               {data?.items.map((row) => (
                 <tr key={row.day + row.source}>
                   <td>{row.day}</td>
-                  <td>{row.source}</td>
                   <td>{row.kwh}</td>
-                  <td>未留存按日生成记录</td>
+                  <td title="补贴按日生成后显示">—</td>
                 </tr>
               ))}
             </tbody>
@@ -513,15 +476,13 @@ export function DailyEnergyWorkspace() {
         {!loading && data?.total === 0 && (
           <p className="empty">当前条件下暂无日汇总记录</p>
         )}
-        <Pages
+        <Pager
           page={query.page}
           pageSize={query.page_size}
           total={data?.total ?? 0}
-          disabled={loading}
-          onChange={(page) => setQuery({ ...query, page })}
-          onPageSizeChange={(page_size) =>
-            setQuery({ ...query, page_size, page: 1 })
-          }
+          busy={loading}
+          onPage={(page) => setQuery({ ...query, page })}
+          onPageSize={(page_size) => setQuery({ ...query, page_size, page: 1 })}
         />
       </section>
     </div>
@@ -555,7 +516,7 @@ export function StationRanking({
       <div className="panel-title">
         <div>
           <h2>充电站排名</h2>
-          <p>按昨日电量降序，分来源排名</p>
+          <p>按昨日电量降序；无日电量记录的日期按已完成订单汇总</p>
         </div>
       </div>
       <Feedback error={error} loading={loading} />
@@ -581,9 +542,10 @@ export function StationRanking({
                   {r.station_name}
                   <small
                     className="station-address station-ranking-source"
-                    title={r.source}
+                    title={r.from_orders ? `${r.source} · 含订单汇总` : r.source}
                   >
                     {r.source}
+                    {r.from_orders && " · 订单汇总"}
                   </small>
                 </td>
                 <td className="numeric-cell">
@@ -606,7 +568,7 @@ export function StationRanking({
         </table>
       </div>
       {!loading && data?.total === 0 && (
-        <p className="empty">昨日/今日暂无独立日电量观测</p>
+        <p className="empty">昨日/今日暂无电量记录或已完成订单</p>
       )}
       <div className="publication-pagination">
         <button

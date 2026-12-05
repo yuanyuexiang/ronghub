@@ -8,7 +8,7 @@ import { StationObservations } from "./station-observations";
 import { DeviceInventory } from "./device-inventory";
 import { usePageRefresh } from "./page-refresh";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { apiFetch } from "../lib/api-fetch";
 import type { paths } from "@ronghub/api-schema";
@@ -28,6 +28,7 @@ const MapCanvas = dynamic(() => import("./station-map-canvas"), {
   loading: () => <p className="empty">正在加载地图组件…</p>,
 });
 import { hasBasemap, basemapName } from "./station-map-config";
+import { MultiSelect } from "./list-kit";
 const empty = {
   q: "",
   district: "",
@@ -320,6 +321,47 @@ export function StationMapPanel({
     setDraft((previous) => ({ ...previous, [key]: value }));
   }
 
+  // Workbench card (prototype a5f7lKByn): one compact row instead of the full filter panel.
+  const quickFilter = compact && (
+    <form
+      className="map-quick-filter"
+      aria-label="地图快速筛选"
+      onSubmit={(e) => {
+        e.preventDefault();
+        searchMap();
+      }}
+    >
+      <input
+        aria-label="地图场站名称"
+        placeholder="场站名称"
+        value={draft.q}
+        maxLength={150}
+        onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+      />
+      <input
+        aria-label="地图区域"
+        placeholder="区域"
+        value={draft.district}
+        maxLength={50}
+        onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+      />
+      <select
+        aria-label="地图来源同步状态"
+        value={draft.source_sync_state}
+        onChange={(e) => setDraft({ ...draft, source_sync_state: e.target.value })}
+      >
+        <option value="">同步状态</option>
+        {Object.entries(classifications.source_sync_state ?? {}).map(([value, title]) => (
+          <option key={value} value={value}>
+            {title}
+          </option>
+        ))}
+      </select>
+      <button className="primary" type="submit" disabled={loading}>
+        筛选地图
+      </button>
+    </form>
+  );
   const associationFilters = supervisionOverview && (
     <section
       className="panel supervision-map-filter-panel"
@@ -377,40 +419,26 @@ export function StationMapPanel({
               ["construction_site", "建设场所"],
             ] as const
           ).map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <select
-                value={draft[key]}
-                onChange={(e) => updateFilter(key, e.target.value)}
-              >
-                <option value="">全部</option>
-                {Object.entries(classifications[key] ?? {}).map(
-                  ([value, title]) => (
-                    <option key={value} value={value}>
-                      {title}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
+            <MultiSelect
+              key={key}
+              label={label}
+              options={Object.entries(classifications[key] ?? {})}
+              value={draft[key]}
+              onChange={(next) => updateFilter(key, next)}
+            />
           ))}
-          <label>
-            运营状态
-            <select
-              value={draft.operation_state}
-              onChange={(e) => updateFilter("operation_state", e.target.value)}
-            >
-              <option value="">全部</option>
-              <option value="operating">运营中</option>
-              <option value="constructing">建设中</option>
-              <option value="pending_review" disabled={!canReadApplications}>
-                待审核
-              </option>
-              <option value="rejected" disabled={!canReadApplications}>
-                审核驳回
-              </option>
-            </select>
-          </label>
+          <MultiSelect
+            label="运营状态"
+            options={[
+              ["operating", "运营中"],
+              ["constructing", "建设中"],
+              ["pending_review", "待审核"],
+              ["rejected", "审核驳回"],
+            ]}
+            disabledValues={canReadApplications ? [] : ["pending_review", "rejected"]}
+            value={draft.operation_state}
+            onChange={(next) => updateFilter("operation_state", next)}
+          />
           <fieldset className="supervision-map-power">
             <legend>场站功率（kW）</legend>
             <input
@@ -669,12 +697,14 @@ export function StationMapPanel({
                   : basemapName}
             </p>
           </div>
-          <button className="outline" onClick={() => setReset((r) => r + 1)}>
-            回到福州视窗
-          </button>
+          <div className="map-title-actions">
+            {quickFilter}
+            <button className="outline" onClick={() => setReset((r) => r + 1)}>
+              回到福州视窗
+            </button>
+          </div>
         </div>
-        {compact && filterPanel}
-        {!supervisionOverview && (
+        {!supervisionOverview && !compact && (
           <div className="map-summary">
             {!compact && (
               <div className="map-counts" aria-label="地图查询概况">
@@ -706,7 +736,7 @@ export function StationMapPanel({
             当前视窗聚合过多，请放大；分页列表仍提供完整查询结果。
           </p>
         )}
-        <div className="map-workspace">
+        <div className={compact ? "map-workspace compact" : "map-workspace"}>
           <div>
             <MapCanvas
               items={data?.items ?? []}
@@ -717,7 +747,7 @@ export function StationMapPanel({
               reset={reset}
               onTileError={onTileError}
             />
-            {!supervisionOverview && (
+            {!supervisionOverview && !compact && (
               <div className="map-legend">
                 {Object.entries(runtimeStates).map(([k, v]) => (
                   <span key={k}>
@@ -729,6 +759,7 @@ export function StationMapPanel({
               </div>
             )}
           </div>
+          <MapListFrame compact={compact} total={total}>
           <div
             role="complementary"
             className="map-station-list"
@@ -764,7 +795,7 @@ export function StationMapPanel({
                 <p className="muted">
                   共 {total} 个场站 · 第 {page} 页
                 </p>
-                {canExport && (
+                {canExport && !compact && (
                   <div className="map-export">
                     <button
                       className="outline"
@@ -832,6 +863,7 @@ export function StationMapPanel({
               </>
             )}
           </div>
+          </MapListFrame>
         </div>
         <p className="map-data-note">
           运行状态来自最近同步快照，缺失时显示未知。地图仅显示可用的 WGS84
@@ -943,5 +975,24 @@ export function StationMapPanel({
         </section>
       )}
     </div>
+  );
+}
+
+/** The workbench card folds the station list away; other pages show it beside the map. */
+function MapListFrame({
+  compact,
+  total,
+  children,
+}: {
+  compact: boolean;
+  total: number;
+  children: ReactNode;
+}) {
+  if (!compact) return <>{children}</>;
+  return (
+    <details className="map-list-fold">
+      <summary>场站列表（{total}）</summary>
+      {children}
+    </details>
   );
 }

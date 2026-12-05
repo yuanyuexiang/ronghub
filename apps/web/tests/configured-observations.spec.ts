@@ -160,6 +160,10 @@ test("independent observations recover a lost response, freeze event evidence an
       ).toContainText(result);
     }
     await navigateWorkspace(manager, "事件跟踪");
+    // Temperature observations are listed under the device charging tab.
+    await manager
+      .getByRole("tab", { name: "设备充电告警", exact: true })
+      .click();
     await manager
       .getByLabel("告警检索编号", { exact: true })
       .fill(String(receipt.event_id));
@@ -168,8 +172,10 @@ test("independent observations recover a lost response, freeze event evidence an
       .click();
     await manager
       .getByRole("row")
-      .filter({ hasText: `ALERT-${receipt.event_id}` })
-      .getByRole("button", { name: "告警详情", exact: true })
+      .filter({
+        has: manager.getByTitle(`ALERT-${receipt.event_id}`, { exact: true }),
+      })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const evidence = manager.getByRole("region", {
       name: "冻结分级告警依据",

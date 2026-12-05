@@ -88,7 +88,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
     });
     await reg.setViewportSize({ width: 390, height: 844 });
     const fieldWidths = await reg
-      .locator(".authorization-search:visible :is(input, select)")
+      .locator(".query-bar:visible :is(input, select)")
       .evaluateAll((fields) =>
         fields.map((field) => field.getBoundingClientRect().width),
       );

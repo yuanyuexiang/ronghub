@@ -9,6 +9,18 @@ export async function pickStation(
     评星场站: "新增星级申报",
     巡检场站: "单站快捷下发",
   };
+  const field = page.getByLabel(label, { exact: true });
+  // 场站名称「输入联想」(StationSearch): typing the exact name selects that station.
+  if ((await field.getAttribute("list").catch(() => null)) !== null) {
+    const lookup = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === "/api/v1/map/stations" &&
+        new URL(r.url()).searchParams.get("q") === fixture.name,
+    );
+    await field.fill(fixture.name);
+    await lookup;
+    return;
+  }
   const view = views[label];
   if (view && !(await page.getByLabel(label, { exact: true }).isVisible()))
     await navigateWorkspace(page, view);

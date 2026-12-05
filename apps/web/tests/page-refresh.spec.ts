@@ -1,5 +1,5 @@
 import { returnToBusinessList } from "./business-workspace";
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, pagerTotal } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -47,7 +47,7 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         "补贴申报",
         "/api/v1/subsidy/claims",
         fixture.claim_ids,
-        "补贴详情",
+        "详情",
         "SUB",
       ],
       [
@@ -55,7 +55,7 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         "星级申报",
         "/api/v1/ratings/applications",
         fixture.rating_ids,
-        "评星详情",
+        "详情",
         "RATE",
       ],
     ] as const) {
@@ -79,13 +79,13 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       await page
         .getByRole("button", { name: `${label}下一页`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第2页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       await page.getByLabel(`${label}检索名称`).fill("not-applied-search");
       await page
@@ -180,14 +180,14 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         fixture.name,
       );
       await expect(
-        page.getByText(`${label}第2页 · 共26条`, { exact: true }),
-      ).toHaveText(`${label}第2页 · 共26条`);
+        pagerTotal(page, 26),
+      ).toHaveText("共 26 条");
       release();
       await completed;
       await page.evaluate(() => new Promise(requestAnimationFrame));
       await expect(
-        page.getByText(`${label}第2页 · 共26条`, { exact: true }),
-      ).toHaveText(`${label}第2页 · 共26条`);
+        pagerTotal(page, 26),
+      ).toHaveText("共 26 条");
       await page.unroute(pattern);
       await expect(page.getByLabel(`${label}检索名称`)).toHaveValue(
         "not-applied-search",
@@ -224,7 +224,7 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
       await page.unroute(pattern);
       await page.getByRole("button", { name: "刷新数据", exact: true }).click();
       await expect(
-        page.getByText(`${label}第2页 · 共26条`, { exact: true }),
+        pagerTotal(page, 26),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: `查询${label}记录`, exact: true }),
@@ -348,13 +348,14 @@ test("automatic page clamp after external draft deletion preserves the open edit
     await page.getByLabel("搜索内容标题", { exact: true }).fill(fixture.name);
     await page.getByRole("button", { name: "查询内容", exact: true }).click();
     await expect(
-      page.getByText("第1页 · 共26条", { exact: true }),
+      pagerTotal(page, 26),
     ).toBeVisible();
-    await page.getByRole("button", { name: "下一页", exact: true }).click();
+    // Ten drafts a page, newest first: the oldest of 26 sits on page 3.
+    await page.getByRole("button", { name: "第3页", exact: true }).click();
     await page
       .getByRole("row")
       .filter({ has: page.getByLabel(`选择草稿 ${ids[0]}`, { exact: true }) })
-      .getByRole("button", { name: "查看内容", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await page
       .getByRole("button", { name: "编辑草稿正文", exact: true })
@@ -373,8 +374,8 @@ test("automatic page clamp after external draft deletion preserves the open edit
     });
     expect(deleted.status()).toBe(200);
     await page.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(page.getByText("第1页 · 共6条", { exact: true })).toBeHidden();
-    await expect(page.locator(".record-pane")).toContainText("第1页 · 共6条");
+    await expect(pagerTotal(page, 6)).toBeHidden();
+    await expect(page.locator(".record-pane")).toContainText("共 6 条");
     await expect(page.getByLabel("内容标题", { exact: true })).toHaveValue(
       fixture.name + "-未保存标题",
     );

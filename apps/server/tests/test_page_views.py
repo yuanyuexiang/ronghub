@@ -6,7 +6,7 @@ from sqlalchemy import delete
 from test_business_exports import login
 
 from app.db import SessionLocal
-from app.models import Connector, EnergyRecord, Equipment, Station
+from app.models import ChargingOrder, Connector, EnergyRecord, Equipment, Station
 
 
 def test_monitoring_and_daily_ranking_remain_scoped_and_preserve_unknowns(accounts):
@@ -71,8 +71,18 @@ def test_monitoring_and_daily_ranking_remain_scoped_and_preserve_unknowns(accoun
         )
         assert daily.status_code == 200, daily.text
         rows = daily.json()["items"]
-        assert len(rows) == 2 and all(r["subsidy_amount"] is None for r in rows)
-        assert {r["source"] for r in rows} == {"test-views", "second-source"}
+        # One row per day across sources (prototype I5YBLIrIc); a named source narrows it.
+        assert [r["day"] for r in rows] == [str(today - timedelta(days=1))]
+        assert rows[0]["subsidy_amount"] is None and rows[0]["source"] == ""
+        second = client.get(
+            "/api/v1/page-views/daily-energy",
+            params={
+                "start_date": str(today - timedelta(days=1)),
+                "end_date": str(today),
+                "source": "second-source",
+            },
+        ).json()["items"]
+        assert [(r["source"], r["kwh"]) for r in second] == [("second-source", "0.000000")]
         assert (
             client.get(
                 "/api/v1/page-views/daily-energy?start_date=2026-11-21&end_date=2026-11-20"
@@ -103,3 +113,56 @@ def test_station_application_exact_filter_is_intersected_with_operator_scope(acc
     assert [row["id"] for row in own["items"]] == [created.json()["id"]]
     assert client.get("/api/v1/applications", params={"station_id": sids[1]}).json()["items"] == []
     assert client.get("/api/v1/applications?station_id=0").status_code == 422
+
+
+def test_ranking_falls_back_to_completed_orders_only_for_days_without_records(accounts):
+    names, password, sids = accounts
+    zone = ZoneInfo("Asia/Shanghai")
+    today = datetime.now(zone).date()
+    yesterday = today - timedelta(days=1)
+    noon = datetime.combine(today, datetime.min.time(), zone) + timedelta(hours=1)
+    with SessionLocal.begin() as db:
+        station = db.get(Station, sids[0])
+        db.add(
+            EnergyRecord(
+                station_id=sids[0],
+                source=station.source,
+                external_id=f"rank-{sids[0]}-prior",
+                day=yesterday,
+                kwh=Decimal(10),
+            )
+        )
+        for key, started, status, kwh in [
+            ("t1", noon, "completed", "3.5"),
+            ("t2", noon + timedelta(minutes=30), "completed", "1.5"),
+            ("t3", noon, "charging", "9"),
+            # Yesterday already has an independent record, so its orders are not added.
+            ("y1", noon - timedelta(days=1), "completed", "7"),
+        ]:
+            db.add(
+                ChargingOrder(
+                    station_id=sids[0],
+                    operator_id=station.operator_id,
+                    source=station.source,
+                    external_id=f"rank-{sids[0]}-{key}",
+                    status=status,
+                    started_at=started,
+                    ended_at=started + timedelta(minutes=20) if status == "completed" else None,
+                    duration_seconds=1200 if status == "completed" else None,
+                    kwh=Decimal(kwh),
+                    source_updated_at=started,
+                )
+            )
+    try:
+        client = login(names[0], password)
+        rank = client.get("/api/v1/page-views/station-ranking").json()
+        row = next(item for item in rank["items"] if item["station_id"] == sids[0])
+        assert row["yesterday_kwh"] == "10.000000"
+        assert row["today_kwh"] == "5.000000"
+        assert row["from_orders"] is True
+        other = login(names[1], password).get("/api/v1/page-views/station-ranking").json()
+        assert all(item["station_id"] != sids[0] for item in other["items"])
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(ChargingOrder).where(ChargingOrder.station_id == sids[0]))
+            db.execute(delete(EnergyRecord).where(EnergyRecord.station_id == sids[0]))

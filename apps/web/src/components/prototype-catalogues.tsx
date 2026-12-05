@@ -9,6 +9,7 @@ import {
   QueuePagination,
 } from "./business-queue";
 import { BusinessExports } from "./business-exports";
+import { RowLink, Stars } from "./list-kit";
 export function SubsidyRuleOverview({
   policies,
 }: {
@@ -391,90 +392,72 @@ export function RatingCollaboration({
   busy: boolean;
 }) {
   const queue = useBusinessQueue(loadRatingQueue);
-  const [selection, setSelection] = useState<number[]>([]);
   return (
     <section
       className="panel prototype-collaboration"
       aria-label="监管协同应用"
     >
       <div className="panel-title">
-        <div>
-          <h2>监管协同应用</h2>
-          <p>按申报与场站核对同步范围；外部监管系统尚未接通</p>
-        </div>
+        <h2>监管协同应用</h2>
       </div>
       <QueueFilters
         queue={queue}
         label="协同申报"
         busy={busy}
+        fields={["name", "submitted", "status"]}
+        nameLabel="场站名称"
+        submittedLabel="申报时间"
+        statusLabel="评星状态"
+        onSearch={() => undefined}
         statuses={{
           submitted: "待评星",
           reviewed: "已复核",
           published: "已公示",
           delisted: "已摘牌",
         }}
-        onSearch={() => setSelection([])}
       />
-      <div className="prototype-shortcuts">
-        <button disabled>同步当前结果</button>
-        <button disabled>全部同步</button>
-        <span>已勾选 {selection.length} 条 · 未执行外部同步</span>
-      </div>
       <BusinessExports
         module="ratings"
         query={queue.query}
         busy={queue.loading || busy}
-      />
+        processExport={false}
+      >
+        <button type="button" className="outline" disabled>
+          全部同步
+        </button>
+        <small className="muted">外部监管系统尚未接通，同步暂不可用</small>
+      </BusinessExports>
       {queue.error && (
         <p className="error" role="alert">
           {queue.error}
         </p>
       )}
       <div className="table-wrap">
-        <table className="aligned-records">
+        <table className="fit-table">
           <thead>
             <tr>
               {[
-                "选择",
+                "场站名称",
                 "场站编号",
-                "场站 / 运营商",
+                "运营商",
                 "申报时间",
                 "评星状态",
                 "当前星级",
-                "有效期至",
+                "星级有效期至",
                 "操作",
               ].map((s) => (
-                <th
-                  key={s}
-                  className={s === "当前星级" ? "numeric-cell" : undefined}
-                >
-                  {s}
-                </th>
+                <th key={s}>{s}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {queue.rows.map((row) => (
               <tr key={row.id}>
-                <td>
-                  <input
-                    aria-label={`选择同步申报 ${row.id}`}
-                    type="checkbox"
-                    checked={selection.includes(row.id)}
-                    onChange={(e) =>
-                      setSelection(
-                        e.target.checked
-                          ? [...selection, row.id]
-                          : selection.filter((id) => id !== row.id),
-                      )
-                    }
-                  />
+                <td className="mid" title={`RATE-${row.id}`}>
+                  {row.station_name}
                 </td>
                 <td>{row.station_code || "未提供"}</td>
-                <td>
-                  {row.station_name}
-                  <small>{row.operator_name}</small>
-                </td>
+                <td className="mid">{row.operator_name}</td>
                 <td>
                   {row.last_submitted_at
                     ? new Date(row.last_submitted_at).toLocaleString("zh-CN", {
@@ -495,19 +478,23 @@ export function RatingCollaboration({
                     appealed: "申诉中",
                   }[row.status] ?? row.status}
                 </td>
-                <td className="numeric-cell">
-                  {row.current_station_result?.effective_stars ?? "未确认"}
+                <td>
+                  {row.current_station_result?.effective_stars == null ? (
+                    <span className="muted">未确认</span>
+                  ) : (
+                    <Stars value={row.current_station_result.effective_stars} />
+                  )}
                 </td>
                 <td>{row.current_station_result?.valid_until ?? "未确认"}</td>
-                <td>
-                  <button
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => onOpen(row.id)}
-                  >
-                    查看申报档案
-                  </button>
-                  <button disabled>同步</button>
+                <td className="nowrap">
+                  <div className="row-links">
+                    <RowLink disabled={busy} onClick={() => onOpen(row.id)}>
+                      详情
+                    </RowLink>
+                    <RowLink disabled title="外部监管系统尚未接通" onClick={() => undefined}>
+                      同步
+                    </RowLink>
+                  </div>
                 </td>
               </tr>
             ))}

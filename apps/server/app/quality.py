@@ -88,6 +88,16 @@ def report(db, user, params, page, page_size, *, exporting=False):
     group_rows = list(db.execute(requested))
     start, end = params["start_at"], params["end_at"]
     items = group_items(db, selected, params, group_rows)
+    if params["group_by"] == "station" and items:
+        owners = dict(
+            db.execute(
+                select(cast(Station.id, String), Operator.name)
+                .join(Operator, Operator.id == Station.operator_id)
+                .where(Station.id.in_([int(item["key"]) for item in items]))
+            ).all()
+        )
+        for item in items:
+            item["operator_name"] = owners.get(item["key"])
     all_selected = select(
         selected.c.id,
         selected.c.operator_id,

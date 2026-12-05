@@ -25,7 +25,7 @@ async function open(page: Page, title: string) {
   const row = page
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: title, exact: true }) });
-  await row.getByRole("button", { name: "查看内容", exact: true }).click();
+  await row.getByRole("button", { name: "详情", exact: true }).click();
   return row;
 }
 test("content editor, publisher and withdrawal staff have separate controls", async ({

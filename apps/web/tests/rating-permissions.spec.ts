@@ -34,7 +34,7 @@ async function open(page: Page, id: number) {
         includeHidden: true,
       }),
     })
-    .getByRole("button", { name: "评星详情", exact: true })
+    .getByRole("button", { name: "详情", exact: true })
     .click();
 }
 test("association review and publication can be assigned to different staff", async ({

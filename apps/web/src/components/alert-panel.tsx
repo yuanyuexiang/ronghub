@@ -43,7 +43,19 @@ export function AlertPanel({
   view: controlledView,
   onViewChange,
   registerLeaveGuard,
+  focusEvent,
+  onDetailClose,
+  eventsElsewhere = false,
+  onEventChanged,
 }: {
+  /** Called after an acknowledgement, so an outside list can refresh. */
+  onEventChanged?: () => void;
+  /** The regulator's 告警数据 list lives in AlertEvents; skip this panel's own. */
+  eventsElsewhere?: boolean;
+  /** Open this event's detail directly (from the 告警数据 list) … */
+  focusEvent?: number;
+  /** … and hand control back when it closes. */
+  onDetailClose?: () => void;
   registerLeaveGuard?: LeaveGuardRegistrar;
   role: string;
   csrf: string;
@@ -116,6 +128,7 @@ export function AlertPanel({
     if (canLeave()) {
       setDetail(null);
       setNote("");
+      onDetailClose?.();
     }
   }
   function read<T>(result: { data?: T; error?: unknown }): T {
@@ -168,6 +181,15 @@ export function AlertPanel({
       throw new Error(apiError(result.error, "告警详情读取失败"));
     return result.data;
   }
+  useEffect(() => {
+    if (focusEvent === undefined) return;
+    readDetail(focusEvent)
+      .then((value) => setDetail(value))
+      .catch((e) => setError(e instanceof Error ? e.message : "告警详情读取失败"));
+    // Opens once per focused event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusEvent]);
+
   async function load() {
     await queue.reload();
   }
@@ -253,6 +275,7 @@ export function AlertPanel({
           {error}
         </p>
       )}
+      {(!eventsElsewhere || currentView === "events") && (
       <div
         id={`${workspaceId}-events`}
         className="alert-workspace-pane business-stack"
@@ -680,6 +703,7 @@ export function AlertPanel({
                                   apiError(changed.error, "告警确认失败"),
                                 );
                               await load();
+                              onEventChanged?.();
                               setDetail(await readDetail(detail.id));
                               setNote("");
                             })
@@ -696,6 +720,7 @@ export function AlertPanel({
           )}
         </section>
       </div>
+      )}
       <div
         id={`${workspaceId}-rules`}
         className="alert-workspace-pane business-stack"

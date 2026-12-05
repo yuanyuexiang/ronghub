@@ -198,6 +198,14 @@ def test_latest_real_submission_material_count_and_scoped_export(accounts):
         assert rows[draft]["active_material_count"] == 0
         assert rows[submitted]["last_submitted_at"] == "2026-11-19T16:00:00+00:00"
         assert rows[submitted]["active_material_count"] == 1
+        # Prototype 资料上传 filter: inactive materials do not count as uploaded.
+        uploaded = client.get(path, params={"materials": "uploaded"}).json()["items"]
+        missing = client.get(path, params={"materials": "missing"}).json()["items"]
+        assert submitted in {row["id"] for row in uploaded}
+        assert draft not in {row["id"] for row in uploaded}
+        assert draft in {row["id"] for row in missing}
+        assert submitted not in {row["id"] for row in missing}
+        assert client.get(path, params={"materials": "x"}).status_code == 422
         assert rows[submitted]["station_address"] == address
         assert outside not in rows
         window = {"submitted_from": "2026-11-20", "submitted_to": "2026-11-20"}

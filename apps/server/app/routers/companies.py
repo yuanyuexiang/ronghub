@@ -4,9 +4,9 @@ import csv
 import io
 from collections import defaultdict
 from datetime import date
-from typing import Literal
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import case, func, literal, select, union_all
@@ -174,7 +174,6 @@ def energy_ranks(db, user, rank_date, company_ids):
     return results
 
 
-CompanyState = Literal["", "pending", "rejected", "approved", "disabled"]
 STATES = {"pending": "submitted", "rejected": "rejected"}
 STATE_LABELS = {
     "pending": "待审核",
@@ -242,13 +241,30 @@ def registration_rows(db, ids):
     }
 
 
+def company_states(state: str = Query("", max_length=60)) -> frozenset[str]:
+    """Prototype fPUpVY2BW filters 状态 as a multi-select: a comma list, empty meaning all."""
+    chosen = frozenset(item for item in state.split(",") if item)
+    if chosen - set(STATE_LABELS):
+        raise HTTPException(422, "不支持的企业状态")
+    return chosen
+
+
 def catalogue(db, user, q, credit_code, enabled, state):
     scoped(select(Operator.id), user)  # Check the role even when only registrations were requested.
-    if state in {"approved", "disabled"}:
-        enabled = state == "approved"
+    if isinstance(state, str):
+        state = frozenset([state] if state else [])
+    chosen = state or frozenset(STATE_LABELS)
+    accounts = chosen & {"approved", "disabled"}
+    enrolling = sorted(STATES[key] for key in chosen & set(STATES))
+    if enabled is not None:
+        # An explicit account flag keeps only companies with that flag.
+        accounts &= {"approved" if enabled else "disabled"}
+        enrolling = []
+    elif len(accounts) == 1:
+        enabled = "approved" in accounts
     global_regulator = user.role == "regulator" and districts(user) is None
     parts = []
-    if state not in STATES:
+    if accounts:
         parts.append(
             filtered(user, q, credit_code, enabled).with_only_columns(
                 literal("company").label("kind"),
@@ -257,8 +273,8 @@ def catalogue(db, user, q, credit_code, enabled, state):
                 Operator.id.label("sort_id"),
             )
         )
-    if global_regulator and enabled is None and "registrations.read" in permissions(db, user):
-        wanted = [STATES[state]] if state in STATES else list(STATES.values())
+    if global_regulator and enrolling and "registrations.read" in permissions(db, user):
+        wanted = enrolling
         reg = select(
             literal("registration").label("kind"),
             Registration.id.label("ref"),
@@ -335,7 +351,7 @@ def listing(
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
     enabled: bool | None = None,
-    state: CompanyState = "",
+    state: Annotated[frozenset[str], Depends(company_states)] = frozenset(),
     rank_date: date | None = None,
     page: int = Query(1, ge=1, le=2147483647),
 ):
@@ -361,7 +377,7 @@ def export(
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
     enabled: bool | None = None,
-    state: CompanyState = "",
+    state: Annotated[frozenset[str], Depends(company_states)] = frozenset(),
     rank_date: date | None = None,
 ):
     selected = catalogue(db, user, q, credit_code, enabled, state)

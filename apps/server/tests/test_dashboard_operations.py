@@ -1,5 +1,5 @@
 import secrets
-from datetime import date
+from datetime import UTC, date
 from decimal import Decimal
 
 import pytest
@@ -287,3 +287,66 @@ def test_two_concurrent_snapshot_reads_finish_with_exactly_two_pool_connections(
                 assert pool.pool.checkedout() == 0
     finally:
         pool.dispose()
+
+
+def test_dashboard_tiles_fold_connector_states_and_monthly_access_decisions(data, accounts):
+    from datetime import datetime
+
+    from app.models import ApprovalAction, Connector, StationApplication
+
+    names, password, sids = accounts
+    with SessionLocal.begin() as db:
+        owner = db.scalar(select(User).where(User.username == names[0]))
+        equipment = db.scalar(select(Equipment).where(Equipment.station_id == sids[0]))
+        for index, state in enumerate(["charging", "faulted", "unavailable", "idle", "weird"]):
+            db.add(Connector(equipment_id=equipment.id, external_id=f"tile-{index}", status=state))
+        db.get(Station, sids[0]).site_state = "offline"
+        apps = []
+        for _ in range(3):
+            application = StationApplication(
+                station_id=sids[0],
+                operator_id=owner.operator_id,
+                applicant_id=owner.id,
+                kind="access",
+                status="withdrawn",
+                payload={},
+            )
+            db.add(application)
+            db.flush()
+            apps.append(application.id)
+        # 2026-10-31 17:00 UTC is already November in Beijing.
+        for aid, action, at in [
+            (apps[0], "approve", datetime(2026, 10, 31, 17, 0, tzinfo=UTC)),
+            (apps[1], "reject", datetime(2026, 11, 10, 2, 0, tzinfo=UTC)),
+            (apps[2], "approve", datetime(2026, 10, 3, 2, 0, tzinfo=UTC)),
+        ]:
+            db.add(
+                ApprovalAction(application_id=aid, actor_id=owner.id, action=action, created_at=at)
+            )
+    try:
+        with login(names[0], password) as own:
+            value = own.get(BASE, params=QUERY).json()
+            assert value["connectors"] == 5 and value["offline_stations"] == 1
+            assert value["connector_states"] == {
+                "offline": 0,
+                "available": 1,
+                "fault": 1,
+                "occupied": 0,
+                "disabled": 1,
+                "charging": 1,
+            }
+            months = {m["month"]: m for m in value["approval_trend"]}
+            assert len(value["approval_trend"]) == 12
+            assert months["2026-11-01"] == {
+                "month": "2026-11-01",
+                "approved": 1,
+                "rejected": 1,
+                "rate_pct": "50.0",
+            }
+            assert months["2026-10-01"]["rate_pct"] == "100.0"
+            assert months["2026-09-01"]["rate_pct"] is None
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(ApprovalAction).where(ApprovalAction.application_id.in_(apps)))
+            db.execute(delete(StationApplication).where(StationApplication.id.in_(apps)))
+            db.execute(delete(Connector).where(Connector.equipment_id == equipment.id))

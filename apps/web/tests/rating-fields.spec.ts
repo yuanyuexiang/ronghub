@@ -171,7 +171,7 @@ test("indicator configuration versions preserve effective dates, frozen platform
     await ass
       .getByRole("row")
       .filter({ hasText: `RATE-${createdApplication.id}` })
-      .getByRole("button", { name: "评星详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(ass.getByLabel("复核-service", { exact: true })).toBeVisible();
     await expect(ass.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
@@ -214,7 +214,7 @@ test("indicator configuration versions preserve effective dates, frozen platform
     await ass
       .getByRole("row")
       .filter({ hasText: `RATE-${createdApplication.id}` })
-      .getByRole("button", { name: "评星详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(ass.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
     const after = await (await op.request.get(path)).json();

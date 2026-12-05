@@ -1,4 +1,4 @@
-import { navigateWorkspace } from "./fixtures";
+import { navigateWorkspace, pagerTotal } from "./fixtures";
 import { test, expect } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -45,7 +45,7 @@ test("financial dates use Beijing submission receipts, preserve applied export q
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       const row = page.getByRole("row").filter({
         has: page.getByRole("cell", {
@@ -58,7 +58,7 @@ test("financial dates use Beijing submission receipts, preserve applied export q
         .getByRole("button", { name: `${label}下一页`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第2页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       // Editing the draft to an invalid range does not change the applied export.
       await page.getByLabel(`${label}提交开始日期`).fill("2026-11-16");
@@ -108,7 +108,7 @@ test("financial dates use Beijing submission receipts, preserve applied export q
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共30条`, { exact: true }),
+        pagerTotal(page, 30),
       ).toBeVisible();
       await expect(page.getByText("无提交时间记录").first()).toBeVisible();
     }

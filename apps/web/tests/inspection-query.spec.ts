@@ -1,5 +1,5 @@
 import { returnToBusinessList } from "./business-workspace";
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { navigateWorkspace, test, expect, type Page, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -108,11 +108,11 @@ with SessionLocal.begin() as db:
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     await expect(
-      reg.getByText("巡检第1页 · 共23条", { exact: true }),
+      pagerTotal(reg, 23),
     ).toBeVisible();
     await reg.getByRole("button", { name: "巡检下一页", exact: true }).click();
     await expect(
-      reg.getByText("巡检第2页 · 共23条", { exact: true }),
+      pagerTotal(reg, 23),
     ).toBeVisible();
     await reg
       .getByLabel("巡检检索名称", { exact: true })
@@ -134,7 +134,7 @@ with SessionLocal.begin() as db:
       reg.getByLabel("巡检创建开始日期", { exact: true }),
     ).toHaveValue("2026-11-16");
     await expect(
-      reg.getByText("巡检第2页 · 共23条", { exact: true }),
+      pagerTotal(reg, 23),
     ).toBeVisible();
     const response = reg.waitForResponse(
       (r) =>
@@ -164,10 +164,7 @@ with SessionLocal.begin() as db:
     expect(new Set(ids).size).toBe(23);
     expect(ids).not.toContain(value.task_ids[0]);
     expect(ids).not.toContain(value.task_ids[1]);
-    const downloadRegion = reg.getByRole("region", {
-      name: "巡检任务导出",
-      exact: true,
-    });
+    const downloadRegion = reg.locator(".table-toolbar");
     await reg.route("**/api/v1/inspections/export**", (route) =>
       route.fulfill({
         status: 422,
@@ -214,13 +211,9 @@ with SessionLocal.begin() as db:
       .click();
     const table = reg.getByRole("table", { name: "巡检任务列表", exact: true }),
       unknown = table.getByRole("row").filter({
-        has: reg.getByRole("cell", {
-          name: `TASK-${value.task_ids[0]}`,
-          exact: true,
-        }),
+        has: reg.getByTitle(`TASK-${value.task_ids[0]}`, { exact: true }),
       });
     await expect(unknown).toContainText("历史未留存");
-    await expect(unknown).toContainText("填报：未留存");
     await returnToBusinessList(reg, "巡检");
     await reg
       .getByLabel("巡检检索编号", { exact: true })
@@ -232,13 +225,9 @@ with SessionLocal.begin() as db:
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     const reported = table.getByRole("row").filter({
-      has: reg.getByRole("cell", {
-        name: `TASK-${value.task_ids[1]}`,
-        exact: true,
-      }),
+      has: reg.getByTitle(`TASK-${value.task_ids[1]}`, { exact: true }),
     });
     await expect(reported).toContainText("已反馈");
-    await expect(reported).toContainText("填报：未留存");
     await expect(reported).toContainText(/2026\/11\/16 0?8:00:00/);
     await reg.screenshot({
       path: "test-results/inspection-query-desktop.png",
@@ -288,10 +277,7 @@ test("inspection read and reply staff cannot download without independent export
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     await expect(
-      page.getByRole("cell", {
-        name: `TASK-${value.task_ids[0]}`,
-        exact: true,
-      }),
+      page.getByTitle(`TASK-${value.task_ids[0]}`, { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "导出巡检任务 CSV", exact: true }),

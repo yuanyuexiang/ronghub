@@ -69,7 +69,7 @@ test("multi-company notice creates independent records and isolates enterprise r
     const row = reg.getByRole("row").filter({
       has: reg.getByRole("cell", { name: fixture.name, exact: true }),
     });
-    await row.getByRole("button", { name: "查看内容", exact: true }).click();
+    await row.getByRole("button", { name: "详情", exact: true }).click();
     await reg.getByRole("button", { name: "发布内容", exact: true }).click();
     await expect(
       reg.getByRole("heading", { name: "逐企业站内记录", exact: true }),
@@ -81,7 +81,7 @@ test("multi-company notice creates independent records and isolates enterprise r
       .getByRole("button", { name: "查看企业回复记录", exact: true })
       .click();
     await expect(
-      reg.getByRole("heading", { name: "发布内容台账", exact: true }),
+      reg.getByRole("heading", { name: "自定义通知发布", level: 2, exact: true }),
     ).toHaveCount(0);
     await reg.getByLabel("通知记录关键词", { exact: true }).fill(fixture.name);
     await reg
@@ -100,7 +100,7 @@ test("multi-company notice creates independent records and isolates enterprise r
         .filter({
           has: page.getByRole("cell", { name: fixture.name, exact: true }),
         })
-        .getByRole("button", { name: "查看并回复", exact: true })
+        .getByRole("button", { name: "回复", exact: true })
         .click();
     }
     await own.getByLabel("通知回复", { exact: true }).fill("甲企业独立反馈");
@@ -141,7 +141,7 @@ test("multi-company notice creates independent records and isolates enterprise r
       .filter({
         has: other.getByRole("cell", { name: fixture.name, exact: true }),
       })
-      .getByRole("button", { name: "查看并回复", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       other.getByText("甲企业独立反馈", { exact: true }),

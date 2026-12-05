@@ -1,5 +1,5 @@
 import { subsidyZip } from "./subsidy-fixture";
-import { navigateWorkspace, test, expect, Page } from "./fixtures";
+import { navigateWorkspace, test, expect, Page, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -92,7 +92,7 @@ test("committed subsidy adjustment exposes exact before and after amounts in aud
       ).status(),
     ).toBe(409);
     await navigateWorkspace(reg, "系统操作日志");
-    await reg.getByLabel("动作代码", { exact: true }).fill("subsidy.adjust");
+    await reg.getByLabel("操作类型", { exact: true }).selectOption("adjust");
     await reg
       .getByLabel("业务对象编号", { exact: true })
       .fill(String(claim.id));
@@ -100,8 +100,8 @@ test("committed subsidy adjustment exposes exact before and after amounts in aud
       reg.getByRole("button", { name: "查询日志", exact: true }),
     ).toBeEnabled();
     await reg.getByRole("button", { name: "查询日志", exact: true }).click();
-    await expect(reg.getByText("第1页 · 共1条", { exact: true })).toBeVisible();
-    await reg.getByText("查看结构化详情", { exact: true }).click();
+    await expect(pagerTotal(reg, 1)).toBeVisible();
+    await reg.locator("details summary").first().click();
     const details = reg.locator("pre");
     await expect(details).toContainText('"adjusted_amount": "4.20"');
     await expect(details).toContainText('"adjusted_amount": "4.23"');

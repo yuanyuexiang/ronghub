@@ -364,10 +364,12 @@ def test_quality_group_and_source_paging_literal_search_and_current_labels(accou
                 "items"
             ][0]
             assert station["key"] == str(sids[0]) and station["label"] == prefix + "%_"
+            assert station["operator_name"]  # station rows name their operator
             operator = op.get(BASE, params=window(source=prefix, group_by="operator")).json()[
                 "items"
             ]
             assert len(operator) == 1 and operator[0]["station_count"] == 123
+            assert operator[0]["operator_name"] is None
             assert op.get(BASE + "/sources", params={"q": prefix, "page": 7}).json()["total"] == 123
             assert (
                 len(op.get(BASE + "/sources", params={"q": prefix, "page": 7}).json()["items"]) == 3

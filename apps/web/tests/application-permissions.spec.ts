@@ -66,7 +66,7 @@ test("submit-only enterprise staff can submit without editing, uploading or with
         exact: true,
       }),
     });
-    await row.getByRole("button", { name: "查看处理", exact: true }).click();
+    await row.getByRole("button", { name: "详情", exact: true }).click();
     await expect(
       limited.getByRole("button", { name: "保存申请信息", exact: true }),
     ).toHaveCount(0);

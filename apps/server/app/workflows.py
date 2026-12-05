@@ -114,8 +114,9 @@ def act(db, user, application_id, action, version, comment, review_token=None):
             raise HTTPException(403, "仅监管人员可审核")
         if a.status != "submitted":
             raise HTTPException(409, "仅待审核申请可处理")
-        if not comment.strip():
-            raise HTTPException(422, "请填写审核意见")
+        # Prototype review dialogs make 备注 optional; a rejection still needs its reason.
+        if action == "reject" and not comment.strip():
+            raise HTTPException(422, "请填写驳回原因")
         station = db.scalar(
             station_scope(select(Station), user)
             .where(Station.id == a.station_id)

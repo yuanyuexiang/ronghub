@@ -9,7 +9,7 @@ import {
   useBusinessQueue,
 } from "./business-queue";
 import { usePageRefresh } from "./page-refresh";
-import { StationPicker } from "./station-picker";
+import { QueryBar, StationSearch } from "./list-kit";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
 import { RatingPublications, resultStates } from "./rating-publications";
 
@@ -29,7 +29,7 @@ export function RatingStationResults({
   const canStations = useCapability("stations.read"),
     canStatistics = useCapability("statistics.read"),
     canDelist = useCapability("ratings.delist");
-  const [draft, setDraft] = useState(""),
+  const [draft, setDraft] = useState<{ id: number; name: string } | null>(null),
     [stationId, setStationId] = useState<number | null>(null);
   const [station, setStation] = useState<Station | null>(null),
     [result, setResult] = useState<Publication | null>(null),
@@ -117,29 +117,29 @@ export function RatingStationResults({
       aria-label="场站评价结果工作区"
     >
       <div className="panel-title">
-        <div>
-          <h2>{role === "association" ? "评价结果管理" : "评审结果查看"}</h2>
-          <p>按场站核对当前结果、基本资料与每日运营数据</p>
-        </div>
+        <h2>{role === "association" ? "评价结果管理" : "评审结果查看"}</h2>
       </div>
       {canStations ? (
         <>
-          <form
-            className="business-form result-station-query"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (draft) setStationId(Number(draft));
+          <QueryBar
+            busy={busy || loading}
+            searchLabel="查询场站结果"
+            onSearch={() => draft && setStationId(draft.id)}
+            onReset={() => {
+              setDraft(null);
+              setStationId(null);
             }}
           >
-            <StationPicker
-              label="评价结果场站"
+            <StationSearch
+              ariaLabel="评价结果场站"
               value={draft}
-              onChange={setDraft}
+              autoFirst
+              onSelect={(next) => {
+                setDraft(next);
+                if (next && stationId === null) setStationId(next.id);
+              }}
             />
-            <button className="primary" disabled={!draft || busy || loading}>
-              查询场站结果
-            </button>
-          </form>
+          </QueryBar>
           {error && (
             <p className="error" role="alert">
               {error}
@@ -151,7 +151,7 @@ export function RatingStationResults({
             </p>
           )}
           {!stationId && (
-            <p className="empty">请选择场站，查看评价结果和运营数据。</p>
+            <p className="empty">请输入场站名称后查询</p>
           )}
           {station && (
             <>
@@ -269,8 +269,7 @@ export function RatingStationResults({
           当前岗位无场站档案查看权限，可在结果目录中查阅授权结果。
         </p>
       )}
-      <details className="rating-result-directory">
-        <summary>场站结果目录</summary>
+      {!canStations && (
         <RatingPublications
           title="场站结果目录"
           layout="table"
@@ -279,7 +278,7 @@ export function RatingStationResults({
           onOpen={onOpen}
           busy={busy}
         />
-      </details>
+      )}
     </section>
   );
 }

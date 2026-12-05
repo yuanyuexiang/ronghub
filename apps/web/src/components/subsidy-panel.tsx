@@ -32,6 +32,7 @@ import { subsidyApi } from "../lib/business-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { StationPicker } from "./station-picker";
+import { RowLink } from "./list-kit";
 import { useEffect, useState } from "react";
 type Policy = ApiSchemas["SubsidyPolicyResponse"];
 type Claim = ApiSchemas["SubsidyClaimDetail"];
@@ -98,6 +99,7 @@ export function SubsidyPanel({
     [error, setError] = useState(""),
     [operationBusy, setBusy] = useState(false),
     [batchOpen, setBatchOpen] = useState(false),
+    [batchPanel, setBatchPanel] = useState(false),
     [batchBusy, setBatchBusy] = useState(false),
     [annualBusy, setAnnualBusy] = useState(false),
     [annualDirty, setAnnualDirty] = useState(false),
@@ -454,39 +456,17 @@ export function SubsidyPanel({
       >
         <div className="record-pane" hidden={!!detail}>
           <div className="panel-title">
-            <div>
-              <h2>
-                {routeView === "records"
-                  ? "补贴记录查询与导出"
-                  : "补贴申请记录"}
-              </h2>
-              <p>原始核算、人工调整与发放记录分别留存</p>
-            </div>
-            <div className="action-row">
-              <button
-                className="outline"
-                disabled={busy}
-                onClick={() => run(load)}
-              >
-                刷新记录
-              </button>
-              {role === "operator" && canCreate && (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => setView("annual")}
-                >
-                  新建补贴申请
-                </button>
-              )}
-            </div>
+            <h2>{routeView === "records" ? "补贴记录查询与导出" : "补贴申请记录"}</h2>
           </div>
           <QueueFilters
             queue={queue}
             label="补贴"
             stationSelection={
-              role === "operator" && canPickStation ? "补贴申请场站" : undefined
+              role === "operator"
+                ? canPickStation
+                  ? "补贴申请场站"
+                  : undefined
+                : "设备所属场站"
             }
             applicationYear={role === "operator"}
             period
@@ -497,12 +477,34 @@ export function SubsidyPanel({
               setSelection({});
             }}
           />
-          <BusinessExports
-            module="subsidy"
-            query={queue.query}
-            busy={queue.loading || busy}
-          />
-          {canBatch && (
+          <BusinessExports module="subsidy" query={queue.query} busy={queue.loading || busy}>
+            {role === "operator" && canCreate && (
+              <button
+                type="button"
+                className="primary"
+                aria-label="新建补贴申请"
+                disabled={busy}
+                onClick={() => setView("annual")}
+              >
+                新增
+              </button>
+            )}
+            {canBatch && (
+              <button
+                type="button"
+                className="outline"
+                aria-expanded={batchPanel}
+                disabled={operationBusy}
+                onClick={() => {
+                  if (batchPanel) setSelection({});
+                  setBatchPanel(!batchPanel);
+                }}
+              >
+                {batchPanel ? "退出批量审核" : "批量审核"}
+              </button>
+            )}
+          </BusinessExports>
+          {canBatch && batchPanel && (
             <>
               <SubsidyBatchReview
                 selection={Object.values(selection)}
@@ -526,11 +528,7 @@ export function SubsidyPanel({
                 <button
                   type="button"
                   className="outline"
-                  disabled={
-                    busy ||
-                    queue.loading ||
-                    !claims.some((row) => row.status === "submitted")
-                  }
+                  disabled={busy || queue.loading || !claims.some((row) => row.status === "submitted")}
                   onClick={selectPage}
                 >
                   选择本页待审补贴
@@ -544,7 +542,7 @@ export function SubsidyPanel({
             aria-label="补贴申请列表，可横向滚动"
             tabIndex={0}
           >
-            <table className="aligned-records subsidy-claims-table">
+            <table className="aligned-records subsidy-claims-table fit-table">
               {isOperator ? (
                 <colgroup>
                   <col style={{ width: "13%" }} />
@@ -558,17 +556,20 @@ export function SubsidyPanel({
               ) : null}
               <thead>
                 <tr>
-                  {canBatch && <th>选择</th>}
+                  {canBatch && batchPanel && <th>选择</th>}
                   {[
                     "申请编号",
                     ...(isOperator
-                      ? ["申请年度", "场站名称", "运营商"]
-                      : ["场站名称", "运营商", "申请区间"]),
-                    "提交时间（北京时间）",
-                    ...(!isOperator
-                      ? ["汇算补贴（元）", "实际补贴（元）"]
-                      : []),
-                    "申请状态",
+                      ? ["申请年度", "场站名称", "运营商", "申请状态", "提交时间"]
+                      : [
+                          "申请区间",
+                          "场站名称",
+                          "运营商",
+                          "申请状态",
+                          "汇算补贴（元）",
+                          "实际补贴（元）",
+                          "提交时间",
+                        ]),
                     "操作",
                   ].map((h) => (
                     <th
@@ -585,7 +586,7 @@ export function SubsidyPanel({
               <tbody>
                 {claims.map((c) => (
                   <tr key={c.id}>
-                    {canBatch && (
+                    {canBatch && batchPanel && (
                       <td>
                         <input
                           type="checkbox"
@@ -602,34 +603,25 @@ export function SubsidyPanel({
                         />
                       </td>
                     )}
-                    <td>SUB-{c.id}</td>
-                    {isOperator && <td>{c.application_year ?? "—"}</td>}
-                    <td>{c.station_name}</td>
-                    <td>{c.operator_name}</td>
-                    {!isOperator && (
-                      <td>
-                        <span className="subsidy-period-date">
-                          {c.start_date}
-                        </span>
-                        <br />
-                        <span className="subsidy-period-date">
-                          至 {c.end_date}
-                        </span>
+                    <td className="nowrap">SUB-{c.id}</td>
+                    {isOperator ? (
+                      <td>{c.application_year ?? "—"}</td>
+                    ) : (
+                      <td className="nowrap">
+                        {c.start_date}
+                        <br />至 {c.end_date}
                       </td>
                     )}
-                    <td>{submissionTime(c.last_submitted_at)}</td>
-                    {!isOperator && (
-                      <>
-                        <td className="numeric-cell">{c.base_amount}</td>
-                        <td className="numeric-cell">未留存</td>
-                      </>
-                    )}
-                    <td>
+                    <td className="mid">{c.station_name}</td>
+                    <td className="mid">{c.operator_name}</td>
+                    <td className="nowrap">
                       <em
                         className={
                           ["approved", "disbursed"].includes(c.status)
                             ? "green"
-                            : "amber"
+                            : c.status === "rejected"
+                              ? "red"
+                              : "amber"
                         }
                       >
                         {isOperator
@@ -643,14 +635,29 @@ export function SubsidyPanel({
                           : statuses[c.status]}
                       </em>
                     </td>
-                    <td>
-                      <button
-                        className="outline"
-                        disabled={busy}
-                        onClick={() => open(c.id)}
-                      >
-                        补贴详情
-                      </button>
+                    {!isOperator && (
+                      <>
+                        <td className="numeric-cell">{c.base_amount}</td>
+                        <td className="numeric-cell">
+                          {["approved", "disbursed"].includes(c.status) ? c.adjusted_amount : "—"}
+                        </td>
+                      </>
+                    )}
+                    <td>{submissionTime(c.last_submitted_at)}</td>
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink disabled={busy} onClick={() => open(c.id)}>
+                          详情
+                        </RowLink>
+                        {!isOperator && canReview && (
+                          <RowLink
+                            disabled={busy || c.status !== "submitted"}
+                            onClick={() => open(c.id)}
+                          >
+                            审核
+                          </RowLink>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

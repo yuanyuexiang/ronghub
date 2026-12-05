@@ -14,7 +14,8 @@ export async function returnToBusinessList(page: Page, module: string) {
   await expect(button).not.toBeVisible();
   if (module === "巡检") {
     const list = page.getByRole("heading", {
-      name: /^(巡检任务跟踪|企业整改任务)$/,
+      name: /^(巡检任务管理|巡检任务)$/,
+      level: 2,
     });
     if (!(await list.isVisible())) {
       const back = page.getByRole("button", {

@@ -1,4 +1,11 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import {
+  expandQuery,
+  navigateWorkspace,
+  pagerTotal,
+  test,
+  expect,
+  type Page,
+} from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -54,37 +61,19 @@ test("station summary and directory remain distinct, export applied filters, and
   try {
     await login(page, "regulator");
     await navigateWorkspace(page, "场站汇总");
-    await expect(
-      page.getByRole("heading", {
-        name: "场站接入与充电数据汇总",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("article", { name: "充电站", exact: true }),
-    ).toBeVisible();
-    const summaryPanel = page.getByRole("region", {
-      name: "场站统计汇总",
-      exact: true,
-    });
-    await expect(
-      summaryPanel.getByRole("button", { name: "查询场站汇总", exact: true }),
-    ).toBeVisible();
-    const trend = summaryPanel.getByRole("region", {
-      name: "最近12个月日电量趋势",
-      exact: true,
-    });
+    const summaryPanel = page.getByRole("region", { name: "接入数据", exact: true });
+    await expect(summaryPanel).toContainText("充电站（个）");
+    const trend = page.getByRole("region", { name: "充电量数据", exact: true });
+    await expect(trend.getByRole("img", { name: "平台近一年充电量（度）" })).toBeVisible();
     const bounds = await summaryPanel.boundingBox();
-    await expect(trend).toBeVisible();
-    expect((await trend.boundingBox())!.width).toBeGreaterThan(
-      bounds!.width * 0.85,
-    );
+    expect((await trend.boundingBox())!.width).toBeGreaterThan(bounds!.width * 0.85);
 
     await page.screenshot({
       path: "../../.backups/prototype-batch2-summary-current.png",
       fullPage: true,
     });
     await navigateWorkspace(page, "场站数据同步与场站信息查询");
+    await expandQuery(page);
     const source = await (
       await page.request.get(`/api/v1/stations/${value.station_id}`)
     ).json();
@@ -104,9 +93,7 @@ test("station summary and directory remain distinct, export applied filters, and
     expect(
       new URL((await response).url()).searchParams.get("operator_id"),
     ).toBe(String(source.operator_id));
-    await expect(
-      page.getByText("第1页 · 共1个场站", { exact: true }),
-    ).toBeVisible();
+    await expect(pagerTotal(page, 1)).toBeVisible();
     await page.screenshot({
       path: "../../.backups/prototype-batch2-directory-current.png",
       fullPage: true,
@@ -166,9 +153,7 @@ test("station summary and directory remain distinct, export applied filters, and
     await expect(page.getByLabel("搜索场站", { exact: true })).toHaveValue(
       "尚未应用的场站筛选",
     );
-    await expect(
-      page.getByText("第1页 · 共1个场站", { exact: true }),
-    ).toBeVisible();
+    await expect(pagerTotal(page, 1)).toBeVisible();
   } finally {
     clean(value.station_id);
   }
@@ -207,7 +192,7 @@ test("application detail returns to its applied list and protects unsaved change
           exact: true,
         }),
       })
-      .getByRole("button", { name: "查看处理", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const detail = page.getByRole("region", {
       name: "申请详情工作区",
@@ -347,12 +332,13 @@ test("association directory applies access, rating and pagination as independent
     "详细地址",
     "接入状态",
     "投运核销",
-    "首次接入时间（来源）",
+    "首次接入时间",
   ]) {
     await expect(
       page.getByRole("columnheader", { name: column, exact: true }),
     ).toBeVisible();
   }
+  await expandQuery(page);
   await expect(
     page.getByLabel("接入状态筛选").locator('option[value="rejected"]'),
   ).toBeDisabled();
@@ -375,6 +361,6 @@ test("association directory applies access, rating and pagination as independent
   );
   await page.getByLabel("每页条数").selectOption("40");
   expect((await resized).status()).toBe(200);
-  await page.getByRole("button", { name: "隐藏筛选" }).click();
+  await page.getByRole("button", { name: "隐藏", exact: true }).click();
   await expect(page.getByLabel("接入状态筛选")).toBeHidden();
 });

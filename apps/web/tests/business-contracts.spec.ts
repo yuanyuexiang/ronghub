@@ -1,4 +1,4 @@
-import { navigateWorkspace } from "./fixtures";
+import { navigateWorkspace, pagerTotal } from "./fixtures";
 import { test, expect } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -60,8 +60,8 @@ with SessionLocal.begin() as db:
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录平台", exact: true }).click();
     for (const [label, menu, detail] of [
-      ["补贴", "补贴申报", "补贴详情"],
-      ["星级", "星级申报", "评星详情"],
+      ["补贴", "补贴申报", "详情"],
+      ["星级", "星级申报", "详情"],
     ] as const) {
       await navigateWorkspace(page, menu);
       await page.getByLabel(`${label}检索名称`).fill(fixture.name);
@@ -69,7 +69,7 @@ with SessionLocal.begin() as db:
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共1条`, { exact: true }),
+        pagerTotal(page, 1),
       ).toBeVisible();
       await page.getByRole("button", { name: detail, exact: true }).click();
       if (label === "补贴") {

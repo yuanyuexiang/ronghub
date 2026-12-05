@@ -5,6 +5,7 @@ import {
   type LeaveGuardRegistrar,
 } from "./business-workspace";
 import { useRecordFocus } from "./use-record-focus";
+import { ConfirmDialog, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { useEffect, useRef, useState } from "react";
 import type { paths } from "@ronghub/api-schema";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -206,6 +207,8 @@ export function HazardPanel({
     [requirement, setRequirement] = useState<RichDocument | null>(null),
     [severity, setSeverity] = useState<"normal" | "major">("normal"),
     [due, setDue] = useState("");
+  const [rowClose, setRowClose] = useState<ApiSchemas["HazardSummary"] | null>(null),
+    [rowCloseReason, setRowCloseReason] = useState("");
   const [comment, setComment] = useState(""),
     [document, setDocument] = useState<RichDocument | null>(null),
     [name, setName] = useState(""),
@@ -326,6 +329,31 @@ export function HazardPanel({
         clearReply();
         setPendingDetail(null);
       }
+    });
+  }
+  async function closeFromRow() {
+    const target = rowClose;
+    if (!target) return;
+    if (!rowCloseReason.trim()) {
+      setError("请填写关闭依据");
+      return;
+    }
+    await run(async () => {
+      await read(
+        typedApi.POST("/api/v1/hazards/{case_id}/actions", {
+          headers: { "x-csrf-token": csrf },
+          params: { path: { case_id: target.id } },
+          body: {
+            version: target.version,
+            action: "close",
+            comment: rowCloseReason.trim(),
+            rich_document: null,
+          },
+        }),
+      );
+      setRowClose(null);
+      setRevision((r) => r + 1);
+      setMessage("跟踪已关闭，停止后续超期跟踪。");
     });
   }
   async function submit(action: "start" | "reply" | "close") {
@@ -616,21 +644,8 @@ export function HazardPanel({
         </section>
       )}
       <div className="record-pane" hidden={!!detail || creating}>
-        <div className="section-heading">
-          <h2>隐患督办</h2>
-          {canCreate && role === "regulator" && (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => {
-                setError("");
-                setCreating(true);
-              }}
-            >
-              登记新隐患
-            </button>
-          )}
+        <div className="section-heading panel-title">
+          <h2>{role === "regulator" ? "隐患督办管理" : "隐患督办"}</h2>
         </div>
         {error && (
           <p className="error" role="alert">
@@ -642,57 +657,24 @@ export function HazardPanel({
             {message}
           </p>
         )}
-        <form
-          className="hazard-filters"
-          aria-label="隐患督办筛选"
-          onSubmit={(event) => {
-            event.preventDefault();
+        <QueryBar
+          label="隐患督办筛选"
+          busy={busy || exporting}
+          searchLabel="查询督办"
+          resetLabel="重置督办筛选"
+          onSearch={() => {
             setApplied({ ...draft });
             setPage(1);
             setError("");
           }}
-        >
-          <fieldset disabled={busy || exporting}>
-            <div className="filter-row">
-              <label>
-                隐患 / 场站 / 运营商
-                <input
-                  aria-label="督办检索名称"
-                  value={draft.q ?? ""}
-                  onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-                />
-              </label>
-              <label>
-                整改进度
-                <select
-                  aria-label="督办整改进度筛选"
-                  value={draft.progress ?? ""}
-                  onChange={(e) => {
-                    const progress = e.target.value;
-                    if (
-                      ["", "not_started", "in_progress", "completed"].includes(
-                        progress,
-                      )
-                    )
-                      setDraft({
-                        ...draft,
-                        progress:
-                          progress === "completed"
-                            ? "completed"
-                            : progress === "in_progress"
-                              ? "in_progress"
-                              : progress === "not_started"
-                                ? "not_started"
-                                : "",
-                      });
-                  }}
-                >
-                  <option value="">全部进度</option>
-                  <option value="not_started">未开始</option>
-                  <option value="in_progress">整改中</option>
-                  <option value="completed">企业已填报完成</option>
-                </select>
-              </label>
+          onReset={() => {
+            setDraft({ ...emptyQuery });
+            setApplied({ ...emptyQuery });
+            setPage(1);
+            setError("");
+          }}
+          more={
+            <>
               <label>
                 跟踪状态
                 <select
@@ -710,169 +692,229 @@ export function HazardPanel({
                     })
                   }
                 >
-                  <option value="">全部状态</option>
+                  <option value="">全部</option>
                   <option value="tracking">跟踪中</option>
                   <option value="closed">已关闭</option>
                 </select>
               </label>
               <label>
-                创建开始日（北京）
-                <input
-                  aria-label="督办创建开始日"
-                  type="date"
-                  value={draft.created_from ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      created_from: e.target.value || undefined,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                创建结束日（北京）
-                <input
-                  aria-label="督办创建结束日"
-                  type="date"
-                  value={draft.created_to ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      created_to: e.target.value || undefined,
-                    })
-                  }
-                />
-              </label>
-              <label>
                 期限状态
                 <select
                   aria-label="督办期限状态筛选"
-                  value={
-                    draft.overdue === undefined ? "" : String(draft.overdue)
-                  }
+                  value={draft.overdue === undefined ? "" : String(draft.overdue)}
                   onChange={(e) =>
                     setDraft({
                       ...draft,
-                      overdue:
-                        e.target.value === ""
-                          ? undefined
-                          : e.target.value === "true",
+                      overdue: e.target.value === "" ? undefined : e.target.value === "true",
                     })
                   }
                 >
-                  <option value="">全部期限</option>
-                  <option value="true">超期未完成</option>
+                  <option value="">全部</option>
+                  <option value="true">已告警（超期未完成）</option>
                   <option value="false">未超期 / 已停止跟踪</option>
                 </select>
               </label>
-              <button type="submit">查询督办</button>
-              <button
-                type="button"
-                className="outline"
-                onClick={() => {
-                  setDraft({ ...emptyQuery });
-                  setApplied({ ...emptyQuery });
-                  setPage(1);
-                  setError("");
-                }}
-              >
-                重置督办筛选
-              </button>
-            </div>
-          </fieldset>
-        </form>
+            </>
+          }
+        >
+          <label>
+            隐患名称
+            <input
+              aria-label="督办检索名称"
+              placeholder="请输入隐患、场站或运营商"
+              value={draft.q ?? ""}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
+          <div className="query-range">
+            <span className="query-range-label">创建时间</span>
+            <input
+              aria-label="督办创建开始日"
+              type="date"
+              value={draft.created_from ?? ""}
+              onChange={(e) => setDraft({ ...draft, created_from: e.target.value || undefined })}
+            />
+            <em>至</em>
+            <input
+              aria-label="督办创建结束日"
+              type="date"
+              value={draft.created_to ?? ""}
+              onChange={(e) => setDraft({ ...draft, created_to: e.target.value || undefined })}
+            />
+          </div>
+          <label>
+            整改进度
+            <select
+              aria-label="督办整改进度筛选"
+              value={draft.progress ?? ""}
+              onChange={(e) => {
+                const progress = e.target.value;
+                setDraft({
+                  ...draft,
+                  progress:
+                    progress === "completed" || progress === "in_progress" || progress === "not_started"
+                      ? progress
+                      : "",
+                });
+              }}
+            >
+              <option value="">全部</option>
+              <option value="not_started">未开始</option>
+              <option value="in_progress">整改中</option>
+              <option value="completed">已完成</option>
+            </select>
+          </label>
+        </QueryBar>
+        <TableToolbar>
+          {canCreate && role === "regulator" && (
+            <button
+              type="button"
+              className="primary"
+              aria-label="登记新隐患"
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setCreating(true);
+              }}
+            >
+              新增
+            </button>
+          )}
+          {canExport && (
+            <button
+              className={canCreate && role === "regulator" ? "primary" : "primary"}
+              aria-label="导出督办 CSV"
+              disabled={busy || loading || exporting || Boolean(listError)}
+              onClick={() => void download()}
+              title="导出已查询结果，最多 10,000 条"
+            >
+              {exporting ? "正在导出…" : "导出"}
+            </button>
+          )}
+        </TableToolbar>
         {listError && (
           <p role="alert" className="error">
             {listError}
           </p>
         )}
-        <div className="table-scroll" aria-busy={loading}>
-          <table aria-label="隐患督办列表">
+        <div className="table-wrap" aria-busy={loading}>
+          <table aria-label="隐患督办列表" className="fit-table">
             <thead>
               <tr>
-                <th>隐患名称</th>
-                <th>隐患站点</th>
-                {role === "regulator" && <th>目标运营商</th>}
-                <th>创建时间（北京时间）</th>
-                <th>隐患分级</th>
-                <th>整改进度</th>
-                <th>隐患状态</th>
-                <th>整改期限（北京时间）</th>
-                <th>操作</th>
+                {[
+                  "隐患名称",
+                  ...(role === "regulator" ? ["目标运营商"] : []),
+                  "隐患站点",
+                  "隐患分级",
+                  "整改期限",
+                  "整改进度",
+                  "创建时间",
+                  "隐患状态",
+                  ...(role === "regulator" ? ["备注说明"] : []),
+                  "操作",
+                ].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {list?.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong>{item.title}</strong>
-                    <br />
-                    <small className="muted">HAZ-{item.id}</small>
-                  </td>
-                  <td>{item.station_name}</td>
-                  {role === "regulator" && <td>{item.operator_name}</td>}
-                  <td>{clock(item.created_at)}</td>
-                  <td>
-                    <span className="badge">
-                      {item.severity === "major" ? "重大 · 挂牌督办" : "一般"}
-                    </span>
-                  </td>
-                  <td>{progressName[item.progress]}</td>
-                  <td>{item.status === "tracking" ? "跟踪中" : "已关闭"}</td>
-                  <td>
-                    {clock(item.due_at)}
-                    {item.overdue && (
-                      <p className="error">超期未完成 · 通知待对接</p>
+              {list?.items.map((item) => {
+                const alerted = item.status === "tracking" && item.overdue;
+                return (
+                  <tr key={item.id}>
+                    <td className="mid" title={`HAZ-${item.id}`}>
+                      {item.title}
+                    </td>
+                    {role === "regulator" && <td className="mid">{item.operator_name}</td>}
+                    <td className="mid">{item.station_name}</td>
+                    <td className="nowrap">
+                      {item.severity === "major" ? (
+                        <em className="red">重大（挂牌督办）</em>
+                      ) : (
+                        "一般"
+                      )}
+                    </td>
+                    <td>{clock(item.due_at)}</td>
+                    <td className="nowrap">
+                      {item.progress === "completed" ? "已完成" : progressName[item.progress]}
+                    </td>
+                    <td>{clock(item.created_at)}</td>
+                    <td className="nowrap">
+                      <em className={alerted ? "red" : item.status === "tracking" ? "amber" : "muted"}>
+                        {alerted ? "已告警" : item.status === "tracking" ? "跟踪中" : "已关闭"}
+                      </em>
+                    </td>
+                    {role === "regulator" && (
+                      <td className="wide">
+                        <span className="cell-clamp" title={item.description}>
+                          {item.description || "—"}
+                        </span>
+                      </td>
                     )}
-                  </td>
-                  <td>
-                    <button
-                      className="outline"
-                      disabled={busy || loading}
-                      onClick={() => void open(item.id)}
-                    >
-                      查看督办
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink disabled={busy || loading} onClick={() => void open(item.id)}>
+                          详情
+                        </RowLink>
+                        {role === "regulator" && canClose && (
+                          <RowLink
+                            danger
+                            disabled={busy || loading || item.status !== "tracking"}
+                            onClick={() => {
+                              setRowClose(item);
+                              setRowCloseReason("");
+                            }}
+                          >
+                            关闭
+                          </RowLink>
+                        )}
+                        {role === "operator" && (
+                          <RowLink
+                            disabled={busy || loading || item.status !== "tracking"}
+                            onClick={() => void open(item.id)}
+                          >
+                            整改
+                          </RowLink>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {!loading && list?.total === 0 && (
             <p className="empty-state">当前查询没有隐患督办记录</p>
           )}
         </div>
-        <div className="pagination">
-          <span>
-            督办第{page}页 · 共{list?.total ?? 0}条
-          </span>
-          <button
-            className="outline"
-            disabled={busy || loading || page === 1}
-            onClick={() => setPage((p) => p - 1)}
+        <Pager
+          page={page}
+          pageSize={list?.page_size ?? 20}
+          total={list?.total ?? 0}
+          busy={busy || loading}
+          onPage={setPage}
+          prevLabel="督办上一页"
+          nextLabel="督办下一页"
+        />
+        {rowClose && (
+          <ConfirmDialog
+            busy={busy}
+            message="关闭后，不再进行跟踪告警，请确认？"
+            onCancel={() => setRowClose(null)}
+            onConfirm={() => void closeFromRow()}
           >
-            督办上一页
-          </button>
-          <button
-            className="outline"
-            disabled={
-              busy || loading || !list || page * list.page_size >= list.total
-            }
-            onClick={() => setPage((p) => p + 1)}
-          >
-            督办下一页
-          </button>
-          {canExport && (
-            <button
-              className="outline"
-              disabled={busy || loading || exporting || Boolean(listError)}
-              onClick={() => void download()}
-              title="导出已查询结果，最多 10,000 条"
-            >
-              {exporting ? "正在导出…" : "导出督办 CSV"}
-            </button>
-          )}
-        </div>
+            <label className="confirm-field">
+              关闭依据
+              <textarea
+                aria-label="督办关闭依据"
+                value={rowCloseReason}
+                maxLength={4000}
+                placeholder="请填写关闭依据"
+                onChange={(e) => setRowCloseReason(e.target.value)}
+              />
+            </label>
+          </ConfirmDialog>
+        )}
       </div>
       {error && detail && (
         <p className="error" role="alert">

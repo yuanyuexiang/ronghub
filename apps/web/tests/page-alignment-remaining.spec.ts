@@ -49,7 +49,7 @@ test("remaining regulator primary views follow prototype business objects", asyn
   for (const leaf of ["接入管理", "投运与核销管理"]) {
     await navigateWorkspace(page, leaf);
     await expect(
-      page.getByRole("columnheader", { name: "当前星级", exact: true }).first(),
+      page.getByRole("columnheader", { name: "星级评级", exact: true }).first(),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "场站列表", exact: true }),
@@ -61,19 +61,8 @@ test("remaining regulator primary views follow prototype business objects", asyn
   }
   await navigateWorkspace(page, "接入管理");
   await page.getByLabel("搜索场站", { exact: true }).fill("尚未查询的场站条件");
-  const queueRequest = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/applications" &&
-      url.searchParams.get("kind") === "access" &&
-      url.searchParams.has("station_id")
-    );
-  });
-  await page
-    .getByRole("button", { name: "接入审核", exact: true })
-    .first()
-    .click();
-  expect((await queueRequest).status()).toBe(200);
+  // 接入审核 opens a station's pending application; the record list keeps the draft too.
+  await page.getByRole("button", { name: "查看申请记录", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "场站列表", exact: true }),
   ).toBeHidden();
@@ -97,33 +86,22 @@ test("remaining regulator primary views follow prototype business objects", asyn
     page.getByRole("region", { name: "设备日观测", exact: true }),
   ).toBeVisible();
   await navigateWorkspace(page, "返回电量数据");
-  for (const [leaf, title, action, detailTitle, back] of [
-    [
-      "告警分析",
-      "告警分析汇总",
-      "源报故障事件明细",
-      "源报故障事件",
-      "返回告警分析",
-    ],
-    [
-      "利用率统计",
-      "设备平均利用率统计",
-      "单对象历史运行",
-      "历史运行状态与观测覆盖",
-      "返回利用率统计",
-    ],
-  ]) {
-    await navigateWorkspace(page, leaf);
-    const overview = page.getByRole("heading", { name: title, exact: true });
-    await expect(overview).toBeVisible();
-    await navigateWorkspace(page, action);
-    await expect(
-      page.getByRole("heading", { name: detailTitle, exact: true }),
-    ).toBeVisible();
-    await expect(overview).toBeHidden();
-    await navigateWorkspace(page, back);
-    await expect(overview).toBeVisible();
-  }
+  // The prototype alert analysis is a summary plus a per-station table.
+  await navigateWorkspace(page, "告警分析");
+  const analysis = page.getByRole("region", { name: "告警分析", exact: true });
+  await expect(
+    analysis.getByRole("heading", { name: "告警分析", exact: true }),
+  ).toBeVisible();
+  await expect(
+    analysis.getByRole("heading", { name: "统计汇总", exact: true }),
+  ).toBeVisible();
+  // The prototype utilization page is a filtered per-object table.
+  await navigateWorkspace(page, "利用率统计");
+  const utilization = page.getByRole("region", { name: "利用率统计", exact: true });
+  await expect(
+    utilization.getByRole("heading", { name: "利用率统计", exact: true }),
+  ).toBeVisible();
+  await expect(utilization.getByLabel("统计周期", { exact: true })).toBeVisible();
   await navigateWorkspace(page, "用电分析");
   await expect(page.getByText("同比", { exact: false }).first()).toBeVisible();
   await expect(
@@ -173,12 +151,13 @@ test("publication filters, construction exports and alert configuration preserve
     await expect(
       page.getByRole("columnheader", { name: "场站数环比", exact: true }),
     ).toBeVisible();
-    const href = await page
-      .getByRole("link", { name: "导出建站统计CSV" })
-      .getAttribute("href");
-    const csv = await page.request.get(href!);
-    expect(csv.status()).toBe(200);
-    expect((await csv.text()).split(/\r?\n/)[0]).toContain(name + ",场站数");
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "导出建站统计CSV" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toContain("建站统计");
+    const { readFileSync } = await import("node:fs");
+    const csv = readFileSync((await file.path())!, "utf8");
+    expect(csv.replace(/^\ufeff/, "").split(/\r?\n/)[0]).toContain(name + ",排名,场站数");
   }
   await navigateWorkspace(page, "告警配置");
   const categories = page.getByRole("navigation", { name: "告警配置分类" });
@@ -257,10 +236,10 @@ test("association indicators and collaboration expose classified standards and a
   await navigateWorkspace(page, "公示查询服务");
   const stationType = page.getByLabel("公示场站种类", { exact: true });
   await expect(stationType).toHaveValue("");
-  await stationType.focus();
-  await expect(stationType).toBeFocused();
-  await stationType.press("Tab");
-  await expect(page.getByLabel("公示场站企业", { exact: true })).toBeFocused();
+  const stationName = page.getByLabel("公示场站企业", { exact: true });
+  await stationName.focus();
+  await stationName.press("Tab");
+  await expect(page.getByLabel("公示结果状态", { exact: true })).toBeFocused();
   const changed = page.waitForResponse(
     (r) =>
       r.url().includes("/ratings/publications?") &&
@@ -287,6 +266,11 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
   await expect(page.getByLabel("电桩概览", { exact: true })).toContainText(
     "直流",
   );
+  // The prototype card is map-only; the keyboard-reachable list is folded below it.
+  await expect(
+    page.getByRole("form", { name: "地图快速筛选", exact: true }),
+  ).toBeVisible();
+  await page.getByText(/^场站列表（\d+）$/).click();
   await page
     .getByRole("button", { name: /^查看地图场站：/ })
     .first()

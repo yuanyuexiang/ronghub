@@ -18,7 +18,7 @@ async function open(page: Page, title: string) {
   await page
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: title, exact: true }) })
-    .getByRole("button", { name: "查看内容", exact: true })
+    .getByRole("button", { name: "详情", exact: true })
     .click();
 }
 test("rich article headings, marks, links, tables and private assets publish consistently to three roles", async ({

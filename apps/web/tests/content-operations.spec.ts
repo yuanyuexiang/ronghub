@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -46,7 +46,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
     await page.getByLabel("搜索内容标题", { exact: true }).fill(fixture.name);
     await page.getByRole("button", { name: "查询内容", exact: true }).click();
     await expect(
-      page.getByText("第1页 · 共26条", { exact: true }),
+      pagerTotal(page, 26),
     ).toBeVisible();
     const first = page.getByRole("row").filter({
       has: page.getByLabel(`选择草稿 ${ids[25]}`, { exact: true }),
@@ -60,7 +60,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .click();
     await page.getByLabel(`选择草稿 ${ids[25]}`, { exact: true }).check();
     await page.getByLabel("跳转页码", { exact: true }).fill("3");
-    await page.getByRole("button", { name: "前往", exact: true }).click();
+    await page.getByLabel("跳转页码", { exact: true }).press("Enter");
     await page.getByLabel(`选择草稿 ${ids[0]}`, { exact: true }).check();
     await page.getByRole("button", { name: "批量推送", exact: true }).click();
     await expect(
@@ -70,11 +70,11 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .getByRole("button", { name: "确认发布所选草稿", exact: true })
       .click();
     await expect(
-      page.getByText("已选0/100份草稿（跨页保留版本）", { exact: true }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "清空草稿选择", exact: true }),
+    ).toBeHidden();
     await expect(
       page.getByRole("row").filter({
-        has: page.getByRole("cell", { name: `POST-${ids[0]}`, exact: true }),
+        has: page.getByTitle(`POST-${ids[0]}`, { exact: true }),
       }),
     ).toContainText("已推送");
     await page.getByLabel(`选择草稿 ${ids[1]}`, { exact: true }).check();
@@ -85,20 +85,20 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .getByRole("button", { name: "确认删除所选草稿", exact: true })
       .click();
     await expect(
-      page.getByText("第3页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     await page.getByLabel("显示已删除内容", { exact: true }).check();
     await expect(
-      page.getByText("第1页 · 共26条", { exact: true }),
+      pagerTotal(page, 26),
     ).toBeVisible();
     await page.getByLabel("跳转页码", { exact: true }).fill("3");
-    await page.getByRole("button", { name: "前往", exact: true }).click();
+    await page.getByLabel("跳转页码", { exact: true }).press("Enter");
     const deleted = page.getByRole("row").filter({
-      has: page.getByRole("cell", { name: `POST-${ids[1]}`, exact: true }),
+      has: page.getByTitle(`POST-${ids[1]}`, { exact: true }),
     });
     await expect(deleted).toContainText("已删除（保留历史）");
     await deleted
-      .getByRole("button", { name: "查看内容", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "编辑草稿正文", exact: true }),
@@ -107,7 +107,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .getByRole("button", { name: "关闭内容详情", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "发布内容台账", exact: true }),
+      page.getByRole("heading", { name: "自定义通知发布", level: 2, exact: true }),
     ).toBeFocused();
     await page
       .getByLabel("搜索内容标题", { exact: true })
@@ -128,7 +128,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .getByRole("button", { name: "查看企业回复记录", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "发布内容台账", exact: true }),
+      page.getByRole("heading", { name: "自定义通知发布", level: 2, exact: true }),
     ).toHaveCount(0);
     const beijingDay = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Shanghai",

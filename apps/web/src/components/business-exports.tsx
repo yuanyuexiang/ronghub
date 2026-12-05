@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { apiError, typedApi } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import {
@@ -8,20 +8,27 @@ import {
   subsidyQueueParams,
   type QueueQuery,
 } from "./business-queue";
+import { TableToolbar } from "./list-kit";
 
 export function BusinessExports({
   module,
   query,
   busy,
+  children,
+  processExport = true,
 }: {
   module: "subsidy" | "ratings";
   query: QueueQuery;
   busy: boolean;
+  /** Further toolbar buttons from the page (新增、批量审核…). */
+  children?: ReactNode;
+  /** Prototype dpEvVk54v offers one 导出 only. */
+  processExport?: boolean;
 }) {
   const allowed = useCapability(module + ".export");
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
-  if (!allowed) return null;
+  if (!allowed) return children ? <TableToolbar>{children}</TableToolbar> : null;
   async function download(process: boolean) {
     setExporting(true);
     setError("");
@@ -69,29 +76,34 @@ export function BusinessExports({
     }
   }
   return (
-    <div className="business-export-controls">
-      <div className="form-actions">
+    <>
+      <TableToolbar>
         <button
-          className="outline"
+          className="primary"
+          aria-label="导出申请清单"
+          title="导出已查询结果，最多 10,000 条"
           disabled={busy || exporting}
           onClick={() => void download(false)}
         >
-          导出申请清单
+          导出
         </button>
-        <button
-          className="outline"
-          disabled={busy || exporting}
-          onClick={() => void download(true)}
-        >
-          导出办理过程
-        </button>
-        <small className="muted">导出已查询结果，最多 10,000 条。</small>
-      </div>
+        {processExport && (
+          <button
+            className="outline"
+            title="导出已查询记录的办理过程，最多 10,000 条"
+            disabled={busy || exporting}
+            onClick={() => void download(true)}
+          >
+            导出办理过程
+          </button>
+        )}
+        {children}
+      </TableToolbar>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }

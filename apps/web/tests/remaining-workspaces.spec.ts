@@ -59,53 +59,40 @@ test("construction statistics request actual server dimensions", async ({
   page,
 }) => {
   await login(page);
-  await navigateWorkspace(page, /^(统计分析|充电量统计)$/);
-  await expect(
-    page.getByRole("heading", { name: "观测电量同比与环比", exact: true }),
-  ).toBeVisible();
-  const response = page.waitForResponse(
+  const district = page.waitForResponse(
     (r) =>
-      r.url().includes("/api/v1/statistics?") &&
+      r.url().includes("/api/v1/statistics/construction?") &&
       r.url().includes("dimension=district"),
   );
   await navigateWorkspace(page, "建站统计（区域）");
-  expect((await response).status()).toBe(200);
-  await expect(
-    page.getByRole("table", { name: "区域建站统计", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "观测电量同比与环比", exact: true }),
-  ).toBeHidden();
+  expect((await district).status()).toBe(200);
+  for (const name of ["区域名称", "排名", "场站数环比", "总功率同比"])
+    await expect(
+      page.getByRole("columnheader", { name, exact: true }),
+    ).toBeVisible();
   const operator = page.waitForResponse(
     (r) =>
-      r.url().includes("/api/v1/statistics?") &&
+      r.url().includes("/api/v1/statistics/construction?") &&
       r.url().includes("dimension=operator"),
   );
   await navigateWorkspace(page, "建站统计（运营商）");
   expect((await operator).status()).toBe(200);
   await expect(
-    page.getByRole("table", { name: "运营商建站统计", exact: true }),
-  ).toBeVisible();
-  const statistics = page.locator(".construction-statistics");
-  await expect(
-    statistics.getByRole("button", { name: "查询统计", exact: true }),
-  ).toBeVisible();
-  await expect(statistics.getByRole("table")).toBeVisible();
-  await expect(statistics.getByLabel("统计排名维度")).toHaveCount(0);
-  await expect(
-    statistics.getByText("按当前台账场站数排名", { exact: false }),
-  ).toBeHidden();
-  await statistics.getByText("查看统计口径", { exact: true }).click();
-  await expect(
-    statistics.getByText("按当前台账场站数排名", { exact: false }),
+    page.getByRole("columnheader", { name: "运营商名称", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "../../.backups/batch567-current-statistics.png",
     fullPage: true,
   });
+  const energy = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/v1/statistics?") &&
+      r.url().includes("dimension=district"),
+  );
   await navigateWorkspace(page, /^(观测电量分析|充电量统计)$/);
+  expect((await energy).status()).toBe(200);
   await expect(
-    page.getByRole("heading", { name: "观测电量同比与环比", exact: true }),
+    page.getByRole("columnheader", { name: "统计维度", exact: true }),
   ).toBeVisible();
 });
 test("module URLs restore authorized routes with Back and Forward", async ({
@@ -117,15 +104,15 @@ test("module URLs restore authorized routes with Back and Forward", async ({
   await navigateWorkspace(page, /^(统计分析|充电量统计)$/);
   await page.goBack();
   await expect(
-    page.getByRole("heading", { name: "监管协议与接入说明", exact: true }),
+    page.getByRole("region", { name: "全部监管协议", exact: true }),
   ).toBeVisible();
   await page.goForward();
   await expect(
-    page.getByRole("heading", { name: "统计范围", exact: true }),
+    page.getByRole("heading", { name: "充电量统计", level: 2, exact: true }),
   ).toBeVisible();
   await page.goto(saved);
   await expect(
-    page.getByRole("heading", { name: "监管协议与接入说明", exact: true }),
+    page.getByRole("region", { name: "全部监管协议", exact: true }),
   ).toBeVisible();
 });
 test("content editor hides the list and protects unsaved text", async ({
@@ -136,7 +123,7 @@ test("content editor hides the list and protects unsaved text", async ({
   await page.getByRole("button", { name: "新建内容草稿", exact: true }).click();
   await page.getByLabel("内容标题", { exact: true }).fill("未提交的内容");
   await expect(
-    page.getByRole("heading", { name: "发布内容台账", exact: true }),
+    page.getByRole("heading", { name: "资讯发布", exact: true }),
   ).toBeHidden();
   await expect(
     page.getByRole("toolbar", { name: "正文格式工具", exact: true }),
@@ -153,7 +140,7 @@ test("content editor hides the list and protects unsaved text", async ({
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "取消正文编辑", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "发布内容台账", exact: true }),
+    page.getByRole("heading", { name: "资讯发布", exact: true }),
   ).toBeVisible();
 });
 
@@ -384,7 +371,7 @@ test("long content detail keeps its focused heading below the sticky header", as
       .filter({
         has: page.getByRole("cell", { name: fixture.name, exact: true }),
       })
-      .getByRole("button", { name: "查看内容", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const heading = page
       .locator(".record-detail")
@@ -401,7 +388,7 @@ test("long content detail keeps its focused heading below the sticky header", as
       .getByRole("button", { name: "关闭内容详情", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "发布内容台账", exact: true }),
+      page.getByRole("heading", { name: "资讯发布", exact: true }),
     ).toBeFocused();
   } finally {
     execFileSync(

@@ -23,13 +23,9 @@ async function open(page: Page, id: number, operator: boolean) {
   await page.getByLabel("巡检检索编号").fill(String(id));
   await page.getByRole("button", { name: "查询巡检记录", exact: true }).click();
   const row = page.getByRole("row", { includeHidden: true }).filter({
-    has: page.getByRole("cell", {
-      name: `TASK-${id}`,
-      exact: true,
-      includeHidden: true,
-    }),
+    has: page.getByTitle(`TASK-${id}`, { exact: true }),
   });
-  await row.getByRole("button", { name: "处理任务", exact: true }).click();
+  await row.getByRole("button", { name: "详情", exact: true }).click();
   return row;
 }
 test("inspection evidence, reply and closure can be assigned independently", async ({

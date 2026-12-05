@@ -1,16 +1,20 @@
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app import geography
 from app.authorization import require
+from app.config import settings
 from app.dependencies import SnapshotActor
 from app.enrollment import DISTRICTS
 from app.location import TYPES
 from app.map_export import csv_response
-from app.models import Audit, StationApplication
+from app.material_contracts import binary_responses
+from app.models import Attachment, Audit, StationApplication
 from app.query_contracts import MapOptions, MapResponse, MapStationPage
 from app.reporting import SnapshotDB
 from app.scopes import station_scope
@@ -19,37 +23,46 @@ from app.station_metadata import OPTIONS
 router = APIRouter(prefix="/api/v1/map", tags=["map"])
 
 
+def choices(value: str, allowed, message: str) -> tuple[str, ...]:
+    items = tuple(dict.fromkeys(item for item in value.split(",") if item))
+    if any(item not in allowed for item in items):
+        raise HTTPException(422, message)
+    return items
+
+
 def filters(
     q: str = Query("", max_length=150),
     district: str = Query("", max_length=50),
     operator_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
-    station_type: str = "",
+    station_type: str = Query("", max_length=100),
     status: str = "",
-    usage_type: str = "",
-    construction_site: str = "",
+    usage_type: str = Query("", max_length=200),
+    construction_site: str = Query("", max_length=300),
     site_state: str = "",
     source_sync_state: str = "",
     runtime_state: str = "",
-    operation_state: str = "",
+    operation_state: str = Query("", max_length=100),
     access_state: Literal["", "connected"] = "",
     min_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     max_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     stars: int | None = Query(None, ge=0, le=5),
 ):
     for key, value in {
-        "usage_type": usage_type,
-        "construction_site": construction_site,
         "site_state": site_state,
         "source_sync_state": source_sync_state,
     }.items():
         if value and value not in OPTIONS[key]:
             raise HTTPException(422, "不支持的场站分类")
-    if station_type and station_type not in TYPES:
-        raise HTTPException(422, "不支持的场站类型")
+    # The prototype offers these three as multi-select; a comma list of
+    # allowed values (or one value) filters with IN.
+    usage_types = choices(usage_type, OPTIONS["usage_type"], "不支持的场站分类")
+    construction_sites = choices(
+        construction_site, OPTIONS["construction_site"], "不支持的场站分类"
+    )
+    station_types = choices(station_type, TYPES, "不支持的场站类型")
     if runtime_state and runtime_state not in geography.RUNTIME:
         raise HTTPException(422, "不支持的运行快照状态")
-    if operation_state and operation_state not in geography.OPERATION_STATES:
-        raise HTTPException(422, "不支持的运营状态")
+    operation_states = choices(operation_state, geography.OPERATION_STATES, "不支持的运营状态")
     if status and status not in {
         "pending",
         "access_approved",
@@ -64,13 +77,13 @@ def filters(
         "q": q,
         "district": district,
         "operator_id": operator_id,
-        "station_type": station_type,
+        "station_type": station_types,
         "status": status,
         "runtime_state": runtime_state,
-        "operation_state": operation_state,
+        "operation_state": operation_states,
         "access_state": access_state,
-        "usage_type": usage_type,
-        "construction_site": construction_site,
+        "usage_type": usage_types,
+        "construction_site": construction_sites,
         "site_state": site_state,
         "source_sync_state": source_sync_state,
         "min_power": min_power,
@@ -143,9 +156,24 @@ def stations(
             .order_by(StationApplication.id.desc())
         ):
             active.setdefault(sid, {"kind": kind, "status": status})
+    pending = {}
+    if include_application_state and user.role != "operator":
+        # Staff see which review kinds wait on each listed station, so a row can open
+        # that application directly; listed stations are already in the caller's scope.
+        require(db, user, "applications.read")
+        for sid, kind in db.execute(
+            select(StationApplication.station_id, StationApplication.kind)
+            .where(
+                StationApplication.station_id.in_([item["id"] for item in items]),
+                StationApplication.status == "submitted",
+            )
+            .distinct()
+        ):
+            pending.setdefault(sid, []).append(kind)
     return {
         "items": items,
         "active_applications": active,
+        "pending_reviews": {sid: sorted(kinds) for sid, kinds in pending.items()},
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -196,3 +224,47 @@ def options(user: SnapshotActor, db: SnapshotDB, response: Response):
         "classifications": OPTIONS,
         "districts": [district for district in districts if district],
     }
+
+
+# Prototype map cards show a site photo taken from the access or acceptance
+# filing (实景照片 / 场站平面布置图、现场照片). Only submitted material counts.
+PHOTO_CATEGORIES = ("site_photos", "site_layout_photos")
+PHOTO_TYPES = ("image/png", "image/jpeg")
+
+
+@router.get(
+    "/stations/{station_id}/photo",
+    response_class=FileResponse,
+    responses=binary_responses(*PHOTO_TYPES),
+)
+def station_photo(station_id: int, user: SnapshotActor, db: SnapshotDB):
+    visible = db.scalar(
+        station_scope(select(geography.Station.id), user).where(geography.Station.id == station_id)
+    )
+    if visible is None:
+        raise HTTPException(404, "场站不存在")
+    photo = db.scalar(
+        select(Attachment)
+        .join(StationApplication, StationApplication.id == Attachment.application_id)
+        .where(
+            StationApplication.station_id == station_id,
+            StationApplication.status.in_(["submitted", "approved"]),
+            Attachment.active,
+            Attachment.category.in_(PHOTO_CATEGORIES),
+            Attachment.content_type.in_(PHOTO_TYPES),
+        )
+        .order_by(
+            (StationApplication.status == "approved").desc(),
+            Attachment.created_at.desc(),
+            Attachment.id.desc(),
+        )
+        .limit(1)
+    )
+    path = Path(settings.storage_path).resolve() / photo.storage_key if photo else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "暂无场站照片")
+    return FileResponse(
+        path,
+        media_type=photo.content_type,
+        headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"},
+    )

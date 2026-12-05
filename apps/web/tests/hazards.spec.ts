@@ -4,8 +4,7 @@ import {
   test,
   expect,
   openWorkspaceNavigation,
-  type Page,
-} from "./fixtures";
+  type Page, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -51,7 +50,7 @@ async function queue(page: Page, q: string) {
   await page.getByRole("button", { name: "查询督办", exact: true }).click();
 }
 async function create(page: Page, station: { name: string }) {
-  await page.getByText("登记新隐患", { exact: true }).click();
+  await page.getByRole("button", { name: "登记新隐患", exact: true }).click();
   await page.getByLabel("督办目标检索", { exact: true }).fill(station.name);
   await page.getByRole("button", { name: "查找督办目标", exact: true }).click();
   await page
@@ -90,8 +89,8 @@ async function create(page: Page, station: { name: string }) {
 async function open(page: Page, id: number) {
   const row = page
     .getByRole("row")
-    .filter({ has: page.getByText(`HAZ-${id}`, { exact: true }) });
-  await row.getByRole("button", { name: "查看督办", exact: true }).click();
+    .filter({ has: page.getByTitle(`HAZ-${id}`, { exact: true }) });
+  await row.getByRole("button", { name: "详情", exact: true }).click();
   return page.getByRole("region", { name: "隐患督办详情", exact: true });
 }
 
@@ -169,7 +168,7 @@ test("hazard completion keeps tracking until explicit regulator closure and isol
     ).toHaveCount(0);
     await queue(other, value.name);
     await expect(
-      other.getByText("督办第1页 · 共0条", { exact: true }),
+      pagerTotal(other, 0),
     ).toBeVisible();
     const regDetail = reg.getByRole("region", {
       name: "隐患督办详情",

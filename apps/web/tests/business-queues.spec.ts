@@ -1,4 +1,4 @@
-import { navigateWorkspace } from "./fixtures";
+import { navigateWorkspace, pagerTotal } from "./fixtures";
 import { returnToBusinessList } from "./business-workspace";
 import { pickStation } from "./station";
 import { test, expect } from "./fixtures";
@@ -32,8 +32,8 @@ test("subsidy and rating queues reach historical details and filter exact record
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录平台" }).click();
     for (const [label, menu, ids, prefix, detailButton] of [
-      ["补贴", "补贴申报", fixture.claim_ids, "SUB", "补贴详情"],
-      ["星级", "星级申报", fixture.rating_ids, "RATE", "评星详情"],
+      ["补贴", "补贴申报", fixture.claim_ids, "SUB", "详情"],
+      ["星级", "星级申报", fixture.rating_ids, "RATE", "详情"],
     ] as const) {
       await navigateWorkspace(page, menu);
       await page.getByLabel(`${label}检索名称`).fill(fixture.name);
@@ -47,13 +47,13 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       await page
         .getByRole("button", { name: `${label}下一页`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第2页 · 共25条`, { exact: true }),
+        pagerTotal(page, 25),
       ).toBeVisible();
       // A draft edit must not change the export's already-applied query.
       await page.getByLabel(`${label}检索名称`).fill("unapplied-search-draft");
@@ -85,7 +85,7 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: "导出办理过程", exact: true })
         .click();
       await expect(
-        page.locator(".business-export-controls").getByRole("alert"),
+        page.getByRole("alert").filter({ hasText: "单次最多导出" }),
       ).toHaveText("单次最多导出10000条，请缩小查询范围");
       await page.unroute(errorRoute);
       const processEvent = page.waitForEvent("download");
@@ -123,7 +123,7 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共1条`, { exact: true }),
+        pagerTotal(page, 1),
       ).toBeVisible();
       await page.getByLabel(`${label}筛选状态`).selectOption("submitted");
       await page
@@ -137,7 +137,7 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        page.getByText(`${label}第1页 · 共1条`, { exact: true }),
+        pagerTotal(page, 1),
       ).toBeVisible();
       await pickStation(
         page,

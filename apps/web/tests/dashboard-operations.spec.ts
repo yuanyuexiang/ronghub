@@ -117,13 +117,13 @@ test("workbench shows scoped stock and independent periods while refresh keeps a
     );
     await expect(panel).toContainText("2024-02-01 至 2024-02-29");
     await login(reg, "regulator");
-    await expect(reg.getByLabel("运营周期总览", { exact: true })).toBeVisible();
+    await expect(reg.getByRole("region", { name: "接入数据", exact: true })).toBeVisible();
+    // Prototype 4lQnzdwoZ 待处理事项: 接入审核, 补贴申报, 星级申报.
     for (const [shortcut, control, status] of [
-      ["补贴待审", "补贴筛选状态", "submitted"],
-      ["星级待审", "星级筛选状态", "submitted"],
-      ["人员账号待审", "人员申请状态筛选", "pending"],
+      [/^补贴申报 /, "补贴筛选状态", "submitted"],
+      [/^星级申报 /, "星级筛选状态", "submitted"],
     ] as const) {
-      await reg.getByRole("button", { name: shortcut, exact: true }).click();
+      await reg.getByRole("button", { name: shortcut }).click();
       await expect(reg.getByLabel(control, { exact: true })).toHaveValue(
         status,
       );

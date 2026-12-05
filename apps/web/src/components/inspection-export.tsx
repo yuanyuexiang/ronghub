@@ -69,21 +69,22 @@ export function InspectionExport({
     }
   }
   return (
-    <section className="business-export-controls" aria-label="巡检任务导出">
+    <>
       <button
         type="button"
-        className="outline"
+        className="primary"
+        aria-label="导出巡检任务 CSV"
+        title="导出全部已查询记录，最多 10,000 条"
         disabled={busy || exporting}
         onClick={() => void download()}
       >
-        {exporting ? "正在导出…" : "导出巡检任务 CSV"}
+        {exporting ? "正在导出…" : "导出"}
       </button>
-      <p className="muted">导出全部已查询记录，最多 10,000 条。</p>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </section>
+    </>
   );
 }

@@ -12,6 +12,8 @@ import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
+import { QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { AccessProgress } from "./access-progress";
 import { DraftEditor } from "./draft-editor";
 import { Attachments } from "./attachments";
 import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
@@ -24,6 +26,7 @@ type Query = {
   station_id: string;
   submitted_from: string;
   submitted_to: string;
+  materials: string;
   page: number;
 };
 const initialQuery: Query = {
@@ -34,6 +37,7 @@ const initialQuery: Query = {
   station_id: "",
   submitted_from: "",
   submitted_to: "",
+  materials: "",
   page: 1,
 };
 type StationEntry = { id: number; name: string; kind: string };
@@ -49,6 +53,7 @@ function applicationFilters(query: Query) {
       : undefined,
     submitted_from: query.submitted_from || undefined,
     submitted_to: query.submitted_to || undefined,
+    materials: (query.materials || undefined) as "uploaded" | "missing" | undefined,
   };
 }
 
@@ -85,6 +90,12 @@ const statuses: Record<string, string> = {
   approved: "已通过",
   withdrawn: "已撤回",
 };
+// Prototype VX2WaA7Ljjn names the operator's states 待提交 / 审核中.
+const operatorStatuses: Record<string, string> = {
+  ...statuses,
+  draft: "待提交",
+  submitted: "审核中",
+};
 const actions: Record<string, string> = {
   create: "创建申请",
   edit: "编辑申请",
@@ -112,6 +123,8 @@ export function ApplicationPanel({
   );
   const [draftStation, setDraftStation] = useState<StationEntry>();
   const [focusMaterial, setFocusMaterial] = useState(false);
+  // The list's 提交审核 opens the detail at its submission check (prototype VX2WaA7Ljjn).
+  const [focusSubmit, setFocusSubmit] = useState(false);
   const materialsHeading = useRef<HTMLDivElement>(null);
   const materialsChanged = useRef(false);
   const stationEntryHandled = useRef(false);
@@ -124,7 +137,11 @@ export function ApplicationPanel({
   const operation = useRef(
     ["commission", "decommission"].includes(applicationView),
   ).current;
-  const [queueOpen, setQueueOpen] = useState(applicationView === "queue");
+  // A station row elsewhere (场站信息查询) hands over the review to open directly.
+  const reviewEntry = role === "regulator" && initialStation ? initialStation : undefined;
+  const [queueOpen, setQueueOpen] = useState(
+    applicationView === "queue" || Boolean(reviewEntry),
+  );
   const showDirectory = stationWorkflow && !queueOpen;
   const progressOnly = role === "operator" && applicationView === "progress";
   const operatorIntake = role === "operator" && !progressOnly;
@@ -195,14 +212,23 @@ export function ApplicationPanel({
     materialsHeading.current.scrollIntoView({ block: "center" });
     setFocusMaterial(false);
   }, [detail, focusMaterial]);
+  useEffect(() => {
+    if (!detail || !focusSubmit) return;
+    const target = document.getElementById("application-submit");
+    target?.scrollIntoView({ block: "center" });
+    if (target && !(target as HTMLButtonElement).disabled) target.focus({ preventScroll: true });
+    setFocusSubmit(false);
+  }, [detail, focusSubmit]);
   const [materialRevision, setMaterialRevision] = useState(0);
   const [review, setReview] = useState<ApplicationReviewState | null>(null);
   const initialViewQuery = {
     ...initialQuery,
     station_id: initialStation ? String(initialStation.id) : "",
-    kind: ["all", "progress", "queue"].includes(applicationView)
-      ? ""
-      : applicationView,
+    kind: reviewEntry
+      ? reviewEntry.kind
+      : ["all", "progress", "queue"].includes(applicationView)
+        ? ""
+        : applicationView,
     status: applicationView === "queue" ? "submitted" : "",
   };
   const [query, setQuery] = useState(initialViewQuery),
@@ -252,7 +278,10 @@ export function ApplicationPanel({
       }
       if (initialStation && !stationEntryHandled.current) {
         stationEntryHandled.current = true;
-        if (target.station_id === String(initialStation.id)) {
+        if (reviewEntry && target.station_id === String(reviewEntry.id)) {
+          const pending = data.items.find((row) => row.status === "submitted");
+          if (pending) void open(pending.id);
+        } else if (target.station_id === String(initialStation.id)) {
           const active = data.items.find((row) =>
             ["draft", "submitted", "rejected"].includes(row.status),
           );
@@ -321,7 +350,9 @@ export function ApplicationPanel({
       setBusy(false);
     }
   }
-  async function open(id: number, focusOnMaterials = false) {
+  async function open(id: number, focusOn: boolean | "submit" = false) {
+    const focusOnMaterials = focusOn === true;
+    setFocusSubmit(focusOn === "submit");
     if (materialBusy) return;
     const sequence = ++detailSequence.current;
     setError("");
@@ -395,6 +426,7 @@ export function ApplicationPanel({
         <div className="record-pane" hidden={!showDirectory}>
           <StationDirectory
             onOpen={setProfileStation}
+            csrf={csrf}
             multidimensional
             actionMode={operation ? "operation" : "access"}
             actions={
@@ -412,10 +444,8 @@ export function ApplicationPanel({
                 station_id: String(station_id),
                 kind,
               };
-              operationEntry.current =
-                operation && (kind === "commission" || kind === "decommission")
-                  ? { stationId: String(station_id), kind }
-                  : null;
+              // Every row review opens the station's pending application directly.
+              operationEntry.current = { stationId: String(station_id), kind };
               setFocusedStationName(name);
               setDraft(next);
               setQuery(next);
@@ -431,6 +461,12 @@ export function ApplicationPanel({
         </div>
       )}
       <section className="panel application-workspace" hidden={showDirectory}>
+        {operatorIntake && profileStation !== null && (
+          <StationDetail
+            stationId={profileStation}
+            onClose={() => setProfileStation(null)}
+          />
+        )}
         {creating && (
           <div className="record-detail">
             <div className="panel-title">
@@ -492,7 +528,18 @@ export function ApplicationPanel({
             )}
           </div>
         )}
-        <div className="record-pane" hidden={!!detail || creating}>
+        {progressOnly && !detail && !creating && (
+          <AccessProgress
+            initialStation={
+              initialStation ? { id: initialStation.id, name: initialStation.name } : undefined
+            }
+            onHandle={(id) => {
+              setApplicationView("all");
+              void open(id);
+            }}
+          />
+        )}
+        <div className="record-pane" hidden={!!detail || creating || progressOnly}>
           {focusedStationName && query.station_id && (
             <p className="progress-readonly-note">
               当前筛选场站：{focusedStationName}
@@ -539,12 +586,12 @@ export function ApplicationPanel({
                     查看该场站最近匹配进展
                   </button>
                 )}
-              {canExport && !listLoading && !error && (
+              {canExport && !listLoading && !error && !operatorIntake && (
                 <a className="outline" href={applicationExportUrl(query)}>
                   导出申请清单
                 </a>
               )}
-              {canCreate && role === "operator" && !progressOnly && (
+              {false && (
                 <button
                   type="button"
                   className="primary"
@@ -562,111 +609,222 @@ export function ApplicationPanel({
               )}
             </div>
           </div>
-          <form className="application-filters" onSubmit={search}>
-            {progressOnly && canSource && (
-              <StationPicker
-                label="接入进展场站"
-                value={draft.station_id}
-                onChange={chooseProgressStation}
-                allowAll
-                compact
-              />
-            )}
-            <label>
-              {role === "operator" ? "场站名称" : "场站或企业名称"}
-              <input
-                aria-label="检索申请场站或企业"
-                maxLength={150}
-                value={draft.q}
-                onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-              />
-            </label>
-            <label>
-              申请编号
-              <input
-                aria-label="检索申请编号"
-                type="number"
-                min="1"
-                value={draft.application_id}
-                onChange={(e) =>
-                  setDraft({ ...draft, application_id: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              申请类型
-              <select
-                aria-label="筛选申请类型"
-                value={draft.kind}
-                onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
-              >
-                <option value="">全部类型</option>
-                {Object.entries(kinds).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              申请状态
-              <select
-                aria-label="筛选申请状态"
-                value={draft.status}
-                onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-              >
-                <option value="">全部状态</option>
-                {Object.entries(statuses).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              提交日期起（北京）
-              <input
-                type="date"
-                value={draft.submitted_from}
-                max={draft.submitted_to || "9999-12-30"}
-                onChange={(event) =>
-                  setDraft({ ...draft, submitted_from: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              提交日期止（北京）
-              <input
-                type="date"
-                value={draft.submitted_to}
-                min={draft.submitted_from || undefined}
-                max="9999-12-30"
-                onChange={(event) =>
-                  setDraft({ ...draft, submitted_to: event.target.value })
-                }
-              />
-            </label>
-            <button
-              className="primary"
-              disabled={busy || materialBusy || editorBusy || listLoading}
-            >
-              查询申请
-            </button>
-            <button
-              type="button"
-              className="outline"
-              disabled={busy || materialBusy || editorBusy || listLoading}
-              onClick={() => {
+          {operatorIntake ? (
+            <QueryBar
+              busy={busy || materialBusy || editorBusy || listLoading}
+              searchLabel="查询申请"
+              resetLabel="重置申请筛选"
+              onSearch={() => {
+                if (busy || materialBusy || editorBusy) return;
+                setDetail(null);
+                ++detailSequence.current;
+                setQuery({ ...draft, page: 1 });
+              }}
+              onReset={() => {
                 setFocusedStationName("");
                 setDraft(initialQuery);
                 setQuery({ ...initialQuery });
                 setDetail(null);
                 ++detailSequence.current;
               }}
+              more={
+                <>
+                  <label>
+                    资料上传
+                    <select
+                      aria-label="筛选资料上传"
+                      value={draft.materials}
+                      onChange={(e) => setDraft({ ...draft, materials: e.target.value })}
+                    >
+                      <option value="">全部</option>
+                      <option value="uploaded">已上传</option>
+                      <option value="missing">未上传</option>
+                    </select>
+                  </label>
+                  <label>
+                    申请类型
+                    <select
+                      aria-label="筛选申请类型"
+                      value={draft.kind}
+                      onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
+                    >
+                      <option value="">全部类型</option>
+                      {Object.entries(kinds).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    申请编号
+                    <input
+                      aria-label="检索申请编号"
+                      type="number"
+                      min="1"
+                      value={draft.application_id}
+                      onChange={(e) => setDraft({ ...draft, application_id: e.target.value })}
+                    />
+                  </label>
+                </>
+              }
             >
-              重置申请筛选
-            </button>
-          </form>
+              <label>
+                申请状态
+                <select
+                  aria-label="筛选申请状态"
+                  value={draft.status}
+                  onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+                >
+                  <option value="">全部状态</option>
+                  {["draft", "submitted", "approved", "rejected", "withdrawn"].map((key) => (
+                    <option key={key} value={key}>
+                      {operatorStatuses[key]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="query-range">
+                <span className="query-range-label">提交时间</span>
+                <input
+                  type="date"
+                  aria-label="申请提交开始日期"
+                  value={draft.submitted_from}
+                  max={draft.submitted_to || "9999-12-30"}
+                  onChange={(event) =>
+                    setDraft({ ...draft, submitted_from: event.target.value })
+                  }
+                />
+                <em>至</em>
+                <input
+                  type="date"
+                  aria-label="申请提交结束日期"
+                  value={draft.submitted_to}
+                  min={draft.submitted_from || undefined}
+                  max="9999-12-30"
+                  onChange={(event) =>
+                    setDraft({ ...draft, submitted_to: event.target.value })
+                  }
+                />
+              </div>
+              <label>
+                场站名称
+                <input
+                  aria-label="检索申请场站或企业"
+                  placeholder="请输入场站名称"
+                  maxLength={150}
+                  value={draft.q}
+                  onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+                />
+              </label>
+            </QueryBar>
+          ) : (
+          <form className="application-filters" onSubmit={search}>
+              {progressOnly && canSource && (
+                <StationPicker
+                  label="接入进展场站"
+                  value={draft.station_id}
+                  onChange={chooseProgressStation}
+                  allowAll
+                  compact
+                />
+              )}
+              <label>
+                {role === "operator" ? "场站名称" : "场站或企业名称"}
+                <input
+                  aria-label="检索申请场站或企业"
+                  maxLength={150}
+                  value={draft.q}
+                  onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+                />
+              </label>
+              <label>
+                申请编号
+                <input
+                  aria-label="检索申请编号"
+                  type="number"
+                  min="1"
+                  value={draft.application_id}
+                  onChange={(e) =>
+                    setDraft({ ...draft, application_id: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                申请类型
+                <select
+                  aria-label="筛选申请类型"
+                  value={draft.kind}
+                  onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
+                >
+                  <option value="">全部类型</option>
+                  {Object.entries(kinds).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                申请状态
+                <select
+                  aria-label="筛选申请状态"
+                  value={draft.status}
+                  onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+                >
+                  <option value="">全部状态</option>
+                  {Object.entries(statuses).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                提交日期起（北京）
+                <input
+                  type="date"
+                  value={draft.submitted_from}
+                  max={draft.submitted_to || "9999-12-30"}
+                  onChange={(event) =>
+                    setDraft({ ...draft, submitted_from: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                提交日期止（北京）
+                <input
+                  type="date"
+                  value={draft.submitted_to}
+                  min={draft.submitted_from || undefined}
+                  max="9999-12-30"
+                  onChange={(event) =>
+                    setDraft({ ...draft, submitted_to: event.target.value })
+                  }
+                />
+              </label>
+              <button
+                className="primary"
+                disabled={busy || materialBusy || editorBusy || listLoading}
+              >
+                查询申请
+              </button>
+              <button
+                type="button"
+                className="outline"
+                disabled={busy || materialBusy || editorBusy || listLoading}
+                onClick={() => {
+                  setFocusedStationName("");
+                  setDraft(initialQuery);
+                  setQuery({ ...initialQuery });
+                  setDetail(null);
+                  ++detailSequence.current;
+                }}
+              >
+                重置申请筛选
+              </button>
+            </form>
+          )}
           {listLoading && (
             <p className="empty" role="status">
               正在加载申请…
@@ -677,11 +835,48 @@ export function ApplicationPanel({
               {error}
             </p>
           )}
+          {operatorIntake && (
+            <TableToolbar>
+              {canCreate && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || materialBusy || editorBusy || listLoading}
+                  onClick={() => {
+                    const selected =
+                      String(initialStation?.id) === query.station_id
+                        ? initialStation
+                        : undefined;
+                    startDraft(selected);
+                  }}
+                >
+                  新增接入申请
+                </button>
+              )}
+              {canExport && !listLoading && !error && (
+                <a className="primary export-link" href={applicationExportUrl(query)}>
+                  导出申请清单
+                </a>
+              )}
+            </TableToolbar>
+          )}
           <div className="table-wrap">
-            <table className="aligned-records">
+            <table className={operatorIntake ? "fit-table" : "aligned-records"}>
               <thead>
                 <tr>
-                  {[
+                  {operatorIntake ? [
+                    "申请编号",
+                    "场站名称",
+                    "申请类型",
+                    "运营商",
+                    "场站地址",
+                    "申请资料",
+                    "申请状态",
+                    "提交时间",
+                    "操作",
+                  ].map((h) => (
+                    <th key={h}>{h}</th>
+                  )) : [
                     "申请编号",
                     role === "operator" ? "场站名称" : "场站 / 地址",
                     ...(operatorIntake ? ["场站地址", "运营商"] : []),
@@ -698,7 +893,71 @@ export function ApplicationPanel({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((a) => (
+                {operatorIntake && rows.map((a) => (
+                  <tr key={a.id}>
+                    <td>APP-{a.id}</td>
+                    <td className="mid">{a.station_name}</td>
+                    <td>{kinds[a.kind]}</td>
+                    <td className="mid">{a.operator_name}</td>
+                    <td className="mid">{a.station_address || "未提供"}</td>
+                    <td>
+                      <em className={a.active_material_count ? "green" : "amber"}>
+                        {a.active_material_count ? "已上传" : "未上传"}
+                      </em>
+                    </td>
+                    <td>
+                      <em className={a.status === "approved" ? "green" : a.status === "rejected" ? "red" : "amber"}>
+                        {operatorStatuses[a.status]}
+                      </em>
+                    </td>
+                    <td>{submissionLabel(a.last_submitted_at)}</td>
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink
+                          disabled={busy || materialBusy || editorBusy}
+                          onClick={() => void open(a.id)}
+                        >
+                          详情
+                        </RowLink>
+                        {canMaterials && ["draft", "rejected"].includes(a.status) && (
+                          <RowLink
+                            disabled={busy || materialBusy || editorBusy}
+                            onClick={() => void open(a.id, true)}
+                          >
+                            上传资料
+                          </RowLink>
+                        )}
+                        {["draft", "rejected"].includes(a.status) && (
+                          <RowLink
+                            disabled={busy || materialBusy || editorBusy}
+                            onClick={() => void open(a.id, "submit")}
+                          >
+                            提交审核
+                          </RowLink>
+                        )}
+                        {canSource && (
+                          <RowLink
+                            disabled={busy || materialBusy || editorBusy}
+                            onClick={() => setProfileStation(a.station_id)}
+                          >
+                            场站管理
+                          </RowLink>
+                        )}
+                        {canCreate && a.kind === "access" && a.status === "approved" && (
+                          <RowLink
+                            disabled={busy || materialBusy || editorBusy || listLoading}
+                            onClick={() =>
+                              startDraft({ id: a.station_id, name: a.station_name, kind: "change" })
+                            }
+                          >
+                            接入变更
+                          </RowLink>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!operatorIntake && rows.map((a) => (
                   <tr key={a.id}>
                     <td>APP-{a.id}</td>
                     <td>
@@ -1031,6 +1290,7 @@ export function ApplicationPanel({
                               review.busy ||
                               !review.token))
                         }
+                        id="application-submit"
                         className="outline"
                         onClick={() => act("submit")}
                       >

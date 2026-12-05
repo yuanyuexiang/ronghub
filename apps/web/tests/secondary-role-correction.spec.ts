@@ -1,3 +1,4 @@
+import { pickStation } from "./station";
 import { test, expect, navigateWorkspace, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -137,21 +138,32 @@ test("association process shows real frozen actions and results manage station p
     await expect(submittedRow).toContainText("2027-12-31");
     await expect(
       assoc.getByRole("columnheader", {
-        name: "场站当前有效星级",
+        name: "当前星级",
         exact: true,
       }),
     ).toBeVisible();
-    await submittedRow
+    // The prototype puts the station data entry on the declaration detail page.
+    await submittedRow.getByRole("button", { name: "详情", exact: true }).click();
+    await assoc
       .getByRole("button", { name: "场站运营数据", exact: true })
       .click();
     await expect(assoc.getByLabel("评价数据场站", { exact: true })).toHaveValue(
-      String(fixture.station_id),
+      fixture.name,
     );
     await expect(
       assoc.getByRole("region", { name: "评价支撑场站概况" }),
     ).toContainText(fixture.name);
     await assoc
-      .getByRole("button", { name: "返回申报列表", exact: true })
+      .getByRole("button", { name: "返回申报详情", exact: true })
+      .click();
+    await expect(
+      assoc.getByRole("heading", {
+        name: `RATE-${record.id} · 评价依据`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await assoc
+      .getByRole("button", { name: "关闭评价详情", exact: true })
       .click();
     await expect(assoc.getByLabel("星级检索名称", { exact: true })).toHaveValue(
       fixture.name,
@@ -175,7 +187,9 @@ test("association process shows real frozen actions and results manage station p
       exact: true,
     });
     await expect(
-      region.getByRole("row").filter({ hasText: `RATE-${record.id}` }),
+      region.getByRole("row").filter({
+        has: assoc.getByTitle(`查看评定档案 RATE-${record.id}`, { exact: true }),
+      }),
     ).toHaveCount(1);
     await expect(region).toContainText("association");
     const response = assoc.waitForResponse(
@@ -191,27 +205,21 @@ test("association process shows real frozen actions and results manage station p
       path: "../../.backups/secondary-association-process.png",
     });
     await navigateWorkspace(assoc, "评价结果管理");
-    await assoc.locator(".rating-result-directory > summary").click();
+    // Prototype zZmT4yuTb: pick the station, then manage its result from the card.
+    await pickStation(assoc, "评价结果场站", fixture);
     await assoc
-      .getByLabel("公示场站企业", { exact: true })
-      .last()
-      .fill(fixture.name);
-    const results = assoc
-      .getByRole("heading", { name: "评价结果管理", level: 2 })
-      .locator("xpath=ancestor::section[1]");
-    await results
-      .getByRole("button", { name: "查询公示", exact: true })
+      .getByRole("button", { name: "查询场站结果", exact: true })
       .click();
-    const row = assoc.getByTestId(`rating-result-${record.id}`);
-    await expect(row).toBeVisible();
-    await expect(
-      results.getByRole("columnheader", { name: "当前有效星级", exact: true }),
-    ).toBeVisible();
+    const card = assoc.getByRole("article", {
+      name: "场站概况与评价结果",
+      exact: true,
+    });
+    await expect(card).toContainText(fixture.name);
     await expect(
       assoc.getByLabel("星级筛选状态", { exact: true }),
     ).toBeHidden();
-    await row
-      .getByRole("button", { name: "管理评定结果", exact: true })
+    await card
+      .getByRole("button", { name: "查看评定档案", exact: true })
       .click();
     await expect(
       assoc.getByRole("button", { name: "摘牌并留存记录", exact: true }),
@@ -239,23 +247,20 @@ test("operator progress is read only until explicitly entering application handl
     expect(response.status()).toBe(201);
     const record = await response.json();
     await navigateWorkspace(page, "场站接入进展查看");
-    await expect(
-      page.getByRole("button", { name: "重置申请筛选", exact: true }),
-    ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "重置申请筛选", exact: true })
-      .click();
     await expect(page).toHaveURL(/view=progress/);
-    await page.getByLabel("检索申请场站或企业").fill(fixture.name);
+    // Prototype hXzkOLzIR: pick one station and read its latest application.
+    const suggestions = page.waitForResponse((r) =>
+      r.url().includes("/api/v1/map/stations?"),
+    );
+    await page.getByLabel("进展场站名称", { exact: true }).fill(fixture.name);
+    await suggestions;
+    await page.getByRole("button", { name: "查询接入进展", exact: true }).click();
+    const info = page.getByRole("complementary", { name: "申请信息", exact: true });
+    await expect(info).toContainText("首次接入");
+    await expect(info).toContainText("待提交");
     await expect(
-      page.getByRole("button", { name: "查询申请", exact: true }),
-    ).toBeEnabled();
-    await page.getByRole("button", { name: "查询申请", exact: true }).click();
-    await page
-      .getByRole("row")
-      .filter({ hasText: `APP-${record.id}` })
-      .getByRole("button", { name: "查看进展", exact: true })
-      .click();
+      page.getByRole("region", { name: "场站信息", exact: true }),
+    ).toContainText(fixture.name);
     await expect(
       page.getByRole("button", { name: "保存申请信息", exact: true }),
     ).toHaveCount(0);
@@ -267,6 +272,9 @@ test("operator progress is read only until explicitly entering application handl
       .click();
     await expect(
       page.getByRole("button", { name: "保存申请信息", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`^APP-${record.id} · `) }),
     ).toBeVisible();
     await page.screenshot({
       path: "../../.backups/secondary-operator-progress.png",
@@ -368,7 +376,7 @@ test("operator station rows open the correct intake paths and preserve station s
     await expect(
       page.getByRole("row").filter({ hasText: `APP-${record.id}` }),
     ).toContainText("无提交记录");
-    await page.getByRole("button", { name: "补充材料", exact: true }).click();
+    await page.getByRole("button", { name: "上传资料", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "申请材料办理" }),
     ).toBeFocused();

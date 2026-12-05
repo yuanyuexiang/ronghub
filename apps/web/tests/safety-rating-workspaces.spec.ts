@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { navigateWorkspace, test, expect, type Page, pagerTotal } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pickStation } from "./station";
@@ -40,6 +40,12 @@ async function login(page: Page, account: string) {
   ).toBeVisible();
 }
 
+async function openAlertTab(page: import("@playwright/test").Page, name: string) {
+  // Tabs sit on the list; an open event detail keeps them hidden.
+  const tab = page.getByRole("tab", { name, exact: true });
+  if (await tab.isVisible()) await tab.click();
+}
+
 test("safety details preserve paged queries and protect unsaved replies and acknowledgment", async ({
   browser,
 }) => {
@@ -56,18 +62,15 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
     await op.getByLabel("巡检检索名称", { exact: true }).fill(value.name);
     await op.getByRole("button", { name: "查询巡检记录", exact: true }).click();
     await expect(
-      op.getByText("巡检第1页 · 共25条", { exact: true }),
+      pagerTotal(op, 25),
     ).toBeVisible();
     await op.getByRole("button", { name: "巡检下一页", exact: true }).click();
     await op
       .getByRole("row")
       .filter({
-        has: op.getByRole("cell", {
-          name: `TASK-${value.task_ids[0]}`,
-          exact: true,
-        }),
+        has: op.getByTitle(`TASK-${value.task_ids[0]}`, { exact: true }),
       })
-      .getByRole("button", { name: "处理任务", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       op.getByLabel("巡检检索名称", { exact: true }),
@@ -93,26 +96,25 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
       value.name,
     );
     await expect(
-      op.getByText("巡检第2页 · 共25条", { exact: true }),
+      pagerTotal(op, 25),
     ).toBeVisible();
     await navigateWorkspace(reg, "告警数据");
     await reg.getByLabel("告警检索名称", { exact: true }).fill(value.name);
     await reg
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
+    // Offline-duration events sit under the 设备离线告警 tab (prototype dbqFMGSjf).
+    await openAlertTab(reg, "设备离线告警");
     await expect(
-      reg.getByText("告警第1页 · 共25条", { exact: true }),
+      pagerTotal(reg, 25),
     ).toBeVisible();
     await reg.getByRole("button", { name: "告警下一页", exact: true }).click();
     await reg
       .getByRole("row")
       .filter({
-        has: reg.getByRole("cell", {
-          name: `ALERT-${value.event_ids[0]}`,
-          exact: true,
-        }),
+        has: reg.getByTitle(`ALERT-${value.event_ids[0]}`, { exact: true }),
       })
-      .getByRole("button", { name: "告警详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await reg
       .getByLabel("告警确认依据", { exact: true })
@@ -131,7 +133,7 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
     reg.once("dialog", (d) => d.accept());
     await returnToBusinessList(reg, "告警");
     await expect(
-      reg.getByText("告警第2页 · 共25条", { exact: true }),
+      pagerTotal(reg, 25),
     ).toBeVisible();
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));
@@ -185,7 +187,8 @@ test("subsidy workspaces separate policy and statistics while protecting the sta
     const year = await page
       .getByLabel("补贴申请年度筛选", { exact: true })
       .boundingBox();
-    expect(station!.x + station!.width).toBeLessThanOrEqual(year!.x);
+    // Folded extras (年度) follow the prototype's own conditions (场站).
+    expect(year!.y).toBeGreaterThanOrEqual(station!.y);
     await page.setViewportSize(desktop);
     await page.screenshot({
       path: "../../.backups/batch34-current-subsidy-list.png",
@@ -277,7 +280,7 @@ test("rating details distinguish proposed and effective stars and preserve list 
       .getByRole("button", { name: "查询星级记录", exact: true })
       .click();
     await expect(
-      page.getByText("星级第1页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     await page.getByRole("button", { name: "星级下一页", exact: true }).click();
     await page
@@ -288,7 +291,7 @@ test("rating details distinguish proposed and effective stars and preserve list 
           exact: true,
         }),
       })
-      .getByRole("button", { name: "评星详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       page.getByLabel("星级检索名称", { exact: true }),
@@ -298,7 +301,7 @@ test("rating details distinguish proposed and effective stars and preserve list 
     ).toContainText("当前有效星级");
     await returnToBusinessList(page, "星级");
     await expect(
-      page.getByText("星级第2页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     await navigateWorkspace(page, /^(评价结果与公示|公示查询查看)$/);
     await expect(

@@ -131,7 +131,7 @@ test("subsidy statement and real ZIP freeze on submit and remain private in revi
       .filter({
         has: reg.getByRole("cell", { name: `SUB-${claim.id}`, exact: true }),
       })
-      .getByRole("button", { name: "补贴详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const review = reg.getByRole("region", {
       name: "补贴申请说明与材料",

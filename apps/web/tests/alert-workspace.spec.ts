@@ -34,7 +34,8 @@ for (const width of [1440, 768]) {
       page.getByRole("navigation", { name: "告警工作区" }),
     ).toHaveCount(0);
     const title = page.getByRole("heading", {
-      name: "告警事件跟踪",
+      name: "告警数据",
+      level: 2,
       exact: true,
     });
     await expect(title).toBeVisible();
@@ -50,7 +51,7 @@ for (const width of [1440, 768]) {
     ).toBeEnabled();
     if (width === 1440)
       expect(
-        (await page.locator(".alert-queue thead").boundingBox())!.y,
+        (await page.locator(".alert-events thead").boundingBox())!.y,
       ).toBeLessThan(1000);
     await page.screenshot({
       path: `../../.backups/alert-workspace-${width}.png`,

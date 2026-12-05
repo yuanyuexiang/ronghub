@@ -177,6 +177,9 @@ class StationApplicationHistory(BaseModel):
     action: str
     comment: str
     created_at: str
+    # Account name only for the applicant company's own actions (prototype 提交人);
+    # reviewer accounts stay unnamed.
+    actor_name: str | None = None
 
 
 class StationApplicationDetail(StationApplicationRecord):
@@ -682,6 +685,8 @@ class QualityStream(BaseModel):
 class QualityGroup(BaseModel):
     key: str
     label: str
+    # Station grouping only: the station's operator (prototype uvwtlINoh 运营商 column).
+    operator_name: str | None = None
     station_count: int
     inventory_equipment_count: int
     streams: list[QualityStream]

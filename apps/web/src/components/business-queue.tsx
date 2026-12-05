@@ -1,5 +1,6 @@
 "use client";
 import { StationPicker } from "./station-picker";
+import { Pager, QueryBar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import {
   Dispatch,
@@ -8,6 +9,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import type { paths } from "@ronghub/api-schema";
 import { typedApi, apiError } from "../lib/typed-api";
@@ -265,6 +267,7 @@ type Controls = {
   reset: () => void;
   goToPage: (page: number) => void;
 };
+type QueueField = "name" | "submitted" | "status" | "station";
 export function QueueFilters({
   queue,
   label,
@@ -275,6 +278,10 @@ export function QueueFilters({
   period = false,
   stationSelection,
   applicationYear = false,
+  fields = stationSelection ? ["status", "submitted", "station"] : ["name", "submitted", "status"],
+  nameLabel = "场站名称",
+  submittedLabel = "提交时间",
+  statusLabel = "申请状态",
 }: {
   queue: Controls;
   label: string;
@@ -285,201 +292,168 @@ export function QueueFilters({
   period?: boolean;
   stationSelection?: string;
   applicationYear?: boolean;
+  /** The prototype's own conditions, in its order; the rest fold under 展开. */
+  fields?: QueueField[];
+  nameLabel?: string;
+  submittedLabel?: string;
+  statusLabel?: string;
 }) {
   const { setDraft } = queue;
   const selectStation = useCallback(
     (value: string) => setDraft((draft) => ({ ...draft, station_id: value })),
     [setDraft],
   );
-  const queryActions = (
+  const parts: Record<QueueField, ReactNode> = {
+    name: (
+      <label key="name">
+        {nameLabel}
+        <input
+          aria-label={`${label}检索名称`}
+          placeholder={`请输入${nameLabel}`}
+          maxLength={150}
+          value={queue.draft.q}
+          onChange={(event) => queue.setDraft({ ...queue.draft, q: event.target.value })}
+        />
+      </label>
+    ),
+    submitted: (
+      <div className="query-range" key="submitted">
+        <span className="query-range-label">{submittedLabel}</span>
+        <input
+          aria-label={`${label}提交开始日期`}
+          type="date"
+          max={queue.draft.submitted_to || undefined}
+          value={queue.draft.submitted_from || ""}
+          onChange={(e) => queue.setDraft({ ...queue.draft, submitted_from: e.target.value })}
+        />
+        <em>至</em>
+        <input
+          aria-label={`${label}提交结束日期`}
+          type="date"
+          min={queue.draft.submitted_from || undefined}
+          max="9999-12-30"
+          value={queue.draft.submitted_to || ""}
+          onChange={(e) => queue.setDraft({ ...queue.draft, submitted_to: e.target.value })}
+        />
+      </div>
+    ),
+    status: (
+      <label key="status">
+        {statusLabel}
+        <select
+          aria-label={`${label}筛选状态`}
+          value={queue.draft.status}
+          onChange={(event) => queue.setDraft({ ...queue.draft, status: event.target.value })}
+        >
+          <option value="">全部</option>
+          {Object.entries(statuses).map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    ),
+    station: stationSelection ? (
+      <StationPicker
+        key="station"
+        label={stationSelection}
+        allowAll
+        compact
+        value={queue.draft.station_id || ""}
+        onChange={selectStation}
+      />
+    ) : null,
+  };
+  const extras = (
     <>
-      <button className="primary" disabled={busy || queue.loading}>
-        查询{label}记录
-      </button>
-      <button
-        className="outline"
-        type="button"
-        disabled={busy || queue.loading}
-        onClick={() => {
-          onSearch();
-          queue.reset();
-        }}
-      >
-        重置{label}筛选
-      </button>
-    </>
-  );
-  return (
-    <>
-      <form
-        className={
-          applicationYear
-            ? "application-filters subsidy-operator-filters"
-            : "application-filters"
-        }
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (busy) return;
-          onSearch();
-          queue.apply();
-        }}
-      >
-        {stationSelection && (
-          <StationPicker
-            label={stationSelection}
-            allowAll
-            compact
-            value={queue.draft.station_id || ""}
-            onChange={selectStation}
-          />
-        )}
-        {applicationYear && (
-          <label>
-            申请年度
-            <input
-              aria-label="补贴申请年度筛选"
-              type="number"
-              min={2000}
-              max={9998}
-              placeholder="全部年度"
-              value={queue.draft.application_year || ""}
-              onChange={(event) =>
-                setDraft({
-                  ...queue.draft,
-                  application_year: event.target.value,
-                })
-              }
-            />
-          </label>
-        )}
+      {(Object.keys(parts) as QueueField[])
+        .filter((key) => !fields.includes(key))
+        .map((key) => parts[key])}
+      {applicationYear && (
         <label>
-          场站或企业名称
+          申请年度
           <input
-            aria-label={`${label}检索名称`}
-            maxLength={150}
-            value={queue.draft.q}
-            onChange={(event) =>
-              queue.setDraft({ ...queue.draft, q: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          申报编号
-          <input
-            aria-label={`${label}检索编号`}
+            aria-label="补贴申请年度筛选"
             type="number"
-            min="1"
-            value={queue.draft.record_id}
+            min={2000}
+            max={9998}
+            placeholder="全部年度"
+            value={queue.draft.application_year || ""}
             onChange={(event) =>
-              queue.setDraft({ ...queue.draft, record_id: event.target.value })
+              setDraft({ ...queue.draft, application_year: event.target.value })
             }
           />
         </label>
+      )}
+      <label>
+        申报编号
+        <input
+          aria-label={`${label}检索编号`}
+          type="number"
+          min="1"
+          value={queue.draft.record_id}
+          onChange={(event) => queue.setDraft({ ...queue.draft, record_id: event.target.value })}
+        />
+      </label>
+      {kinds && (
         <label>
-          办理状态
+          申报类型
           <select
-            aria-label={`${label}筛选状态`}
-            value={queue.draft.status}
-            onChange={(event) =>
-              queue.setDraft({ ...queue.draft, status: event.target.value })
-            }
+            aria-label={`${label}筛选类型`}
+            value={queue.draft.kind}
+            onChange={(event) => queue.setDraft({ ...queue.draft, kind: event.target.value })}
           >
-            <option value="">全部状态</option>
-            {Object.entries(statuses).map(([key, name]) => (
+            <option value="">全部类型</option>
+            {Object.entries(kinds).map(([key, name]) => (
               <option key={key} value={key}>
                 {name}
               </option>
             ))}
           </select>
         </label>
-        {kinds && (
-          <label>
-            申报类型
-            <select
-              aria-label={`${label}筛选类型`}
-              value={queue.draft.kind}
-              onChange={(event) =>
-                queue.setDraft({ ...queue.draft, kind: event.target.value })
-              }
-            >
-              <option value="">全部类型</option>
-              {Object.entries(kinds).map(([key, name]) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <fieldset className="queue-date-range">
-          <legend>最近提交日期（北京时间）</legend>
-          <label>
-            开始日期
-            <input
-              aria-label={`${label}提交开始日期`}
-              type="date"
-              max={queue.draft.submitted_to || undefined}
-              value={queue.draft.submitted_from || ""}
-              onChange={(e) =>
-                queue.setDraft({
-                  ...queue.draft,
-                  submitted_from: e.target.value,
-                })
-              }
-            />
-          </label>
-          <label>
-            结束日期
-            <input
-              aria-label={`${label}提交结束日期`}
-              type="date"
-              min={queue.draft.submitted_from || undefined}
-              max="9999-12-30"
-              value={queue.draft.submitted_to || ""}
-              onChange={(e) =>
-                queue.setDraft({ ...queue.draft, submitted_to: e.target.value })
-              }
-            />
-          </label>
-        </fieldset>
-        {period && (
-          <fieldset className="queue-date-range">
-            <legend>补贴申请周期（与所选区间相交）</legend>
-            <label>
-              开始日期
-              <input
-                aria-label="补贴周期开始日期"
-                type="date"
-                max={queue.draft.period_to || undefined}
-                value={queue.draft.period_from || ""}
-                onChange={(e) =>
-                  queue.setDraft({
-                    ...queue.draft,
-                    period_from: e.target.value,
-                  })
-                }
-              />
-            </label>
-            <label>
-              结束日期
-              <input
-                aria-label="补贴周期结束日期"
-                type="date"
-                min={queue.draft.period_from || undefined}
-                value={queue.draft.period_to || ""}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, period_to: e.target.value })
-                }
-              />
-            </label>
-          </fieldset>
-        )}
-        {applicationYear ? (
-          <div className="queue-query-actions">{queryActions}</div>
-        ) : (
-          queryActions
-        )}
-      </form>
+      )}
+      {period && (
+        <div className="query-range">
+          <span className="query-range-label">补贴周期</span>
+          <input
+            aria-label="补贴周期开始日期"
+            type="date"
+            max={queue.draft.period_to || undefined}
+            value={queue.draft.period_from || ""}
+            onChange={(e) => queue.setDraft({ ...queue.draft, period_from: e.target.value })}
+          />
+          <em>至</em>
+          <input
+            aria-label="补贴周期结束日期"
+            type="date"
+            min={queue.draft.period_from || undefined}
+            value={queue.draft.period_to || ""}
+            onChange={(e) => queue.setDraft({ ...queue.draft, period_to: e.target.value })}
+          />
+        </div>
+      )}
+    </>
+  );
+  return (
+    <>
+      <QueryBar
+        busy={busy || queue.loading}
+        searchLabel={`查询${label}记录`}
+        resetLabel={`重置${label}筛选`}
+        onSearch={() => {
+          if (busy) return;
+          onSearch();
+          queue.apply();
+        }}
+        onReset={() => {
+          onSearch();
+          queue.reset();
+        }}
+        more={extras}
+      >
+        {fields.map((key) => parts[key])}
+      </QueryBar>
       {queue.error && (
         <p className="error" role="alert">
           {queue.error}
@@ -503,24 +477,14 @@ export function QueuePagination({
   busy: boolean;
 }) {
   return (
-    <div className="action-row application-pagination">
-      <button
-        className="outline"
-        disabled={busy || queue.loading || queue.query.page === 1}
-        onClick={() => queue.goToPage(queue.query.page - 1)}
-      >
-        {label}上一页
-      </button>
-      <span>
-        {label}第{queue.query.page}页 · 共{queue.total}条
-      </span>
-      <button
-        className="outline"
-        disabled={busy || queue.loading || queue.query.page * 20 >= queue.total}
-        onClick={() => queue.goToPage(queue.query.page + 1)}
-      >
-        {label}下一页
-      </button>
-    </div>
+    <Pager
+      page={queue.query.page}
+      pageSize={20}
+      total={queue.total}
+      busy={busy || queue.loading}
+      onPage={queue.goToPage}
+      prevLabel={`${label}上一页`}
+      nextLabel={`${label}下一页`}
+    />
   );
 }

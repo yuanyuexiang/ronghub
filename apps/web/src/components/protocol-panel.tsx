@@ -53,14 +53,19 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
       });
     return () => controller.abort();
   }, [q, page, refresh]);
+  // Prototype wIT7X--gv shows the protocol itself: the explicit choice, else the newest result.
+  const shown = selected ?? list?.items[0]?.id ?? null;
   useEffect(() => {
-    if (selected === null) return;
+    if (shown === null) {
+      setDetail(null);
+      return;
+    }
     const controller = new AbortController();
     setDetailLoading(true);
     setDetailError("");
     typedApi
       .GET("/api/v1/protocols/{article_id}", {
-        params: { path: { article_id: selected } },
+        params: { path: { article_id: shown } },
         cache: "no-store",
         signal: controller.signal,
       })
@@ -82,46 +87,105 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [selected, revision, refresh]);
+  }, [shown, revision, refresh]);
   function open(id: number) {
     setSelected(id);
     setRevision((r) => r + 1);
   }
+  const download = detail?.attachments[0];
   return (
     <section
       className="business-stack protocol-panel"
       ref={workspaceRef}
       aria-label="监管协议阅读区"
     >
-      <section className="panel record-pane" hidden={selected !== null}>
-        <div className="protocol-intro">
-          <div className="protocol-icon">
-            <FileText size={24} />
-          </div>
+      <section className="panel protocol-reader">
+        <div className="panel-title">
           <div>
-            <span className="eyebrow">REGULATORY DOCUMENTS</span>
-            <h2>监管协议与接入说明</h2>
-            <p className="muted">
-              查阅已发布的协议正文与原始附件，接入要求以客户确认的正式版本为准。
-            </p>
+            <h2>{detail?.title ?? "监管协议"}</h2>
+            {detail && (
+              <p className="muted">
+                发布时间：{clock(detail.published_at)}（北京时间）
+                {detail.is_demo ? " · 演示内容" : ""}
+              </p>
+            )}
           </div>
-          {canManage && (
-            <button type="button" className="outline" onClick={onManage}>
-              管理协议内容
-            </button>
-          )}
+          <div className="action-row view-heading-actions">
+            {canManage && (
+              <button type="button" className="outline" onClick={onManage}>
+                管理协议内容
+              </button>
+            )}
+            {download && detail && (
+              <a
+                className="primary export-link"
+                aria-label="下载协议"
+                href={`/api/v1/content/${detail.id}/attachments/${download.id}`}
+              >
+                <Download size={16} aria-hidden />
+                下载协议
+              </a>
+            )}
+          </div>
         </div>
-        {canManage && (
-          <p className="protocol-help">
-            在“公告与通知”中选择“监管协议”维护正文和附件，核对受众后发布。此处仅展示已发布且对当前身份可见的内容；不预置正式协议文本。
+        {detailError && (
+          <p className="error" role="alert">
+            {detailError}
           </p>
         )}
+        {detailLoading && !detail && <p role="status">正在读取协议…</p>}
+        {detail && (
+          <section className="protocol-detail" aria-label="监管协议正文">
+            <RichContent
+              document={detail.rich_document}
+              body={detail.body}
+              articleId={detail.id}
+              manage={false}
+            />
+            {detail.attachments.length > 0 && (
+              <div className="protocol-downloads">
+                <h4>协议附件</h4>
+                {detail.attachments.map((item) => (
+                  <a
+                    key={item.id}
+                    href={`/api/v1/content/${detail.id}/attachments/${item.id}`}
+                  >
+                    <Download size={16} />
+                    <span>
+                      {item.filename}
+                      <small>
+                        {(item.size / 1024).toFixed(1)} KiB · 发布时冻结
+                      </small>
+                    </span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        {!loading && !detailLoading && !detail && !detailError && (
+          <div className="protocol-empty">
+            <FileText size={32} />
+            <h3>暂无已发布的监管协议</h3>
+            <p>
+              {canManage
+                ? "在“管理协议内容”中维护正文和附件，核对受众后发布。"
+                : "请等待管理员发布正式内容与附件。"}
+            </p>
+          </div>
+        )}
+      </section>
+      <section className="panel protocol-versions" aria-label="全部监管协议">
+        <div className="panel-title">
+          <h3>全部协议</h3>
+        </div>
         <form
           className="protocol-search"
           onSubmit={(event) => {
             event.preventDefault();
             setQ(draft);
             setPage(1);
+            setSelected(null);
           }}
         >
           <label>
@@ -145,6 +209,7 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
               setDraft("");
               setQ("");
               setPage(1);
+              setSelected(null);
             }}
           >
             重置协议检索
@@ -161,7 +226,10 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
           aria-busy={loading}
         >
           {list?.items.map((item) => (
-            <article className="protocol-card" key={item.id}>
+            <article
+              className={item.id === shown ? "protocol-card current" : "protocol-card"}
+              key={item.id}
+            >
               <div>
                 <span className="protocol-card-icon">
                   <FileText size={20} />
@@ -179,6 +247,7 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
                 className="outline"
                 type="button"
                 disabled={loading}
+                aria-current={item.id === shown || undefined}
                 onClick={() => open(item.id)}
               >
                 查看协议
@@ -187,11 +256,7 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
             </article>
           ))}
           {!loading && list?.total === 0 && (
-            <div className="protocol-empty">
-              <FileText size={32} />
-              <h3>暂无已发布的监管协议</h3>
-              <p>请调整检索条件，或等待管理员发布正式内容与附件。</p>
-            </div>
+            <p className="muted">当前条件下没有已发布的协议</p>
           )}
         </div>
         <div className="protocol-pagination">
@@ -216,78 +281,6 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
           </button>
         </div>
       </section>
-      {selected !== null && (
-        <section className="panel record-detail">
-          <div className="panel-title">
-            <h2>监管协议详情</h2>
-            <button
-              type="button"
-              className="outline"
-              onClick={() => {
-                setSelected(null);
-                setDetail(null);
-                setDetailError("");
-              }}
-            >
-              返回协议列表
-            </button>
-          </div>
-          {detailError && (
-            <p className="error" role="alert">
-              {detailError}
-            </p>
-          )}
-          {detailLoading && <p role="status">正在核对协议可见范围…</p>}
-          {detail && !detailLoading && (
-            <section className="protocol-detail" aria-label="监管协议正文">
-              <div className="protocol-detail-heading">
-                <div>
-                  <span className="eyebrow">PROTOCOL #{detail.id}</span>
-                  <h3>{detail.title}</h3>
-                  <p className="muted">
-                    发布时间：{clock(detail.published_at)}（北京时间）
-                    {detail.is_demo ? " · 演示内容" : ""}
-                  </p>
-                </div>
-                <button
-                  className="outline"
-                  onClick={() => setRevision((r) => r + 1)}
-                  type="button"
-                >
-                  重新载入协议
-                </button>
-              </div>
-              <RichContent
-                document={detail.rich_document}
-                body={detail.body}
-                articleId={detail.id}
-                manage={false}
-              />
-              <div className="protocol-downloads">
-                <h4>协议附件</h4>
-                {detail.attachments.length === 0 ? (
-                  <p className="muted">本版本未附文件，请查阅上方正文。</p>
-                ) : (
-                  detail.attachments.map((item) => (
-                    <a
-                      key={item.id}
-                      href={`/api/v1/content/${detail.id}/attachments/${item.id}`}
-                    >
-                      <Download size={16} />
-                      <span>
-                        {item.filename}
-                        <small>
-                          {(item.size / 1024).toFixed(1)} KiB · 发布时冻结
-                        </small>
-                      </span>
-                    </a>
-                  ))
-                )}
-              </div>
-            </section>
-          )}
-        </section>
-      )}
     </section>
   );
 }

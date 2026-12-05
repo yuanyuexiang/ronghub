@@ -99,8 +99,10 @@ def query(db, user, filters, include_overview=False, include_access_status=False
     access_status = latest_access_status() if can_review else null()
     if include_access_status:
         stmt = stmt.add_columns(access_status.label("latest_access_status"))
-    operation_state = filters.get("operation_state")
-    if operation_state in {"pending_review", "rejected"} and not can_review:
+    operation_state = filters.get("operation_state") or ()
+    if isinstance(operation_state, str):
+        operation_state = (operation_state,)
+    if {"pending_review", "rejected"} & set(operation_state) and not can_review:
         raise HTTPException(403, "当前账号无权查看场站接入审核状态")
     if include_overview or operation_state:
         states = [
@@ -120,7 +122,7 @@ def query(db, user, filters, include_overview=False, include_access_status=False
             ]
         operation = case(*states, else_=None)
         if operation_state:
-            stmt = stmt.where(operation == operation_state)
+            stmt = stmt.where(operation.in_(operation_state))
         if include_overview:
             stmt = stmt.add_columns(
                 operation.label("operation_state"),
@@ -188,8 +190,12 @@ def query(db, user, filters, include_overview=False, include_access_status=False
         "site_state",
         "source_sync_state",
     ):
-        if filters.get(key):
-            stmt = stmt.where(getattr(Station, key) == filters[key])
+        value = filters.get(key)
+        if isinstance(value, (tuple, list)):
+            if value:
+                stmt = stmt.where(getattr(Station, key).in_(value))
+        elif value:
+            stmt = stmt.where(getattr(Station, key) == value)
     if filters.get("access_state") == "connected":
         stmt = stmt.where(
             Station.status.in_(["access_approved", "accepted", "operating", "decommissioned"])
@@ -375,13 +381,16 @@ def overview(db, user, filters, base):
         **{state: result[state] for state in CONNECTOR_STATES if state != "charging"},
         "charging_connectors": result["charging"],
     }
+    # Aggregate review counts carry no application detail, so statistics
+    # readers see them the same way they see operator totals.
+    review_counts = "applications.read" in capabilities or (
+        user.role in {"association", "regulator"} and "statistics.read" in capabilities
+    )
     for kind in ("charging", "swapping"):
         response[kind] = {
             "total": result[f"{kind}_total"],
             "operating": result[f"{kind}_operating"],
-            "pending_review": result[f"{kind}_pending_review"]
-            if "applications.read" in capabilities
-            else None,
+            "pending_review": result[f"{kind}_pending_review"] if review_counts else None,
             "starred": result[f"{kind}_starred"] if "ratings.read" in capabilities else None,
         }
     return response

@@ -7,6 +7,7 @@ import {
 } from "./business-workspace";
 import { usePageRefresh } from "./page-refresh";
 import { AdminPasswordReset } from "./password-panel";
+import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { DistrictScopeEditor } from "./district-scope-editor";
 import { accountApi } from "../lib/account-api";
 import type { ApiSchemas } from "../lib/typed-api";
@@ -273,22 +274,7 @@ export function AuthorizationPanel({
             </div>
           ) : (
             <div className="panel-title">
-              <div>
-                <h2>业务权限角色</h2>
-                {!globalScope && (
-                  <p>区域账号可使用共享角色，修改由全域账号办理。</p>
-                )}
-              </div>
-              {globalScope && (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => startRole(null)}
-                >
-                  新建权限角色
-                </button>
-              )}
+              <h2>角色管理</h2>
             </div>
           )}
           {showRole && globalScope && (
@@ -401,51 +387,51 @@ export function AuthorizationPanel({
             </form>
           )}
           {!showRole && (
-            <form
-              className="business-form authorization-search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setRoleFilters(roleDraft);
+            <QueryBar
+              searchLabel="查询角色"
+              onSearch={() => setRoleFilters(roleDraft)}
+              onReset={() => {
+                const clear = emptyRoleFilters;
+                setRoleDraft(clear);
+                setRoleFilters(clear);
               }}
+              more={
+                <label>
+                  角色类型
+                  <select
+                    aria-label="角色类型"
+                    value={roleDraft.type}
+                    onChange={(e) => setRoleDraft({ ...roleDraft, type: e.target.value })}
+                  >
+                    <option value="">全部</option>
+                    {baseRoles.map(([key, value]) => (
+                      <option key={key} value={key}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              }
             >
               <label>
                 角色名称
                 <input
+                  aria-label="角色名称"
+                  placeholder="请输入角色名称"
                   value={roleDraft.q}
                   maxLength={100}
-                  onChange={(e) =>
-                    setRoleDraft({ ...roleDraft, q: e.target.value })
-                  }
+                  onChange={(e) => setRoleDraft({ ...roleDraft, q: e.target.value })}
                 />
-              </label>
-              <label>
-                角色类型
-                <select
-                  aria-label="角色类型"
-                  value={roleDraft.type}
-                  onChange={(e) =>
-                    setRoleDraft({ ...roleDraft, type: e.target.value })
-                  }
-                >
-                  <option value="">全部类型</option>
-                  {baseRoles.map(([key, value]) => (
-                    <option key={key} value={key}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
               </label>
               {canAccounts && (
                 <label>
-                  归属企业
+                  角色归属企业
                   <select
                     aria-label="角色归属企业"
                     value={roleDraft.operator}
-                    onChange={(e) =>
-                      setRoleDraft({ ...roleDraft, operator: e.target.value })
-                    }
+                    onChange={(e) => setRoleDraft({ ...roleDraft, operator: e.target.value })}
                   >
-                    <option value="">全部企业</option>
+                    <option value="">全部</option>
                     {operators.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -454,90 +440,77 @@ export function AuthorizationPanel({
                   </select>
                 </label>
               )}
-              <div className="action-row">
-                <button type="submit" className="primary">
-                  查询角色
-                </button>
-                <button
-                  type="button"
-                  className="outline"
-                  onClick={() => {
-                    const clear = emptyRoleFilters;
-                    setRoleDraft(clear);
-                    setRoleFilters(clear);
-                  }}
-                >
-                  重置
-                </button>
-              </div>
-            </form>
+            </QueryBar>
+          )}
+          {!showRole && globalScope && (
+            <TableToolbar>
+              <button
+                type="button"
+                className="primary"
+                aria-label="新建权限角色"
+                disabled={busy}
+                onClick={() => startRole(null)}
+              >
+                新增
+              </button>
+            </TableToolbar>
+          )}
+          {!showRole && !globalScope && (
+            <p className="muted application-list-note">区域账号可使用共享角色，修改由全域账号办理。</p>
           )}
           <div className="table-wrap" hidden={showRole}>
-            <table>
+            <table className="fit-table">
               <thead>
                 <tr>
                   <th>角色名称</th>
                   <th>角色类型</th>
-                  {canAccounts && <th>归属企业</th>}
-                  <th>权限</th>
-                  <th>版本</th>
-                  <th>修改人</th>
                   <th>修改时间</th>
+                  <th>修改人</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleRoles.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td>{roleNames[p.base_role]}</td>
-                    {canAccounts && (
-                      <td>
-                        {Object.values(p.linked_companies ?? {}).join("、") ||
-                          "—"}
-                      </td>
-                    )}
-                    <td className="permission-description">
-                      {p.permissions
-                        .map(
-                          (k) => catalog.find((c) => c.code === k)?.name || k,
-                        )
-                        .join("、")}
+                    <td
+                      title={`${p.permissions
+                        .map((k) => catalog.find((c) => c.code === k)?.name || k)
+                        .join("、")}（V${p.version}${
+                        canAccounts && Object.values(p.linked_companies ?? {}).length
+                          ? `；关联企业：${Object.values(p.linked_companies ?? {}).join("、")}`
+                          : ""
+                      }）`}
+                    >
+                      {p.name}
                     </td>
-                    <td>V{p.version}</td>
+                    <td className="nowrap">{roleNames[p.base_role]}</td>
+                    <td>{p.modified_at ? clock.format(new Date(p.modified_at)) : "—"}</td>
                     <td>{p.modified_by ?? "—"}</td>
-                    <td>
-                      {p.modified_at
-                        ? clock.format(new Date(p.modified_at))
-                        : "—"}
-                    </td>
-                    <td>
-                      <div className="action-row">
-                        <button
-                          className="outline"
-                          disabled={
-                            busy || !globalScope || p.id === currentProfileId
-                          }
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink
+                          disabled={busy || !globalScope || p.id === currentProfileId}
                           onClick={() => startRole(p)}
                         >
-                          编辑权限角色
-                        </button>
+                          详情
+                        </RowLink>
+                        <RowLink
+                          disabled={busy || !globalScope || p.id === currentProfileId}
+                          onClick={() => startRole(p)}
+                        >
+                          修改
+                        </RowLink>
                         {canAccounts && (
-                          <button
-                            type="button"
-                            className="outline"
+                          <RowLink
                             disabled={busy}
                             onClick={() => {
                               if (!canLeave()) return;
                               setView("accounts");
-                              queryAccounts({
-                                ...emptyAccountFilters,
-                                profile: String(p.id),
-                              });
+                              queryAccounts({ ...emptyAccountFilters, profile: String(p.id) });
                             }}
                           >
                             关联账号
-                          </button>
+                          </RowLink>
                         )}
                       </div>
                     </td>
@@ -547,9 +520,7 @@ export function AuthorizationPanel({
             </table>
             {!listLoading && !visibleRoles.length && (
               <p className="empty">
-                {profiles.length
-                  ? "没有符合条件的角色"
-                  : "暂无自定义角色，现有账号按基础身份授权"}
+                {profiles.length ? "没有符合条件的角色" : "暂无自定义角色，现有账号按基础身份授权"}
               </p>
             )}
           </div>
@@ -560,110 +531,23 @@ export function AuthorizationPanel({
           {!showNew && !account && (
             <div className="panel-title">
               <h2>账号管理</h2>
-              <div className="action-row view-heading-actions">
-                {onOpenPendingAccounts && (
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      if (canLeave()) onOpenPendingAccounts();
-                    }}
-                  >
-                    查看待审核账号
-                  </button>
-                )}
-                {!listLoading && (
-                  <a
-                    className="outline export-link"
-                    href={
-                      "/api/v1/accounts/export?" +
-                      new URLSearchParams(
-                        Object.entries(accountQuery(appliedListQuery.current))
-                          .filter(([, value]) => value !== undefined)
-                          .map(([key, value]) => [key, String(value)]),
-                      )
-                    }
-                  >
-                    导出账号CSV
-                  </a>
-                )}
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (canLeave()) {
-                      setAccount(null);
-                      setShowNew(!showNew);
-                    }
-                  }}
-                >
-                  新建账号
-                </button>
-              </div>
             </div>
           )}
           {!showNew && !account && (
-            <form
-              className="business-form authorization-search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                queryAccounts(accountFilters);
-              }}
-            >
-              <label>
-                账号
-                <input
-                  aria-label="搜索账号"
-                  value={accountFilters.q}
-                  maxLength={100}
-                  placeholder="账号名称"
-                  onChange={(e) =>
-                    setAccountFilters({ ...accountFilters, q: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                姓名
-                <input
-                  aria-label="账号姓名"
-                  value={accountFilters.name}
-                  maxLength={100}
-                  onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      name: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                手机号
-                <input
-                  aria-label="账号手机号"
-                  value={accountFilters.phone}
-                  maxLength={11}
-                  inputMode="numeric"
-                  pattern="[0-9]{11}"
-                  placeholder="输入完整手机号"
-                  onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      phone: e.target.value,
-                    })
-                  }
-                />
-              </label>
+            <QueryBar
+              busy={busy}
+              searchLabel="查询账号"
+              onSearch={() => queryAccounts(accountFilters)}
+              onReset={() => queryAccounts(emptyAccountFilters)}
+              more={
+                <>
               <label>
                 审核状态
                 <select
                   aria-label="账号审核状态"
                   value={accountFilters.review}
                   onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      review: e.target.value,
-                    })
+                    setAccountFilters({ ...accountFilters, review: e.target.value })
                   }
                 >
                   <option value="">全部</option>
@@ -680,13 +564,10 @@ export function AuthorizationPanel({
                   aria-label="账号类型"
                   value={accountFilters.role}
                   onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      role: e.target.value,
-                    })
+                    setAccountFilters({ ...accountFilters, role: e.target.value })
                   }
                 >
-                  <option value="">全部类型</option>
+                  <option value="">全部</option>
                   {baseRoles.map(([key, value]) => (
                     <option key={key} value={key}>
                       {value}
@@ -700,13 +581,10 @@ export function AuthorizationPanel({
                   aria-label="归属企业"
                   value={accountFilters.operator}
                   onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      operator: e.target.value,
-                    })
+                    setAccountFilters({ ...accountFilters, operator: e.target.value })
                   }
                 >
-                  <option value="">全部企业</option>
+                  <option value="">全部</option>
                   {operators.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -720,13 +598,10 @@ export function AuthorizationPanel({
                   aria-label="关联角色"
                   value={accountFilters.profile}
                   onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      profile: e.target.value,
-                    })
+                    setAccountFilters({ ...accountFilters, profile: e.target.value })
                   }
                 >
-                  <option value="">全部角色</option>
+                  <option value="">全部</option>
                   {profiles.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -740,31 +615,96 @@ export function AuthorizationPanel({
                   aria-label="账号状态"
                   value={accountFilters.enabled}
                   onChange={(e) =>
-                    setAccountFilters({
-                      ...accountFilters,
-                      enabled: e.target.value,
-                    })
+                    setAccountFilters({ ...accountFilters, enabled: e.target.value })
                   }
                 >
-                  <option value="">全部状态</option>
+                  <option value="">全部</option>
                   <option value="on">启用</option>
                   <option value="off">停用</option>
                 </select>
               </label>
-              <div className="action-row">
-                <button type="submit" className="primary" disabled={busy}>
-                  查询账号
-                </button>
+                </>
+              }
+            >
+              <label>
+                账号
+                <input
+                  aria-label="搜索账号"
+                  value={accountFilters.q}
+                  maxLength={100}
+                  placeholder="请输入账号"
+                  onChange={(e) => setAccountFilters({ ...accountFilters, q: e.target.value })}
+                />
+              </label>
+              <label>
+                姓名
+                <input
+                  aria-label="账号姓名"
+                  value={accountFilters.name}
+                  maxLength={100}
+                  placeholder="请输入姓名"
+                  onChange={(e) => setAccountFilters({ ...accountFilters, name: e.target.value })}
+                />
+              </label>
+              <label>
+                手机号
+                <input
+                  aria-label="账号手机号"
+                  value={accountFilters.phone}
+                  maxLength={11}
+                  inputMode="numeric"
+                  pattern="[0-9]{11}"
+                  placeholder="请输入完整手机号"
+                  onChange={(e) => setAccountFilters({ ...accountFilters, phone: e.target.value })}
+                />
+              </label>
+            </QueryBar>
+          )}
+          {!showNew && !account && (
+            <TableToolbar>
+              <button
+                className="primary"
+                aria-label="新建账号"
+                disabled={busy}
+                onClick={() => {
+                  if (canLeave()) {
+                    setAccount(null);
+                    setShowNew(true);
+                  }
+                }}
+              >
+                新增
+              </button>
+              {!listLoading && (
+                <a
+                  className="primary export-link"
+                  aria-label="导出账号CSV"
+                  href={
+                    "/api/v1/accounts/export?" +
+                    new URLSearchParams(
+                      Object.entries(accountQuery(appliedListQuery.current))
+                        .filter(([, value]) => value !== undefined)
+                        .map(([key, value]) => [key, String(value)]),
+                    )
+                  }
+                >
+                  导出
+                </a>
+              )}
+              {onOpenPendingAccounts && (
                 <button
                   type="button"
                   className="outline"
+                  aria-label="查看待审核账号"
                   disabled={busy}
-                  onClick={() => queryAccounts(emptyAccountFilters)}
+                  onClick={() => {
+                    if (canLeave()) onOpenPendingAccounts();
+                  }}
                 >
-                  重置
+                  待审核账号
                 </button>
-              </div>
-            </form>
+              )}
+            </TableToolbar>
           )}
           {(showNew || account) && (
             <div className="panel-title">
@@ -887,19 +827,19 @@ export function AuthorizationPanel({
             </form>
           )}
           <div className="table-wrap" hidden={showNew || !!account}>
-            <table>
+            <table className="fit-table">
               <thead>
                 <tr>
                   {[
                     "账号",
                     "姓名",
-                    "手机号",
                     "账号类型",
-                    "归属企业",
                     "关联角色",
-                    "审核状态",
+                    "归属企业",
+                    "手机号",
                     "修改时间",
                     "修改人",
+                    "审核状态",
                     "状态",
                     "操作",
                   ].map((h) => (
@@ -908,87 +848,103 @@ export function AuthorizationPanel({
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.username}</td>
-                    <td>{u.display_name || "—"}</td>
-                    <td>{u.masked_phone || "—"}</td>
-                    <td>{roleNames[u.role]}</td>
-                    <td>
-                      {u.operator_id == null
-                        ? "—"
-                        : (operators.find(
-                            (operator) => operator.id === u.operator_id,
-                          )?.name ?? `企业 #${u.operator_id}`)}
-                    </td>
-                    <td>
-                      {profiles.find((p) => p.id === u.role_profile_id)?.name ||
-                        (u.role_profile_id ? "受限角色" : "基础身份默认")}
-                    </td>
-                    <td>{reviewStates[u.review_state]}</td>
-                    <td>
-                      {u.modified_at
-                        ? clock.format(new Date(u.modified_at))
-                        : "—"}
-                    </td>
-                    <td>{u.modified_by ?? "—"}</td>
-                    <td>
-                      {u.enabled ? "启用" : "停用"}
-                      {u.must_change_password && (
-                        <em className="amber">待首次改密</em>
-                      )}
-                      <span>
-                        {u.allowed_districts === null
-                          ? "全部区域"
-                          : u.allowed_districts.join("、") || "无场站区域"}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="outline"
-                        disabled={
-                          busy ||
-                          u.username === username ||
-                          !u.permissions.every((k) => permissions.includes(k))
-                        }
-                        onClick={() => {
-                          setAccount(u);
-                          setAccountScope(u.allowed_districts);
-                          setChosenRole(
-                            u.role_profile_id ? String(u.role_profile_id) : "",
-                          );
-                          setEnabled(u.enabled);
-                          setReason("");
-                        }}
-                      >
-                        配置账号权限
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  const manageable =
+                    u.username !== username &&
+                    u.permissions.every((k) => permissions.includes(k));
+                  const configure = (enable: boolean) => {
+                    setAccount(u);
+                    setAccountScope(u.allowed_districts);
+                    setChosenRole(u.role_profile_id ? String(u.role_profile_id) : "");
+                    setEnabled(enable);
+                    setReason("");
+                  };
+                  return (
+                    <tr key={u.id}>
+                      <td className="nowrap">{u.username}</td>
+                      <td>{u.display_name || "—"}</td>
+                      <td className="nowrap">{roleNames[u.role]}</td>
+                      <td>
+                        {profiles.find((p) => p.id === u.role_profile_id)?.name ||
+                          (u.role_profile_id ? "受限角色" : "基础身份默认")}
+                      </td>
+                      <td className="mid">
+                        {u.operator_id == null
+                          ? "—"
+                          : (operators.find((operator) => operator.id === u.operator_id)?.name ??
+                            `企业 #${u.operator_id}`)}
+                      </td>
+                      <td className="nowrap">{u.masked_phone || "—"}</td>
+                      <td>{u.modified_at ? clock.format(new Date(u.modified_at)) : "—"}</td>
+                      <td>{u.modified_by ?? "—"}</td>
+                      <td className="nowrap">{reviewStates[u.review_state]}</td>
+                      <td className="nowrap">
+                        <em className={u.enabled ? "green" : "muted"}>{u.enabled ? "启用" : "停用"}</em>
+                        {u.must_change_password && <em className="amber">待首次改密</em>}
+                        <small className="muted">
+                          {u.allowed_districts === null
+                            ? "全部区域"
+                            : u.allowed_districts.join("、") || "无场站区域"}
+                        </small>
+                      </td>
+                      <td className="nowrap">
+                        <div className="row-links">
+                          <RowLink
+                            label="配置账号权限"
+                            disabled={busy || !manageable}
+                            onClick={() => configure(u.enabled)}
+                          >
+                            详情
+                          </RowLink>
+                          <RowLink
+                            disabled={busy || !manageable}
+                            onClick={() => {
+                              configure(u.enabled);
+                              setTimeout(
+                                () =>
+                                  document
+                                    .getElementById("account-password-reset")
+                                    ?.scrollIntoView({ block: "start" }),
+                                0,
+                              );
+                            }}
+                          >
+                            重置密码
+                          </RowLink>
+                          <RowLink
+                            disabled
+                            title="该账号没有待审核的注册申请；待审核账号请在「待审核账号」中办理"
+                            onClick={() => undefined}
+                          >
+                            审核
+                          </RowLink>
+                          <RowLink
+                            danger={u.enabled}
+                            disabled={busy || !manageable}
+                            onClick={() => configure(!u.enabled)}
+                          >
+                            {u.enabled ? "停用" : "启用"}
+                          </RowLink>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {!users.length && <p className="empty">暂无账号</p>}
           </div>
-          <div className="business-form">
-            <button
-              className="outline"
-              disabled={busy || page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              账号上一页
-            </button>
-            <span>
-              第{page}页 · 共{total}个账号
-            </span>
-            <button
-              className="outline"
-              disabled={busy || page * 20 >= total}
-              onClick={() => setPage(page + 1)}
-            >
-              账号下一页
-            </button>
-          </div>
+          {!showNew && !account && (
+            <Pager
+              page={page}
+              pageSize={20}
+              total={total}
+              busy={busy}
+              onPage={setPage}
+              prevLabel="账号上一页"
+              nextLabel="账号下一页"
+            />
+          )}
           {account && (
             <form
               className="business-form"
@@ -1070,6 +1026,7 @@ export function AuthorizationPanel({
             </form>
           )}
           {account && account.username !== username && (
+            <div id="account-password-reset">
             <AdminPasswordReset
               key={`${account.id}:${account.version}`}
               account={account}
@@ -1079,6 +1036,7 @@ export function AuthorizationPanel({
                 await load();
               }}
             />
+            </div>
           )}
         </section>
       )}

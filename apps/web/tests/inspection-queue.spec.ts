@@ -1,5 +1,5 @@
 import { returnToBusinessList } from "./business-workspace";
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -40,19 +40,19 @@ test("inspection overdue and severity filters reach older task details", async (
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     await expect(
-      page.getByText("巡检第1页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     await page.getByRole("button", { name: "巡检下一页", exact: true }).click();
     await expect(
-      page.getByText("巡检第2页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     const id = fixture.task_ids[0];
     await page
       .getByRole("row")
       .filter({
-        has: page.getByRole("cell", { name: `TASK-${id}`, exact: true }),
+        has: page.getByTitle(`TASK-${id}`, { exact: true }),
       })
-      .getByRole("button", { name: "处理任务", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(
       page.getByRole("heading", { name: new RegExp(`^TASK-${id} ·`) }),
@@ -63,7 +63,7 @@ test("inspection overdue and severity filters reach older task details", async (
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     await expect(
-      page.getByText("巡检第1页 · 共1条", { exact: true }),
+      pagerTotal(page, 1),
     ).toBeVisible();
     await page.getByLabel("巡检筛选逾期").selectOption("false");
     await page
@@ -77,7 +77,7 @@ test("inspection overdue and severity filters reach older task details", async (
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
     await expect(
-      page.getByText("巡检第1页 · 共1条", { exact: true }),
+      pagerTotal(page, 1),
     ).toBeVisible();
     await page.screenshot({
       path: "test-results/inspection-queue.png",

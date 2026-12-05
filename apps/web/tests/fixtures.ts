@@ -2,6 +2,7 @@ import {
   test as base,
   expect,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -65,6 +66,14 @@ export const test = base.extend<{
       );
       const original = browser.newContext.bind(browser);
       function install(context: BrowserContext) {
+        // Scenarios fill every query condition; start with the query bar unfolded.
+        void context.addInitScript(() => {
+          try {
+            window.localStorage.setItem("ronghub.query.folded", "0");
+          } catch {
+            // about:blank and opaque origins have no storage.
+          }
+        });
         context.on("page", (page) => {
           if (automaticCaptcha)
             void page.addLocatorHandler(
@@ -241,4 +250,18 @@ export async function navigateWorkspace(
     return;
   }
   await page.getByRole("button", { name, exact: true }).click();
+}
+
+/** The prototype pager's 「共 N 条」 status (components/list-kit.tsx). */
+export function pagerTotal(scope: Page | Locator, total: number) {
+  // includeHidden: lists keep their pager behind an open detail.
+  return scope
+    .getByRole("navigation", { name: "分页", includeHidden: true })
+    .getByText(`共 ${total} 条`, { exact: true });
+}
+
+/** Unfold the query bar's conditions beyond the prototype's own. */
+export async function expandQuery(scope: Page | Locator) {
+  const toggle = scope.getByRole("button", { name: "展开", exact: true }).first();
+  if (await toggle.isVisible().catch(() => false)) await toggle.click();
 }

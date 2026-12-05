@@ -169,11 +169,22 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
     await expect(
       mapOverview.getByRole("heading", { name: "充电枪状态" }),
     ).toBeVisible();
+    // Prototype multi-select: review states stay unavailable without application access.
+    await assoc.getByRole("combobox", { name: "运营状态", exact: true }).click();
+    const states = assoc.getByRole("listbox", { name: "运营状态", exact: true });
     await expect(
-      assoc
-        .getByRole("combobox", { name: "运营状态", exact: true })
-        .locator('option[value="rejected"]'),
-    ).toBeDisabled();
+      states.getByRole("option", { name: "审核驳回", exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await states.getByRole("option", { name: "运营中", exact: true }).click();
+    await states.getByRole("option", { name: "建设中", exact: true }).click();
+    await expect(
+      assoc.getByRole("combobox", { name: "运营状态", exact: true }),
+    ).toContainText("运营中、建设中");
+    await assoc.keyboard.press("Escape");
+    await expect(states).toBeHidden();
+    await assoc.getByRole("combobox", { name: "运营状态", exact: true }).click();
+    await states.getByRole("button", { name: "清空已选", exact: true }).click();
+    await assoc.keyboard.press("Escape");
     await assoc.getByRole("button", { name: "隐藏筛选" }).click();
     await expect(
       assoc.getByRole("combobox", { name: "归属地区", exact: true }),

@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, Page } from "./fixtures";
+import { navigateWorkspace, test, expect, Page, pagerTotal } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -47,15 +47,19 @@ test("global regulator searches committed audit events while enterprise cannot a
     await reg
       .getByLabel("操作日志业务模块", { exact: true })
       .selectOption("companies");
-    await reg.getByLabel("动作代码").fill("company.export");
+    await reg.getByLabel("操作类型", { exact: true }).selectOption("export");
     await expect(reg.getByRole("button", { name: "查询日志" })).toBeEnabled();
     await reg.getByRole("button", { name: "查询日志" }).click();
-    await expect(reg.getByText("第1页 · 共23条")).toBeVisible();
-    await reg.getByText("查看结构化详情").first().click();
+    await expect(pagerTotal(reg, 23)).toBeVisible();
+    await expect(reg.getByRole("cell", { name: "导出" }).first()).toBeVisible();
+    await reg.locator("details summary").first().click();
     await expect(reg.locator("pre").first()).toContainText('"rows": 1');
     await reg.getByRole("button", { name: "日志下一页" }).click();
-    await expect(reg.getByText("第2页 · 共23条")).toBeVisible();
-    await reg.getByLabel("动作代码").fill("unapplied.action");
+    await expect(reg.getByRole("button", { name: "第2页" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await reg.getByLabel("操作类型", { exact: true }).selectOption("delete");
     const downloaded = reg.waitForEvent("download");
     await reg.getByRole("button", { name: "导出操作日志" }).click();
     const csv = readFileSync(await (await downloaded).path(), "utf8");
@@ -64,16 +68,16 @@ test("global regulator searches committed audit events while enterprise cannot a
       csv.split("\r\n").filter((line) => line.includes("company.export")),
     ).toHaveLength(23);
     await expect(reg.getByRole("row")).toHaveCount(4);
-    await reg.getByLabel("动作代码").fill("unrecorded.action");
+    await reg.getByLabel("操作类型", { exact: true }).selectOption("seed");
     await reg.getByRole("button", { name: "查询日志" }).click();
     await expect(reg.getByText("当前条件下没有操作日志")).toBeVisible();
-    await reg.getByLabel("动作代码").fill("company.export");
+    await reg.getByLabel("操作类型", { exact: true }).selectOption("export");
     await reg.getByRole("button", { name: "查询日志" }).click();
-    await expect(reg.getByText("第1页 · 共23条")).toBeVisible();
+    await expect(pagerTotal(reg, 23)).toBeVisible();
     for (const width of [1440, 390]) {
       await reg.setViewportSize({ width, height: 920 });
-      const filters = reg.locator(".audit-filters");
-      const actions = filters.locator(".audit-filter-actions");
+      const filters = reg.locator(".audit-panel .query-bar");
+      const actions = filters.locator(".query-actions");
       const [form, search, reset] = await Promise.all([
         filters.boundingBox(),
         actions.getByRole("button", { name: "查询日志" }).boundingBox(),

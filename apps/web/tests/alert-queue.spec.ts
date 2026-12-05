@@ -1,9 +1,15 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, pagerTotal } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
 ).password;
+async function openAlertTab(page: import("@playwright/test").Page, name: string) {
+  // Tabs sit on the list; an open event detail keeps them hidden.
+  const tab = page.getByRole("tab", { name, exact: true });
+  if (await tab.isVisible()) await tab.click();
+}
+
 test("alert queue distinguishes confirmation from recovery and reaches historical pages", async ({
   page,
 }) => {
@@ -28,6 +34,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录平台" }).click();
     await navigateWorkspace(page, "告警数据");
+    await openAlertTab(page, "设备离线告警");
     await page.getByLabel("告警检索名称").fill(fixture.name);
     await page.getByLabel("告警筛选状态").selectOption("active");
     await page.getByLabel("告警筛选确认").selectOption("false");
@@ -38,19 +45,19 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
     await expect(
-      page.getByText("告警第1页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     await page.getByRole("button", { name: "告警下一页", exact: true }).click();
     await expect(
-      page.getByText("告警第2页 · 共25条", { exact: true }),
+      pagerTotal(page, 25),
     ).toBeVisible();
     const id = fixture.event_ids[0];
     await page
       .getByRole("row")
       .filter({
-        has: page.getByRole("cell", { name: `ALERT-${id}`, exact: true }),
+        has: page.getByTitle(`ALERT-${id}`, { exact: true }),
       })
-      .getByRole("button", { name: "告警详情", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await page
       .getByLabel("告警确认依据")
@@ -62,7 +69,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
       .getByRole("button", { name: "关闭告警详情", exact: true })
       .click();
     await expect(
-      page.getByText("告警第2页 · 共24条", { exact: true }),
+      pagerTotal(page, 24),
     ).toBeVisible();
     await page.getByLabel("告警检索编号").fill(String(id));
     await page.getByLabel("告警筛选确认").selectOption("true");
@@ -70,10 +77,10 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
     await expect(
-      page.getByText("告警第1页 · 共1条", { exact: true }),
+      pagerTotal(page, 1),
     ).toBeVisible();
     const row = page.getByRole("row").filter({
-      has: page.getByRole("cell", { name: `ALERT-${id}`, exact: true }),
+      has: page.getByTitle(`ALERT-${id}`, { exact: true }),
     });
     await expect(row).toContainText("持续异常");
     await expect(row).toContainText("已人工确认");
@@ -89,17 +96,14 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
     await expect(
-      page.getByText("告警第1页 · 共1条", { exact: true }),
+      pagerTotal(page, 1),
     ).toBeVisible();
-    await page
-      .getByLabel("告警筛选类型", { exact: true })
-      .selectOption("device_offline");
     const eventDay = new Date(Date.now() - 86_400_000);
-    const month = `${eventDay.getFullYear()}-${String(eventDay.getMonth() + 1).padStart(2, "0")}-01T00:00`;
+    const month = `${eventDay.getFullYear()}-${String(eventDay.getMonth() + 1).padStart(2, "0")}-01`;
     const next = new Date(eventDay.getFullYear(), eventDay.getMonth() + 1, 1);
-    const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01T00:00`;
-    await page.getByLabel("告警触发开始时间", { exact: true }).fill(month);
-    await page.getByLabel("告警触发结束时间", { exact: true }).fill(end);
+    const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
+    await page.getByLabel("告警开始日期", { exact: true }).fill(month);
+    await page.getByLabel("告警结束日期", { exact: true }).fill(end);
     const filtered = page.waitForResponse(
       (response) =>
         response.ok() &&
@@ -110,7 +114,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
       .getByRole("button", { name: "查询告警记录", exact: true })
       .click();
     await expect(
-      page.getByText("告警第1页 · 共1条", { exact: true }),
+      pagerTotal(page, 1),
     ).toBeVisible();
     await filtered;
     // Editing draft conditions must not silently change the exported queried result.

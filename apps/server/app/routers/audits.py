@@ -114,6 +114,8 @@ NOTICE = (
 class SearchFilters(BaseModel):
     actor: Annotated[str, Query(max_length=100)] = ""
     action: Annotated[str, Query(max_length=100)] = ""
+    # 操作类型: the verb after the module, e.g. "approve" in "subsidy.approve".
+    verb: Annotated[str, Query(max_length=40, pattern=r"^[a-z_]*$")] = ""
     menu: Annotated[str, Query(max_length=24)] = ""
     object_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
     start_at: datetime | None = None
@@ -138,6 +140,8 @@ def audit_statement(user, filters: SearchFilters):
         stmt = stmt.where(User.username == filters.actor.strip())
     if filters.action.strip():
         stmt = stmt.where(Audit.action == filters.action.strip())
+    if filters.verb:
+        stmt = stmt.where(func.split_part(Audit.action, ".", 2) == filters.verb)
     if filters.menu:
         if filters.menu not in MENU_GROUPS:
             raise HTTPException(422, "请选择有效的业务模块")

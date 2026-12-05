@@ -19,6 +19,10 @@ test("regulator login, station search, durable sync view and logout", async ({
   expect(
     (await (await page.request.get("/api/v1/auth/me")).json()).demo_mode,
   ).toBe(true);
+  // The prototype overview has no station list; stations live under 场站信息查询.
+  await navigateWorkspace(page, "场站数据同步与场站信息查询");
+  await page.getByLabel("搜索场站").fill("演示·鼓楼公共充电站");
+  await page.getByRole("button", { name: "查询", exact: true }).click();
   await expect(page.getByText("演示·鼓楼公共充电站")).toBeVisible();
   await page.getByLabel("搜索场站").fill("不存在的演示场站");
   await page.getByRole("button", { name: "查询", exact: true }).click();
@@ -268,7 +272,7 @@ test("operator material submission and regulator approval across browser context
       op.getByRole("region", { name: "申请详情工作区", exact: true }),
     ).toContainText("待审核");
     await expect(op.getByLabel("上传申请材料")).toHaveCount(0);
-    await reg.getByRole("button", { name: /接入待审/ }).click();
+    await reg.getByRole("button", { name: /^接入审核 / }).click();
     await expect(reg.getByLabel("筛选申请状态")).toHaveValue("submitted");
     await expect(
       reg.getByRole("heading", { name: "场站列表", exact: true }),

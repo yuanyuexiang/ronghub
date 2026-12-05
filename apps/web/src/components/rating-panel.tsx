@@ -8,6 +8,7 @@ import {
 import { useRecordFocus } from "./use-record-focus";
 import { usePageRefresh } from "./page-refresh";
 import { BusinessExports } from "./business-exports";
+import { RowLink, Stars } from "./list-kit";
 import {
   useBusinessQueue,
   loadRatingQueue,
@@ -153,6 +154,7 @@ export function RatingPanel({
     id: number;
     name: string;
     returnView: string;
+    reopenId?: number;
   } | null>(null);
 
   const globalScope = useGlobalScope();
@@ -705,7 +707,11 @@ export function RatingPanel({
           />
         )}
         {view === "process" && role !== "operator" && (
-          <RatingProcess onOpen={open} busy={busy || materialBusy} />
+          <RatingProcess
+            title={role === "association" ? "评审过程管理" : "评审过程查看"}
+            onOpen={open}
+            busy={busy || materialBusy}
+          />
         )}
         {view === "collaboration" && role === "association" && (
           <RatingCollaboration onOpen={open} busy={busy || materialBusy} />
@@ -714,12 +720,15 @@ export function RatingPanel({
       {canDataSupport && !detail && view === "data" && (
         <div className="record-pane">
           <RatingDataSupport
+            title={role === "association" ? "数据支撑评价" : "数据支撑查看"}
             initialStation={dataEntry ?? undefined}
+            returnLabel={dataEntry?.reopenId ? "返回申报详情" : "返回申报列表"}
             onReturn={
               dataEntry
                 ? () => {
                     setView(dataEntry.returnView);
                     setDataEntry(null);
+                    if (dataEntry.reopenId) void open(dataEntry.reopenId);
                   }
                 : undefined
             }
@@ -781,6 +790,8 @@ export function RatingPanel({
             label="星级"
             statuses={statuses}
             kinds={kinds}
+            submittedLabel="申报时间"
+            statusLabel="评星状态"
             stationSelection={
               role === "operator" && view === "applications" && canStations
                 ? "评定进度场站"
@@ -799,26 +810,33 @@ export function RatingPanel({
               className={
                 role === "operator"
                   ? "aligned-records"
-                  : "aligned-records staff-rating-queue"
+                  : "aligned-records staff-rating-queue fit-table"
               }
             >
               <thead>
                 <tr>
                   {[
-                    "申报编号",
-                    "类型",
                     ...(role === "operator"
-                      ? ["场站 / 企业"]
-                      : ["场站编号", "场站名称", "运营商"]),
-                    role === "operator"
-                      ? "最近提交（北京时间）"
-                      : "申报时间（北京时间）",
-                    "评审分数",
-                    role === "operator" ? "星级" : "本次评审星级",
-                    ...(role !== "operator" ? ["场站当前有效星级"] : []),
-                    ...(role === "operator"
-                      ? ["状态 / 有效期"]
-                      : ["评星状态", "星级有效期至"]),
+                      ? [
+                          "申报编号",
+                          "类型",
+                          "场站 / 企业",
+                          "最近提交（北京时间）",
+                          "评审分数",
+                          "星级",
+                          "状态 / 有效期",
+                        ]
+                      : [
+                          "申报编号",
+                          "场站名称",
+                          "场站编号",
+                          "运营商",
+                          "申报时间",
+                          "评星状态",
+                          ...(role === "association" ? ["类型"] : []),
+                          "当前星级",
+                          "星级有效期至",
+                        ]),
                     "操作",
                   ].map((h) => (
                     <th
@@ -831,7 +849,74 @@ export function RatingPanel({
                 </tr>
               </thead>
               <tbody>
-                {apps.map((a) => (
+                {apps.map((a) =>
+                  role !== "operator" ? (
+                    <tr key={a.id}>
+                      <td className="nowrap">RATE-{a.id}</td>
+                      <td className="mid">{a.station_name}</td>
+                      <td className="nowrap">{a.station_code || "—"}</td>
+                      <td className="mid">{a.operator_name}</td>
+                      <td>{submissionTime(a.last_submitted_at)}</td>
+                      <td className="nowrap">
+                        <em
+                          className={
+                            a.status === "published"
+                              ? "green"
+                              : a.status === "rejected"
+                                ? "red"
+                                : "amber"
+                          }
+                        >
+                          {statuses[a.status]}
+                        </em>
+                        {a.calculation.total != null && (
+                          <small className="muted"> · {a.calculation.total}分</small>
+                        )}
+                      </td>
+                      {role === "association" && <td className="nowrap">{kinds[a.kind]}</td>}
+                      <td className="nowrap">
+                        {a.current_station_result?.effective_stars ? (
+                          <Stars value={a.current_station_result.effective_stars} />
+                        ) : (
+                          <span className="muted">{stationStars(a.current_station_result)}</span>
+                        )}
+                      </td>
+                      <td className="nowrap">
+                        {a.current_station_result?.valid_until || a.valid_until || "—"}
+                      </td>
+                      <td className="nowrap">
+                        <div className="row-links">
+                          <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>
+                            详情
+                          </RowLink>
+                          {role === "association" && (
+                            <RowLink
+                              disabled={busy || materialBusy || a.status !== "reviewed"}
+                              title={a.status === "reviewed" ? undefined : "复核完成后可公示"}
+                              onClick={() => open(a.id)}
+                            >
+                              公示
+                            </RowLink>
+                          )}
+                          {role !== "association" && canDataSupport && (
+                            <RowLink
+                              disabled={busy || materialBusy}
+                              onClick={() => {
+                                setDataEntry({
+                                  id: a.station_id,
+                                  name: a.station_name,
+                                  returnView: view,
+                                });
+                                setView("data");
+                              }}
+                            >
+                              场站运营数据
+                            </RowLink>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
                   <tr key={a.id}>
                     <td>RATE-{a.id}</td>
                     <td>{kinds[a.kind]}</td>
@@ -883,7 +968,7 @@ export function RatingPanel({
                           disabled={busy || materialBusy}
                           onClick={() => open(a.id)}
                         >
-                          评星详情
+                          详情
                         </button>
                         {role !== "operator" && canDataSupport && (
                           <button
@@ -905,7 +990,8 @@ export function RatingPanel({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  ),
+                )}
               </tbody>
             </table>
             {!apps.length && !queue.loading && !queue.error && (
@@ -937,6 +1023,26 @@ export function RatingPanel({
                 >
                   下载评价报告
                 </a>
+              )}
+              {role !== "operator" && canDataSupport && (
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy || materialBusy}
+                  onClick={() => {
+                    if (!canLeave()) return;
+                    setDataEntry({
+                      id: detail.station_id,
+                      name: detail.station_name,
+                      returnView: view,
+                      reopenId: detail.id,
+                    });
+                    setDetail(null);
+                    setView("data");
+                  }}
+                >
+                  场站运营数据
+                </button>
               )}
               <button
                 className="outline"

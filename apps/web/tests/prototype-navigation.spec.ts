@@ -87,13 +87,15 @@ test("prototype module navigation connects map and alert views without losing fi
       new URL(r.url()).searchParams.get("category") === "device_offline",
   );
   await page
-    .getByRole("navigation", { name: "告警数据分类" })
-    .getByRole("button", { name: "设备离线告警", exact: true })
+    .getByRole("tablist", { name: "告警类别" })
+    .getByRole("tab", { name: "设备离线告警", exact: true })
     .click();
   expect(new URL((await request).url()).searchParams.get("q")).toBe(
     "保留中的查询草稿",
   );
-  await expect(page.getByLabel("告警筛选类型")).toHaveValue("device_offline");
+  await expect(
+    page.getByRole("tab", { name: "设备离线告警", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
   await page.screenshot({
     path: "../../.backups/prototype-correction-alerts-1440.png",
     fullPage: true,

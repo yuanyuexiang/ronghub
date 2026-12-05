@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
-from app import statistics
+from app import statistics, statistics_views
 from app.dependencies import SnapshotActor
 from app.models import Audit
 from app.query_contracts import EnergyStatistics
@@ -254,3 +254,58 @@ def export_analysis(
     )
     db.commit()
     return result
+
+
+@router.get("/construction", response_model=statistics_views.ConstructionReport)
+def construction(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    period_date: date,
+    dimension: Literal["district", "operator"] = "district",
+    granularity: Literal["month", "year"] = "month",
+    district: str = Query("", max_length=50),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
+):
+    """Prototype UcZqdnYOi / F7sKSE-r8 建站统计 with 环比 and 同比."""
+    response.headers["Cache-Control"] = "no-store"
+    return statistics_views.construction(
+        db, user, dimension, granularity, period_date, district, operator_id
+    )
+
+
+@router.get("/utilization", response_model=statistics_views.UtilizationReport)
+def utilization(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    start_date: date,
+    end_date: date,
+    granularity: Literal["week", "month", "year"] = "month",
+    district: str = Query("", max_length=50),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
+    station_id: int | None = Query(None, ge=1, le=2147483647),
+):
+    """Prototype 5V43GjU5J 利用率统计."""
+    response.headers["Cache-Control"] = "no-store"
+    return statistics_views.utilization(
+        db, user, granularity, start_date, end_date, district, operator_id, station_id
+    )
+
+
+@router.get("/hourly", response_model=statistics_views.HourlyReport)
+def hourly(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    start_date: date,
+    end_date: date,
+    district: str = Query("", max_length=50),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
+    station_id: int | None = Query(None, ge=1, le=2147483647),
+):
+    """Prototype LBxMmsc6o 充电时段统计."""
+    response.headers["Cache-Control"] = "no-store"
+    return statistics_views.hourly(
+        db, user, start_date, end_date, district, operator_id, station_id
+    )

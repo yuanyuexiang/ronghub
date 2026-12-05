@@ -309,6 +309,8 @@ def test_association_operator_totals_use_enterprise_review_and_district_scope(ac
             assert response.status_code == 200, response.text
             result = response.json()["overview"]
             assert result["operators"] == 0
+            # Aggregate station review counts come with statistics access.
+            assert result["charging"]["pending_review"] == 0
             assert result["operator_totals"] == {
                 "total": 3,
                 "pending_review": 1,
@@ -344,6 +346,7 @@ def test_association_operator_totals_use_enterprise_review_and_district_scope(ac
             try:
                 result = client.get("/api/v1/map", params=params).json()["overview"]
                 assert result["operator_totals"] is None
+                assert result["charging"]["pending_review"] is None
             finally:
                 with SessionLocal.begin() as db:
                     user = db.scalar(select(User).where(User.username == names[1]))

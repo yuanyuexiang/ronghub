@@ -62,7 +62,12 @@ test("operator registers once, regulator approves from the company directory, fi
 
     await login(reg, "regulator", password);
     await navigateWorkspace(reg, "场站运营商管理");
-    await reg.getByLabel("企业状态", { exact: true }).selectOption("pending");
+    await reg.getByRole("combobox", { name: "企业状态", exact: true }).click();
+    await reg
+      .getByRole("listbox", { name: "企业状态", exact: true })
+      .getByRole("option", { name: "待审核", exact: true })
+      .click();
+    await reg.keyboard.press("Escape");
     await reg.getByRole("button", { name: "查询企业", exact: true }).click();
     const row = reg.getByRole("row").filter({
       has: reg.getByRole("cell", { name: data.company_name, exact: true }),

@@ -15,11 +15,11 @@ import {
 import { useWorkspaceRoute } from "../components/use-workspace-route";
 import { BusinessViewProvider } from "../components/business-view-context";
 import { DashboardOperations } from "../components/dashboard-operations";
+import { RegulatorOverview, StationSummary } from "../components/regulator-overview";
 import { LoginCaptcha } from "../components/login-captcha";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { MonitoringWorkspace } from "../components/prototype-read-views";
 import { OperatorWorkbench } from "../components/operator-workbench";
-import { QualityPanel } from "../components/quality-panel";
 import { RuntimePanel } from "../components/runtime-panel";
 import { FaultsPanel } from "../components/faults-panel";
 import { OrderTimeSlotsPanel } from "../components/order-time-slots-panel";
@@ -40,6 +40,9 @@ import { PermissionProvider } from "../components/permissions";
 import { CompanyPanel } from "../components/company-panel";
 import { ContentPanel } from "../components/content-panel";
 import { StatisticsPanel } from "../components/statistics-panel";
+import { HourlyStatistics, PrototypeStatistics } from "../components/statistics-views";
+import { AlertAnalysis } from "../components/alert-analysis";
+import { AlertEvents } from "../components/alert-events";
 import { AlertPanel } from "../components/alert-panel";
 import { ProtocolPanel } from "../components/protocol-panel";
 import { HazardPanel } from "../components/hazard-panel";
@@ -713,42 +716,21 @@ export default function Home() {
                   {error}
                 </p>
               )}
-              {tab === "工作台" && summary && me.role !== "operator" && (
+              {tab === "工作台" && summary && me.role === "regulator" && (
+                <RegulatorOverview
+                  summary={summary}
+                  onOpen={(target, view) => {
+                    const entry = allNavigation.find((item) => item.label === target);
+                    if (entry) navigateWorkspace({ ...entry, view });
+                  }}
+                />
+              )}
+              {tab === "工作台" && summary && me.role === "association" && (
                 <section className="workbench-pending" aria-label="待处理事项">
-                  <h2>
-                    {me.role === "association"
-                      ? "协会评审工作台"
-                      : "待处理事项"}
-                  </h2>
+                  <h2>协会评审工作台</h2>
                   <div className="action-row">
-                    {(me.role === "regulator"
-                      ? ([
-                          [
-                            "接入管理",
-                            "接入待审",
-                            summary.applications_pending,
-                            "queue",
-                          ],
-                          [
-                            "补贴申请记录",
-                            "补贴待审",
-                            summary.subsidies_pending,
-                            "claims.pending",
-                          ],
-                          [
-                            "企业申报查看",
-                            "星级待审",
-                            summary.rating_pending,
-                            "applications.pending",
-                          ],
-                          [
-                            "人员账号申请",
-                            "人员账号待审",
-                            summary.staff_applications_pending,
-                            "pending",
-                          ],
-                        ] as const)
-                      : ([
+                    {(
+                      ([
                           [
                             "企业申报管理",
                             "待评审",
@@ -786,9 +768,6 @@ export default function Home() {
                     })}
                   </div>
                 </section>
-              )}
-              {tab === "工作台" && summary && me.role === "regulator" && (
-                <DashboardOperations regulatoryOverview />
               )}
               {tab === "工作台" &&
                 summary &&
@@ -847,12 +826,16 @@ export default function Home() {
                   )
                 ) : tab === "故障分析" ? (
                   me.role === "regulator" && workspaceView !== "events" ? (
-                    <QualityPanel purpose="alarm" />
+                    <AlertAnalysis />
                   ) : (
                     <FaultsPanel />
                   )
                 ) : tab === "充电时段" ? (
-                  <OrderTimeSlotsPanel />
+                  me.role === "regulator" ? (
+                    <HourlyStatistics />
+                  ) : (
+                    <OrderTimeSlotsPanel />
+                  )
                 ) : tab === "订单汇总" ? (
                   <OrderSummaryPanel />
                 ) : tab === "充电订单" ? (
@@ -902,7 +885,39 @@ export default function Home() {
                     }}
                   />
                 ) : tab === "统计分析" ? (
-                  <StatisticsPanel role={me.role} />
+                  me.role === "regulator" &&
+                  ["district", "operator", "utilization", "energy", "power"].includes(
+                    workspaceView || "energy",
+                  ) ? (
+                    <PrototypeStatistics view={workspaceView || "energy"} />
+                  ) : (
+                    <StatisticsPanel role={me.role} />
+                  )
+                ) : tab === "告警中心" && me.role === "regulator" ? (
+                  // Both stay mounted so drafts in either survive switching views.
+                  <>
+                    <div hidden={alertView !== "events"}>
+                      <AlertEvents
+                        csrf={me.csrf_token}
+                        registerLeaveGuard={registerLeaveGuard}
+                        active={alertView === "events"}
+                      />
+                    </div>
+                    <div hidden={alertView === "events"}>
+                      <AlertPanel
+                        role={me.role}
+                        csrf={me.csrf_token}
+                        // While 告警数据 shows, park the configuration panel on its rules view.
+                        view={alertView === "events" ? "rules" : alertView}
+                        eventsElsewhere
+                        onViewChange={(view) => {
+                          setAlertView(view);
+                          setWorkspaceView("");
+                        }}
+                        registerLeaveGuard={registerLeaveGuard}
+                      />
+                    </div>
+                  </>
                 ) : ["告警中心", "企业告警"].includes(tab) ? (
                   <AlertPanel
                     role={me.role}
@@ -961,17 +976,34 @@ export default function Home() {
                     registerLeaveGuard={registerLeaveGuard}
                   />
                 ) : tab === "场站汇总" ? (
-                  <DashboardOperations variant="stations" />
+                  <StationSummary />
                 ) : tab === "场站台账" ||
                   (tab === "工作台" &&
-                    me.role !== "operator" &&
+                    me.role === "association" &&
                     has("stations.read")) ? (
                   <StationDirectory
                     onOpen={setDetailId}
                     multidimensional={tab === "场站台账"}
-                    actionMode={me.role === "operator" ? "operator" : undefined}
-                    onApplication={
+                    csrf={me.csrf_token}
+                    actionMode={
                       me.role === "operator"
+                        ? "operator"
+                        : me.role === "regulator" && tab === "场站台账"
+                          ? "ledger"
+                          : undefined
+                    }
+                    onApplication={
+                      me.role === "regulator"
+                        ? (id, name, kind) => {
+                            const view = ["commission", "decommission"].includes(kind)
+                              ? "commission"
+                              : "all";
+                            const item = allNavigation.find(
+                              (entry) => entry.tab === "场站申请" && entry.view === view,
+                            );
+                            if (item) navigateWorkspace(item, { id, name, kind });
+                          }
+                        : me.role === "operator"
                         ? (id, name, kind) => {
                             const item = allNavigation.find((entry) =>
                               kind === "rating"

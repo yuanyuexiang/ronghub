@@ -250,6 +250,18 @@ def test_approval_issues_phone_account_with_forced_password_change(registrations
     listed = registrations["reviewer"].get("/api/v1/companies", params={"state": "approved"})
     company = next(i for i in listed.json()["items"] if i["id"] == result["operator_id"])
     assert company["kind"] == "company" and company["admin_username"] == contact
+    # The prototype status filter is a multi-select.
+    pending_code = credit_code()
+    pending_id = registrations["submit"](code=pending_code).json()["id"]
+    both = registrations["reviewer"].get("/api/v1/companies", params={"state": "pending,approved"})
+    assert both.status_code == 200, both.text
+    assert all(i["state"] in {"pending", "approved"} for i in both.json()["items"])
+    reviewer = registrations["reviewer"]
+    params = {"state": "pending,disabled", "credit_code": pending_code}
+    exact = reviewer.get("/api/v1/companies", params=params).json()
+    assert [(i["kind"], i["id"]) for i in exact["items"]] == [("registration", pending_id)]
+    invalid = reviewer.get("/api/v1/companies", params={"state": "pending,x"})
+    assert invalid.status_code == 422
     filters = {"display_name": "测试联系人", "phone": contact, "review_state": "approved"}
     accounts = registrations["reviewer"].get("/api/v1/accounts", params=filters)
     assert accounts.status_code == 200, accounts.text

@@ -6,13 +6,16 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, exists, func, select, union_all
+from sqlalchemy import literal as sql_literal
 
 from app.authorization import require
 from app.dependencies import SnapshotActor
-from app.models import Connector, EnergyRecord, Equipment, Operator, Station
+from app.models import ChargingOrder, Connector, EnergyRecord, Equipment, Operator, Station
 from app.reporting import SnapshotDB
 from app.scopes import station_scope
+
+BEIJING = ZoneInfo("Asia/Shanghai")
 
 router = APIRouter(prefix="/api/v1/page-views", tags=["workspaces"])
 
@@ -136,6 +139,9 @@ class RankingRow(BaseModel):
     source: str
     yesterday_kwh: str | None
     today_kwh: str | None
+    # True when a day lacked an independent energy record and the figure sums
+    # that day's completed orders instead (prototype a5f7lKByn ranking).
+    from_orders: bool = False
 
 
 class RankingPage(BaseModel):
@@ -158,27 +164,60 @@ def ranking(
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     yesterday = today - timedelta(days=1)
     ids = station_scope(select(Station.id), user)
-    prior = func.sum(case((EnergyRecord.day == yesterday, EnergyRecord.kwh), else_=None))
-    current = func.sum(case((EnergyRecord.day == today, EnergyRecord.kwh), else_=None))
+    days = [today, yesterday]
+    recorded = select(
+        EnergyRecord.station_id.label("station_id"),
+        EnergyRecord.source.label("source"),
+        EnergyRecord.day.label("day"),
+        EnergyRecord.kwh.label("kwh"),
+        sql_literal(False).label("from_orders"),
+    ).where(
+        EnergyRecord.station_id.in_(ids),
+        EnergyRecord.eligible.is_(True),
+        EnergyRecord.day.in_(days),
+    )
+    order_day = func.date(func.timezone("Asia/Shanghai", ChargingOrder.started_at))
+    ordered = select(
+        ChargingOrder.station_id.label("station_id"),
+        ChargingOrder.source.label("source"),
+        order_day.label("day"),
+        ChargingOrder.kwh.label("kwh"),
+        sql_literal(True).label("from_orders"),
+    ).where(
+        ChargingOrder.station_id.in_(ids),
+        ChargingOrder.status == "completed",
+        ChargingOrder.kwh.is_not(None),
+        ChargingOrder.started_at >= datetime.combine(yesterday, datetime.min.time(), BEIJING),
+        ChargingOrder.started_at
+        < datetime.combine(today + timedelta(days=1), datetime.min.time(), BEIJING),
+        ~exists().where(
+            and_(
+                EnergyRecord.station_id == ChargingOrder.station_id,
+                EnergyRecord.eligible.is_(True),
+                EnergyRecord.day == order_day,
+            )
+        ),
+    )
+    facts = union_all(recorded, ordered).subquery()
+    prior = func.sum(case((facts.c.day == yesterday, facts.c.kwh), else_=None))
+    current = func.sum(case((facts.c.day == today, facts.c.kwh), else_=None))
     stmt = (
         select(
             Station.id,
             Station.name,
-            EnergyRecord.source,
+            facts.c.source,
             prior.label("prior"),
             current.label("current"),
+            func.bool_or(facts.c.from_orders).label("from_orders"),
         )
-        .join(EnergyRecord, EnergyRecord.station_id == Station.id)
-        .where(
-            Station.id.in_(ids),
-            EnergyRecord.eligible.is_(True),
-            EnergyRecord.day.in_([today, yesterday]),
-        )
-        .group_by(Station.id, Station.name, EnergyRecord.source)
+        .join(facts, facts.c.station_id == Station.id)
+        .group_by(Station.id, Station.name, facts.c.source)
     )
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(
-        stmt.order_by(prior.desc().nulls_last(), Station.id, EnergyRecord.source)
+        stmt.order_by(
+            prior.desc().nulls_last(), current.desc().nulls_last(), Station.id, facts.c.source
+        )
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
@@ -190,8 +229,9 @@ def ranking(
                 "source": source,
                 "yesterday_kwh": str(a) if a is not None else None,
                 "today_kwh": str(b) if b is not None else None,
+                "from_orders": bool(estimated),
             }
-            for sid, name, source, a, b in rows
+            for sid, name, source, a, b, estimated in rows
         ],
         "today": today.isoformat(),
         "yesterday": yesterday.isoformat(),
@@ -229,22 +269,24 @@ def daily_energy(
     if start_date > end_date or (end_date - start_date).days > 365:
         raise HTTPException(422, "日期范围须有序且最多366天")
     ids = station_scope(select(Station.id), user)
+    # Prototype I5YBLIrIc lists one row per day (newest first). Each station reports
+    # through a single source, so a day's total sums every source; naming a source
+    # still narrows the total to that feed.
+    label = sql_literal(source) if source else sql_literal("")
     stmt = (
-        select(EnergyRecord.day, EnergyRecord.source, func.sum(EnergyRecord.kwh))
+        select(EnergyRecord.day, label.label("source"), func.sum(EnergyRecord.kwh))
         .where(
             EnergyRecord.station_id.in_(ids),
             EnergyRecord.eligible.is_(True),
             EnergyRecord.day.between(start_date, end_date),
         )
-        .group_by(EnergyRecord.day, EnergyRecord.source)
+        .group_by(EnergyRecord.day)
     )
     if source:
         stmt = stmt.where(EnergyRecord.source == source)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(
-        stmt.order_by(EnergyRecord.day, EnergyRecord.source)
-        .offset((page - 1) * page_size)
-        .limit(page_size)
+        stmt.order_by(EnergyRecord.day.desc()).offset((page - 1) * page_size).limit(page_size)
     )
     return {
         "items": [{"day": day.isoformat(), "source": s, "kwh": str(kwh)} for day, s, kwh in rows],
@@ -332,8 +374,8 @@ def daily_export(
         db,
         user,
         data,
-        ["day", "source", "kwh", "subsidy_amount"],
-        ["日期", "独立来源", "电量汇总(度)", "按日生成补贴(未留存)"],
+        ["day", "kwh", "subsidy_amount"],
+        ["日期", "电量汇总(度)", "补贴汇总(元)"],
         "subsidy.export",
         "daily-energy",
     )
