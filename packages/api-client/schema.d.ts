@@ -6720,6 +6720,8 @@ export interface components {
             effective_stars: number | null;
             /** Id */
             id: number;
+            /** Latest Access Status */
+            latest_access_status?: string | null;
             /** Latitude */
             latitude: string | null;
             /** Location Is Demo */
@@ -6793,6 +6795,8 @@ export interface components {
              * @enum {string}
              */
             kind: "station";
+            /** Latest Access Status */
+            latest_access_status?: string | null;
             /** Latitude */
             latitude: string | null;
             /** Location Is Demo */
@@ -17457,9 +17461,14 @@ export interface operations {
             query?: {
                 manage?: boolean;
                 page?: number;
+                page_size?: number;
                 q?: string;
                 include_deleted?: boolean;
                 kind?: "" | "announcement" | "news" | "notice" | "protocol" | "contact" | "information";
+                publish_state?: "" | "pending" | "published" | "withdrawn";
+                published_from?: string | null;
+                published_to?: string | null;
+                replied?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -17700,6 +17709,10 @@ export interface operations {
                 q?: string;
                 include_deleted?: boolean;
                 kind?: "" | "announcement" | "news" | "notice" | "protocol" | "contact" | "information";
+                publish_state?: "" | "pending" | "published" | "withdrawn";
+                published_from?: string | null;
+                published_to?: string | null;
+                replied?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -27408,7 +27421,7 @@ export interface operations {
                 operator_id?: number | null;
                 granularity?: string;
                 dimension?: string;
-                layout?: "period" | "ranking";
+                layout?: "period" | "ranking" | "construction";
             };
             header?: never;
             path?: never;

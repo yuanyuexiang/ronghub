@@ -10,6 +10,7 @@ import {
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { businessStates, stationTypes } from "./station-map-types";
 
 const initial = {
@@ -38,6 +39,12 @@ const connectedStates = [
   "operating",
   "decommissioned",
 ];
+function accessStatus(row: Row) {
+  if (connectedStates.includes(row.status)) return "已接入";
+  if (row.latest_access_status === "submitted") return "待审核";
+  if (row.latest_access_status === "rejected") return "已驳回";
+  return "待接入";
+}
 const syncStates: Record<string, string> = {
   unknown: "未提供",
   active: "正常同步",
@@ -457,9 +464,7 @@ export function StationDirectory({
                       className={row.status === "operating" ? "green" : "amber"}
                     >
                       {multidimensional
-                        ? connectedStates.includes(row.status)
-                          ? "已接入"
-                          : "待接入"
+                        ? accessStatus(row)
                         : businessStates[row.status] || row.status}
                     </em>
                   </td>
@@ -621,55 +626,17 @@ export function StationDirectory({
           场站下一页
         </button>
         {multidimensional && (
-          <>
-            <label>
-              每页条数
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-              >
-                {[10, 40, 100].map((size) => (
-                  <option key={size} value={size}>
-                    {size} 条/页
-                  </option>
-                ))}
-              </select>
-            </label>
-            <form
-              className="action-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const target = Number(
-                  new FormData(e.currentTarget).get("page"),
-                );
-                if (
-                  Number.isInteger(target) &&
-                  target >= 1 &&
-                  target <= Math.max(1, Math.ceil(total / pageSize))
-                )
-                  setPage(target);
-              }}
-            >
-              <label>
-                跳转页码
-                <input
-                  key={page}
-                  name="page"
-                  type="number"
-                  required
-                  min={1}
-                  max={Math.max(1, Math.ceil(total / pageSize))}
-                  defaultValue={page}
-                />
-              </label>
-              <button className="outline" disabled={loading}>
-                前往
-              </button>
-            </form>
-          </>
+          <PageSizeAndJump
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            busy={loading}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
     </section>

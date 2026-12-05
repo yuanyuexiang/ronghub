@@ -5,6 +5,7 @@ import { SingleRuntimePanel } from "./runtime-panel";
 import { QualityPanel } from "./quality-panel";
 import { ChargingSubsidyReport } from "./charging-subsidy-report";
 import { usePageRefresh } from "./page-refresh";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { useEffect, useState } from "react";
@@ -61,6 +62,8 @@ export function StatisticsPanel({ role }: { role: string }) {
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
     [operators, setOperators] = useState<{ id: number; name: string }[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const effectiveFilters = {
     ...filters,
     dimension:
@@ -95,6 +98,7 @@ export function StatisticsPanel({ role }: { role: string }) {
   useEffect(() => {
     if (!standardReport) return;
     const controller = new AbortController();
+    setPage(1);
     setLoading(true);
     setError("");
     setData(null);
@@ -125,9 +129,50 @@ export function StatisticsPanel({ role }: { role: string }) {
       });
     return () => controller.abort();
   }, [filters, view, standardReport, pageRefreshRevision]);
+  const constructionRows =
+    construction && data?.dimension === view
+      ? [...data.dimension_ranking].sort(
+          (a, b) => b.station_count - a.station_count,
+        )
+      : [];
+  const pageStart = (page - 1) * pageSize;
+  const energyRanking = view === "energy";
   const maximum = Math.max(
     1,
     ...(data?.timeline.map((d) => Number(d.kwh || 0)) || []),
+  );
+  const totalGroups = data?.dimension_ranking.length ?? 0;
+  const pagination = (
+    <div className="publication-pagination">
+      <button
+        className="outline"
+        disabled={page <= 1}
+        onClick={() => setPage(page - 1)}
+      >
+        上一页
+      </button>
+      <span>
+        第{page}页 · 共{totalGroups}条
+      </span>
+      <button
+        className="outline"
+        disabled={page * pageSize >= totalGroups}
+        onClick={() => setPage(page + 1)}
+      >
+        下一页
+      </button>
+      <PageSizeAndJump
+        page={page}
+        pageSize={pageSize}
+        total={totalGroups}
+        busy={loading}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
+    </div>
   );
   const ranking = data && (
     <section className="panel">
@@ -154,10 +199,9 @@ export function StatisticsPanel({ role }: { role: string }) {
               {[
                 ...(view === "energy" ? ["排名"] : []),
                 dimensions[data.dimension],
-                "观测电量 kWh",
-                "场站数",
-                "接口数",
-                "台账额定功率 kW",
+                ...(energyRanking
+                  ? ["充电量（度）"]
+                  : ["观测电量 kWh", "场站数", "接口数", "台账额定功率 kW"]),
               ].map((heading, column) => (
                 <th
                   key={heading}
@@ -173,22 +217,30 @@ export function StatisticsPanel({ role }: { role: string }) {
             </tr>
           </thead>
           <tbody>
-            {data.dimension_ranking.map((s, index) => (
+            {(energyRanking
+              ? data.dimension_ranking.slice(pageStart, pageStart + pageSize)
+              : data.dimension_ranking
+            ).map((s, index) => (
               <tr key={s.key}>
                 {view === "energy" && (
-                  <td>{s.kwh === null ? "—" : index + 1}</td>
+                  <td>{s.kwh === null ? "—" : pageStart + index + 1}</td>
                 )}
                 <td>{s.name}</td>
                 <td className="numeric-cell">{s.kwh ?? "暂无观测"}</td>
-                <td className="numeric-cell">{s.station_count}</td>
-                <td className="numeric-cell">{s.connectors}</td>
-                <td className="numeric-cell">{s.power_kw}</td>
+                {!energyRanking && (
+                  <>
+                    <td className="numeric-cell">{s.station_count}</td>
+                    <td className="numeric-cell">{s.connectors}</td>
+                    <td className="numeric-cell">{s.power_kw}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
         {!data.ranking.length && <p className="empty">当前筛选范围没有场站</p>}
       </div>
+      {energyRanking && pagination}
     </section>
   );
   return (
@@ -338,7 +390,15 @@ export function StatisticsPanel({ role }: { role: string }) {
               >
                 重置筛选
               </button>
-              {canExport && role !== "association" && data && (
+              {canExport && role !== "association" && data && construction && (
+                <a
+                  className="outline export-link"
+                  href={`/api/v1/statistics/analysis/export?layout=construction&${params}`}
+                >
+                  导出建站统计CSV
+                </a>
+              )}
+              {canExport && role !== "association" && data && !construction && (
                 <a
                   className="outline export-link"
                   href={"/api/v1/statistics/analysis/export?" + params}
@@ -346,7 +406,7 @@ export function StatisticsPanel({ role }: { role: string }) {
                   导出周期分析CSV
                 </a>
               )}
-              {canExport && role !== "association" && data && (
+              {canExport && role !== "association" && data && !construction && (
                 <a
                   className="outline export-link"
                   href={"/api/v1/statistics/export?" + params}
@@ -366,7 +426,7 @@ export function StatisticsPanel({ role }: { role: string }) {
               正在汇总统计数据…
             </p>
           )}
-          {data && construction && (
+          {data && construction && data.dimension === view && (
             <>
               <div className="table-wrap">
                 <table
@@ -377,56 +437,54 @@ export function StatisticsPanel({ role }: { role: string }) {
                 >
                   <thead>
                     <tr>
+                      <th>排名</th>
+                      <th>{view === "district" ? "区域名称" : "运营商名称"}</th>
                       {[
-                        "序号",
-                        dimensions[data.dimension],
-                        "当前场站数",
-                        "当前接口数",
-                        "台账额定功率 kW",
-                        "区间观测电量 kWh",
-                        "建站数量同比 / 环比",
-                        "额定功率同比 / 环比",
-                      ].map((name, column) => (
-                        <th
-                          key={name}
-                          className={
-                            column >= 2 && column <= 5
-                              ? "numeric-cell"
-                              : undefined
-                          }
-                        >
+                        "场站数",
+                        "总功率（kW）",
+                        "场站数同比",
+                        "场站数环比",
+                        "总功率同比",
+                        "总功率环比",
+                      ].map((name) => (
+                        <th key={name} className="numeric-cell">
                           {name}
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {data.dimension_ranking.map((row, index) => (
-                      <tr key={row.key}>
-                        <td>{index + 1}</td>
-                        <td>{row.name}</td>
-                        <td className="numeric-cell">{row.station_count}</td>
-                        <td className="numeric-cell">{row.connectors}</td>
-                        <td className="numeric-cell">{row.power_kw}</td>
-                        <td className="numeric-cell">
-                          {row.kwh
-                            ?.replace(/(\.\d*?)0+$/, "$1")
-                            .replace(/\.$/, "") ?? "暂无观测"}
-                        </td>
-                        <td>暂无历史数据</td>
-                        <td>暂无历史数据</td>
-                      </tr>
-                    ))}
+                    {constructionRows
+                      .slice(pageStart, pageStart + pageSize)
+                      .map((row, index) => (
+                        <tr key={row.key}>
+                          <td>{pageStart + index + 1}</td>
+                          <td>{row.name}</td>
+                          <td className="numeric-cell">{row.station_count}</td>
+                          <td className="numeric-cell">{row.power_kw}</td>
+                          {[
+                            "场站数同比",
+                            "场站数环比",
+                            "总功率同比",
+                            "总功率环比",
+                          ].map((name) => (
+                            <td key={name} className="numeric-cell">
+                              暂无历史数据
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
                 {!data.dimension_ranking.length && (
                   <p className="empty">当前授权范围暂无场站</p>
                 )}
               </div>
+              {pagination}
               <details className="table-note construction-statistics-note">
                 <summary>查看统计口径</summary>
                 <p className="muted">
-                  场站数、接口数及额定功率来自当前台账。区间电量来自所选日期内的观测。
+                  按当前台账场站数排名，总功率为台账额定功率。
                   场站数和额定功率的同比与环比需有历史快照后计算。
                 </p>
               </details>

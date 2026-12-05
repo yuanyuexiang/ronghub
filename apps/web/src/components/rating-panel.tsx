@@ -807,12 +807,18 @@ export function RatingPanel({
                   {[
                     "申报编号",
                     "类型",
-                    "场站 / 企业",
-                    "最近提交（北京时间）",
+                    ...(role === "operator"
+                      ? ["场站 / 企业"]
+                      : ["场站编号", "场站名称", "运营商"]),
+                    role === "operator"
+                      ? "最近提交（北京时间）"
+                      : "申报时间（北京时间）",
                     "评审分数",
                     role === "operator" ? "星级" : "本次评审星级",
                     ...(role !== "operator" ? ["场站当前有效星级"] : []),
-                    "状态 / 有效期",
+                    ...(role === "operator"
+                      ? ["状态 / 有效期"]
+                      : ["评星状态", "星级有效期至"]),
                     "操作",
                   ].map((h) => (
                     <th
@@ -829,19 +835,21 @@ export function RatingPanel({
                   <tr key={a.id}>
                     <td>RATE-{a.id}</td>
                     <td>{kinds[a.kind]}</td>
-                    <td>
-                      {a.station_name}
-                      <br />
-                      <small className="muted">
-                        {a.operator_name}
-                        {role === "operator" ? ` · 场站 #${a.station_id}` : ""}
-                      </small>
-                      {role !== "operator" && (
-                        <small className="muted rating-station-code">
-                          场站编号 {a.station_code || "未提供"}
+                    {role === "operator" ? (
+                      <td>
+                        {a.station_name}
+                        <br />
+                        <small className="muted">
+                          {a.operator_name} · 场站 #{a.station_id}
                         </small>
-                      )}
-                    </td>
+                      </td>
+                    ) : (
+                      <>
+                        <td>{a.station_code || "未提供"}</td>
+                        <td>{a.station_name}</td>
+                        <td>{a.operator_name}</td>
+                      </>
+                    )}
                     <td>{submissionTime(a.last_submitted_at)}</td>
                     <td className="numeric-cell">
                       {a.calculation.total ?? "待核实"}
@@ -863,10 +871,11 @@ export function RatingPanel({
                       >
                         {statuses[a.status]}
                       </em>
-                      <small className="muted">
-                        {a.valid_until ? ` 至 ${a.valid_until}` : ""}
-                      </small>
+                      {role === "operator" && a.valid_until && (
+                        <small className="muted"> 至 {a.valid_until}</small>
+                      )}
                     </td>
+                    {role !== "operator" && <td>{a.valid_until || "—"}</td>}
                     <td>
                       <div className="record-row-actions">
                         <button

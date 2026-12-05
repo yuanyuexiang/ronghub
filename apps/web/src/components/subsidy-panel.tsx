@@ -555,49 +555,26 @@ export function SubsidyPanel({
                   <col style={{ width: "10%" }} />
                   <col style={{ width: "10%" }} />
                 </colgroup>
-              ) : (
-                <colgroup>
-                  {canBatch && <col style={{ width: "5%" }} />}
-                  <col style={{ width: "9%" }} />
-                  <col
-                    style={{
-                      width: canBatch ? "17%" : "22%",
-                    }}
-                  />
-                  <col style={{ width: "11%" }} />
-                  <col style={{ width: "14%" }} />
-                  <col style={{ width: "8%" }} />
-                  <col style={{ width: "9%" }} />
-                  <col style={{ width: "9%" }} />
-                  <col style={{ width: "9%" }} />
-                  <col style={{ width: "9%" }} />
-                </colgroup>
-              )}
+              ) : null}
               <thead>
                 <tr>
                   {canBatch && <th>选择</th>}
                   {[
-                    isOperator ? "申请编号" : "编号",
+                    "申请编号",
                     ...(isOperator
                       ? ["申请年度", "场站名称", "运营商"]
-                      : ["场站 / 企业", "周期"]),
-                    isOperator
-                      ? "提交时间（北京时间）"
-                      : "最近提交（北京时间）",
+                      : ["场站名称", "运营商", "申请区间"]),
+                    "提交时间（北京时间）",
                     ...(!isOperator
-                      ? ["有效电量", "核算金额", "调整后金额"]
+                      ? ["汇算补贴（元）", "实际补贴（元）"]
                       : []),
-                    isOperator ? "申请状态" : "状态",
+                    "申请状态",
                     "操作",
                   ].map((h) => (
                     <th
                       key={h}
                       className={
-                        h === "有效电量" ||
-                        h === "核算金额" ||
-                        h === "调整后金额"
-                          ? "numeric-cell"
-                          : undefined
+                        h.endsWith("（元）") ? "numeric-cell" : undefined
                       }
                     >
                       {h}
@@ -626,38 +603,25 @@ export function SubsidyPanel({
                       </td>
                     )}
                     <td>SUB-{c.id}</td>
-                    {isOperator ? (
-                      <>
-                        <td>{c.application_year ?? "—"}</td>
-                        <td>{c.station_name}</td>
-                        <td>{c.operator_name}</td>
-                      </>
-                    ) : (
-                      <>
-                        <td>
-                          {c.station_name}
-                          <br />
-                          <small className="muted">
-                            {c.operator_name} · 场站 #{c.station_id}
-                          </small>
-                        </td>
-                        <td>
-                          <span className="subsidy-period-date">
-                            {c.start_date}
-                          </span>
-                          <br />
-                          <span className="subsidy-period-date">
-                            至 {c.end_date}
-                          </span>
-                        </td>
-                      </>
+                    {isOperator && <td>{c.application_year ?? "—"}</td>}
+                    <td>{c.station_name}</td>
+                    <td>{c.operator_name}</td>
+                    {!isOperator && (
+                      <td>
+                        <span className="subsidy-period-date">
+                          {c.start_date}
+                        </span>
+                        <br />
+                        <span className="subsidy-period-date">
+                          至 {c.end_date}
+                        </span>
+                      </td>
                     )}
                     <td>{submissionTime(c.last_submitted_at)}</td>
                     {!isOperator && (
                       <>
-                        <td className="numeric-cell">{c.total_kwh}</td>
-                        <td className="numeric-cell">¥ {c.base_amount}</td>
-                        <td className="numeric-cell">¥ {c.adjusted_amount}</td>
+                        <td className="numeric-cell">{c.base_amount}</td>
+                        <td className="numeric-cell">未留存</td>
                       </>
                     )}
                     <td>

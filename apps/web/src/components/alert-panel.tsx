@@ -71,7 +71,11 @@ export function AlertPanel({
   const canSamples = useCapability("alerts.samples");
   const canAcknowledge = useCapability("alerts.acknowledge");
   const [category] = useBusinessView("");
+  const [configurationView, setConfigurationView] = useState<
+    "station_metric" | "device_charging" | "notifications" | null
+  >(null);
   const sidebarViews = useSidebarViews();
+  const rulesWorkspace = role === "regulator" && currentView === "rules";
   const queue = useBusinessQueue(loadAlertQueue);
   useEffect(() => {
     if (
@@ -216,6 +220,30 @@ export function AlertPanel({
             >
               <strong>{title}</strong>
               <span>{caption}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {rulesWorkspace && (
+        <nav className="alert-category-tabs" aria-label="告警配置分类">
+          {(
+            [
+              ["station_metric", "指标阈值告警"],
+              ["device_charging", "设备充电告警"],
+              ...(manageNotifications
+                ? ([["notifications", "通知配置"]] as const)
+                : []),
+            ] as const
+          ).map(([key, title]) => (
+            <button
+              key={key}
+              type="button"
+              className={configurationView === key ? "primary" : "outline"}
+              aria-pressed={configurationView === key}
+              aria-controls={`${workspaceId}-${key === "notifications" ? "notifications" : "rules"}`}
+              onClick={() => setConfigurationView(key)}
+            >
+              {title}
             </button>
           ))}
         </nav>
@@ -671,9 +699,21 @@ export function AlertPanel({
       <div
         id={`${workspaceId}-rules`}
         className="alert-workspace-pane business-stack"
-        hidden={currentView !== "rules"}
+        hidden={
+          currentView !== "rules" ||
+          (rulesWorkspace && configurationView === "notifications")
+        }
       >
-        <AlertConfiguration key={category} role={role} csrf={csrf} />
+        <AlertConfiguration
+          key={category}
+          role={role}
+          csrf={csrf}
+          selectedCategory={
+            rulesWorkspace && configurationView !== "notifications"
+              ? configurationView
+              : null
+          }
+        />
         <details className="prototype-related">
           <summary>历史阈值规则与样本验证</summary>
           <div className="prototype-related-body">
@@ -910,11 +950,17 @@ export function AlertPanel({
         <div
           id={`${workspaceId}-notifications`}
           className="alert-workspace-pane business-stack"
-          hidden={currentView !== "notifications"}
+          hidden={
+            currentView !== "notifications" &&
+            !(rulesWorkspace && configurationView === "notifications")
+          }
         >
           <AlertNotifications
             csrf={csrf}
-            active={currentView === "notifications"}
+            active={
+              currentView === "notifications" ||
+              (rulesWorkspace && configurationView === "notifications")
+            }
           />
         </div>
       )}

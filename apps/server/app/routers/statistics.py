@@ -121,7 +121,7 @@ def export_analysis(
     operator_id: int | None = Query(None, ge=1, le=2147483647),
     granularity: str = "month",
     dimension: str = "station",
-    layout: Literal["period", "ranking"] = "period",
+    layout: Literal["period", "ranking", "construction"] = "period",
 ):
     if user.role not in {"regulator", "operator"}:
         raise HTTPException(403, "当前角色无权导出电量分析")
@@ -132,7 +132,32 @@ def export_analysis(
     ).model_dump()
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    if layout == "ranking":
+    if layout == "construction":
+        if dimension not in {"district", "operator"}:
+            raise HTTPException(422, "建站统计请选择区域或运营商维度")
+        rankings = sorted(data["dimension_ranking"], key=lambda row: -row["station_count"])
+        writer.writerow(
+            [
+                "排名",
+                "区域名称" if dimension == "district" else "运营商名称",
+                "场站数",
+                "总功率（kW）",
+                "场站数同比",
+                "场站数环比",
+                "总功率同比",
+                "总功率环比",
+            ]
+        )
+        for index, row in enumerate(rankings, 1):
+            writer.writerow(
+                [
+                    csv_cell(value)
+                    for value in [index, row["name"], row["station_count"], row["power_kw"]]
+                ]
+                + ["暂无历史数据"] * 4
+            )
+        filename = "ronghub-construction-statistics.csv"
+    elif layout == "ranking":
         rankings = data["dimension_ranking"]
         if len(rankings) > 10000:
             raise HTTPException(422, "统计分组超过10000条，请缩小查询范围")
@@ -213,7 +238,11 @@ def export_analysis(
             user_id=user.id,
             action="statistics.export",
             detail={
-                "kind": "energy_ranking" if layout == "ranking" else "period_analysis",
+                "kind": {
+                    "construction": "construction_statistics",
+                    "ranking": "energy_ranking",
+                    "period": "period_analysis",
+                }[layout],
                 "start_date": str(start_date),
                 "end_date": str(end_date),
                 "district": district,

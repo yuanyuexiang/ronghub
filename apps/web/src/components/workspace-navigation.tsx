@@ -159,7 +159,13 @@ export function workspaceNavigation(
         item("补贴管理", "补贴规则配置", "policies"),
         item("补贴管理", "电量数据", "energy"),
         ...(has("orders.read") && has("statistics.read")
-          ? [item("统计分析", "运营商充电及补贴统计分析", "combined")]
+          ? [
+              item(
+                "补贴管理",
+                "运营商充电及补贴统计分析",
+                "statistics.analysis",
+              ),
+            ]
           : []),
         {
           ...item("补贴管理", "补贴统计", undefined, [
@@ -297,6 +303,15 @@ export function auxiliaryNavigation(
   const entries = menu
     .filter((tab) => !primary.has(tab))
     .map((tab) => item(tab, names[tab] ?? tab));
+  if (
+    role === "regulator" &&
+    menu.includes("统计分析") &&
+    ["orders.read", "subsidy.read", "statistics.read"].every((permission) =>
+      permissions.includes(permission),
+    )
+  ) {
+    entries.push(item("统计分析", "充电与补贴报表", "combined"));
+  }
   if (role === "operator") {
     if (menu.includes("工作台"))
       entries.push(item("工作台", "经营观测与接入记录", "operations"));

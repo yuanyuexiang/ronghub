@@ -48,12 +48,21 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
     await expect(
       page.getByText("第1页 · 共26条", { exact: true }),
     ).toBeVisible();
-    await page.getByLabel(`选择草稿 ${ids[25]}`, { exact: true }).check();
-    await page.getByRole("button", { name: "下一页", exact: true }).click();
-    await page.getByLabel(`选择草稿 ${ids[0]}`, { exact: true }).check();
+    const first = page.getByRole("row").filter({
+      has: page.getByLabel(`选择草稿 ${ids[25]}`, { exact: true }),
+    });
+    await first.getByRole("button", { name: "修改", exact: true }).click();
+    await expect(page.getByLabel("内容标题", { exact: true })).toHaveValue(
+      fixture.name,
+    );
     await page
-      .getByRole("button", { name: "批量发布草稿", exact: true })
+      .getByRole("button", { name: "取消正文编辑", exact: true })
       .click();
+    await page.getByLabel(`选择草稿 ${ids[25]}`, { exact: true }).check();
+    await page.getByLabel("跳转页码", { exact: true }).fill("3");
+    await page.getByRole("button", { name: "前往", exact: true }).click();
+    await page.getByLabel(`选择草稿 ${ids[0]}`, { exact: true }).check();
+    await page.getByRole("button", { name: "批量推送", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "批量操作确认" }),
     ).toContainText("共2份");
@@ -76,13 +85,14 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       .getByRole("button", { name: "确认删除所选草稿", exact: true })
       .click();
     await expect(
-      page.getByText("第2页 · 共25条", { exact: true }),
+      page.getByText("第3页 · 共25条", { exact: true }),
     ).toBeVisible();
     await page.getByLabel("显示已删除内容", { exact: true }).check();
     await expect(
       page.getByText("第1页 · 共26条", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "下一页", exact: true }).click();
+    await page.getByLabel("跳转页码", { exact: true }).fill("3");
+    await page.getByRole("button", { name: "前往", exact: true }).click();
     const deleted = page.getByRole("row").filter({
       has: page.getByRole("cell", { name: `POST-${ids[1]}`, exact: true }),
     });

@@ -19,6 +19,7 @@ BUSINESS = {
     "operating": "运营中",
     "decommissioned": "已核销",
 }
+ACCESS_REVIEW = {"submitted": "待审核", "rejected": "已驳回"}
 KINDS = {"charging": "充电站", "swapping": "换电站", "mixed": "充换电混合", "unknown": "类型未提供"}
 RUNTIME = {
     "available": "有空闲接口",
@@ -73,6 +74,7 @@ def csv_response(values):
             "未落点原因",
             "最近同步时间（北京时间）",
             "数据环境",
+            "接入状态",
         ]
     )
     for value in values:
@@ -109,6 +111,9 @@ def csv_response(values):
                     REASONS.get(item.unplottable_reason, item.unplottable_reason),
                     beijing(item.synced_at),
                     "演示环境" if settings.demo_mode else "接口观测数据",
+                    "已接入"
+                    if item.status in {"access_approved", "accepted", "operating", "decommissioned"}
+                    else ACCESS_REVIEW.get(item.latest_access_status, "待接入"),
                 ]
             ]
         )

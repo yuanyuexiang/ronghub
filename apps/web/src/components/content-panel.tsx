@@ -7,6 +7,7 @@ import {
   type LeaveGuardRegistrar,
 } from "./business-workspace";
 import { usePageRefresh } from "./page-refresh";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { NoticeRecords } from "./notice-records";
 import { OperatorNotices } from "./operator-notices";
 import { NoticeRecipients } from "./notice-recipients";
@@ -82,6 +83,18 @@ const empty = {
   operator_id: "",
   recipient_ids: [] as number[],
 };
+type PublicationFilters = {
+  publish_state: "" | "pending" | "published" | "withdrawn";
+  published_from: string;
+  published_to: string;
+  replied: string;
+};
+const noPublicationFilters: PublicationFilters = {
+  publish_state: "",
+  published_from: "",
+  published_to: "",
+  replied: "",
+};
 export function ContentPanel({
   role,
   csrf,
@@ -101,6 +114,7 @@ export function ContentPanel({
   const canExport = useCapability("content.export");
   const canManage = useCapability("content.manage") && globalScope,
     canReply = useCapability("content.reply");
+  const draftBaseline = useRef(JSON.stringify(empty));
   const [items, setItems] = useState<Article[]>([]),
     [operators, setOperators] = useState<{ id: number; name: string }[]>([]),
     [draft, setDraft] = useState(empty),
@@ -108,6 +122,7 @@ export function ContentPanel({
     [showForm, setShowForm] = useState(false),
     [manage, setManage] = useState(canManage && role === "regulator"),
     [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(role === "regulator" ? 10 : 20),
     [total, setTotal] = useState(0),
     [q, setQ] = useState(""),
     [appliedQ, setAppliedQ] = useState(""),
@@ -139,6 +154,19 @@ export function ContentPanel({
   const operatorNotice = role === "operator" && contentView === "notice";
   const noticeManagement =
     role === "regulator" && canManage && manage && contentView === "notice";
+  const publicationManagement = manage && contentView === "information";
+  const [publicationDraft, setPublicationDraft] =
+    useState(noPublicationFilters);
+  const [publicationFilters, setPublicationFilters] =
+    useState(noPublicationFilters);
+  const publicationQuery = {
+    publish_state: publicationFilters.publish_state || undefined,
+    published_from: publicationFilters.published_from || undefined,
+    published_to: publicationFilters.published_to || undefined,
+    replied: publicationFilters.replied
+      ? publicationFilters.replied === "true"
+      : undefined,
+  };
   const [kindFilter, setKindFilter] = useState<
     | ""
     | "announcement"
@@ -211,9 +239,11 @@ export function ContentPanel({
           query: {
             manage,
             page,
+            page_size: pageSize,
             q: appliedQ,
             include_deleted: includeDeleted,
             kind: kindFilter,
+            ...publicationQuery,
           },
         },
         signal: controller.signal,
@@ -222,7 +252,7 @@ export function ContentPanel({
       if (sequence !== listSequence.current || controller.signal.aborted)
         return;
       if (!data) throw new Error(apiError(error, "内容列表读取失败"));
-      const last = Math.max(1, Math.ceil(data.total / 20));
+      const last = Math.max(1, Math.ceil(data.total / data.page_size));
       if (page > last) {
         preservedPage.current = {
           page: last,
@@ -284,6 +314,26 @@ export function ContentPanel({
     setReplyPhone("");
     setReplyFiles([]);
     setPublishAt("");
+  }
+  function editDraft(article: Detail) {
+    if (article.status !== "draft") throw Error("内容状态已变化，请刷新列表");
+    const value = {
+      kind: article.kind,
+      portal_public: article.portal_public,
+      title: article.title,
+      body: article.body,
+      rich_document: article.rich_document ?? null,
+      audience: article.kind === "notice" ? "operator" : article.audience,
+      recipient_ids:
+        article.recipient_ids ??
+        (article.operator_id ? [article.operator_id] : []),
+      operator_id: article.operator_id ? String(article.operator_id) : "",
+    };
+    draftBaseline.current = JSON.stringify(value);
+    setEditing(article);
+    setDraft(value);
+    setDraftAssets(article.attachments);
+    setShowForm(true);
   }
   async function assetChanged() {
     if (!editing) return;
@@ -348,7 +398,15 @@ export function ContentPanel({
     )
       return;
     setDetail(null);
-  }, [manage, page, appliedQ, includeDeleted, kindFilter]);
+  }, [
+    manage,
+    page,
+    appliedQ,
+    includeDeleted,
+    kindFilter,
+    publicationFilters,
+    pageSize,
+  ]);
   useEffect(() => {
     if (operatorNotice) return;
     load().catch((e) => setError(e.message));
@@ -360,7 +418,9 @@ export function ContentPanel({
     operatorNotice,
     manage,
     page,
+    pageSize,
     appliedQ,
+    publicationFilters,
     includeDeleted,
     kindFilter,
     pageRefreshRevision,
@@ -449,10 +509,6 @@ export function ContentPanel({
       await open(detail.id);
     });
   }
-  const draftBaseline = useRef(JSON.stringify(empty));
-  useEffect(() => {
-    if (showForm) draftBaseline.current = JSON.stringify(draft);
-  }, [showForm]);
   const workspaceRef = useRecordFocus(
     showForm ? -1 : detail?.id,
     showRecipientRecords ? "notice-replies" : undefined,
@@ -747,7 +803,9 @@ export function ContentPanel({
         <section className="content-batch-confirm" aria-label="批量操作确认">
           <h3>
             {batchPending.action === "publish"
-              ? "确认批量发布"
+              ? noticeManagement
+                ? "确认推送通知"
+                : "确认批量发布"
               : "确认删除草稿"}
           </h3>
           <p>
@@ -777,7 +835,10 @@ export function ContentPanel({
           <button
             className="outline"
             disabled={busy}
-            onClick={() => setBatchPending(null)}
+            onClick={() => {
+              setBatchPending(null);
+              setBatchAt("");
+            }}
           >
             取消批量操作
           </button>
@@ -816,6 +877,7 @@ export function ContentPanel({
                   onClick={() => {
                     if (!canLeave()) return;
                     setManage(true);
+                    draftBaseline.current = JSON.stringify(newDraft);
                     setDraft(newDraft);
                     setEditing(null);
                     setShowForm(true);
@@ -841,6 +903,8 @@ export function ContentPanel({
                 onClick={() => {
                   if (!canLeave()) return;
                   setManage(!manage);
+                  setPublicationDraft(noPublicationFilters);
+                  setPublicationFilters(noPublicationFilters);
                   setPage(1);
                 }}
               >
@@ -853,10 +917,9 @@ export function ContentPanel({
           className="search content-list-filters"
           onSubmit={(e) => {
             e.preventDefault();
-            if (page !== 1 || appliedQ !== q) {
-              setAppliedQ(q);
-              setPage(1);
-            } else run(load);
+            setAppliedQ(q);
+            setPublicationFilters({ ...publicationDraft });
+            setPage(1);
           }}
         >
           <label>
@@ -898,9 +961,93 @@ export function ContentPanel({
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          {(publicationManagement || noticeManagement) && (
+            <>
+              <label>
+                {noticeManagement ? "推送状态" : "发布状态"}
+                <select
+                  aria-label={noticeManagement ? "推送状态" : "发布状态"}
+                  value={publicationDraft.publish_state}
+                  onChange={(event) =>
+                    setPublicationDraft({
+                      ...publicationDraft,
+                      publish_state: event.target
+                        .value as PublicationFilters["publish_state"],
+                    })
+                  }
+                >
+                  <option value="">全部</option>
+                  <option value="pending">
+                    {noticeManagement ? "待推送" : "待发布"}
+                  </option>
+                  <option value="published">
+                    {noticeManagement ? "已推送" : "已发布"}
+                  </option>
+                  <option value="withdrawn">已撤下</option>
+                </select>
+              </label>
+              {noticeManagement && (
+                <label>
+                  运营商回复状态
+                  <select
+                    aria-label="运营商回复状态"
+                    value={publicationDraft.replied}
+                    onChange={(event) =>
+                      setPublicationDraft({
+                        ...publicationDraft,
+                        replied: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="">全部</option>
+                    <option value="true">已回复</option>
+                    <option value="false">未回复</option>
+                  </select>
+                </label>
+              )}
+              {(
+                [
+                  ["published_from", "开始日期"],
+                  ["published_to", "结束日期"],
+                ] as const
+              ).map(([field, label]) => (
+                <label key={field}>
+                  {noticeManagement ? "推送" : "发布"}
+                  {label}
+                  <input
+                    type="date"
+                    value={publicationDraft[field]}
+                    onChange={(event) =>
+                      setPublicationDraft({
+                        ...publicationDraft,
+                        [field]: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </>
+          )}
           <button type="submit" className="primary">
             查询内容
           </button>
+          {(publicationManagement || noticeManagement) && (
+            <button
+              type="button"
+              className="outline"
+              onClick={() => {
+                setQ("");
+                setAppliedQ("");
+                setKindFilter(noticeManagement ? "notice" : "information");
+                setIncludeDeleted(false);
+                setPublicationDraft(noPublicationFilters);
+                setPublicationFilters({ ...noPublicationFilters });
+                setPage(1);
+              }}
+            >
+              重置筛选
+            </button>
+          )}
         </form>
         {error && (
           <p className="error" role="alert">
@@ -938,7 +1085,7 @@ export function ContentPanel({
                   })
                 }
               >
-                批量发布草稿
+                {noticeManagement ? "批量推送" : "批量发布草稿"}
               </button>
             )}
             {canDelete && (
@@ -970,7 +1117,16 @@ export function ContentPanel({
             {canExport && !listLoading && (
               <a
                 className="outline"
-                href={`/api/v1/content/export?${new URLSearchParams({ q: appliedQ, include_deleted: String(includeDeleted), kind: kindFilter })}`}
+                href={`/api/v1/content/export?${new URLSearchParams({
+                  q: appliedQ,
+                  include_deleted: String(includeDeleted),
+                  kind: kindFilter,
+                  ...Object.fromEntries(
+                    Object.entries(publicationFilters).filter(
+                      ([, value]) => value,
+                    ),
+                  ),
+                })}`}
               >
                 导出当前查询内容元数据
               </a>
@@ -1042,7 +1198,11 @@ export function ContentPanel({
                           : ["draft", "published"].includes(a.status)
                             ? "待推送"
                             : statuses[a.status]
-                        : statuses[a.status]}
+                        : publicationManagement &&
+                            (a.status === "draft" ||
+                              (a.status === "published" && !sent))
+                          ? "待发布"
+                          : statuses[a.status]}
                     </td>
                     <td>
                       {a.published_at &&
@@ -1073,13 +1233,61 @@ export function ContentPanel({
                       </>
                     )}
                     <td>
-                      <button
-                        className="outline"
-                        disabled={busy || showForm}
-                        onClick={() => run(() => open(a.id))}
-                      >
-                        查看内容
-                      </button>
+                      <div className="record-row-actions">
+                        <button
+                          className="outline"
+                          disabled={busy || showForm}
+                          onClick={() => run(() => open(a.id))}
+                        >
+                          查看内容
+                        </button>
+                        {(publicationManagement || noticeManagement) &&
+                          a.status === "draft" && (
+                            <>
+                              {canEdit && (
+                                <button
+                                  className="outline"
+                                  disabled={busy || !!batchPending}
+                                  onClick={() =>
+                                    run(async () =>
+                                      editDraft(await getDetail(a.id)),
+                                    )
+                                  }
+                                >
+                                  修改
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  className="outline"
+                                  disabled={busy || !!batchPending}
+                                  onClick={() =>
+                                    setBatchPending({
+                                      action: "delete",
+                                      items: [{ id: a.id, version: a.version }],
+                                    })
+                                  }
+                                >
+                                  删除
+                                </button>
+                              )}
+                              {noticeManagement && canPublish && (
+                                <button
+                                  className="outline"
+                                  disabled={busy || !!batchPending}
+                                  onClick={() =>
+                                    setBatchPending({
+                                      action: "publish",
+                                      items: [{ id: a.id, version: a.version }],
+                                    })
+                                  }
+                                >
+                                  推送
+                                </button>
+                              )}
+                            </>
+                          )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1091,7 +1299,7 @@ export function ContentPanel({
         <div className="business-form">
           <button
             className="outline"
-            disabled={page <= 1 || busy}
+            disabled={page <= 1 || busy || listLoading}
             onClick={() => setPage(page - 1)}
           >
             上一页
@@ -1101,11 +1309,24 @@ export function ContentPanel({
           </span>
           <button
             className="outline"
-            disabled={page * 20 >= total || busy}
+            disabled={page * pageSize >= total || busy || listLoading}
             onClick={() => setPage(page + 1)}
           >
             下一页
           </button>
+          {(publicationManagement || noticeManagement) && (
+            <PageSizeAndJump
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              busy={busy || listLoading}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          )}
         </div>
       </section>
       {noticeManagement && (
@@ -1498,28 +1719,7 @@ export function ContentPanel({
                       <button
                         className="outline"
                         disabled={busy}
-                        onClick={() => {
-                          setEditing(detail);
-                          setDraft({
-                            kind: detail.kind,
-                            portal_public: detail.portal_public,
-                            title: detail.title,
-                            body: detail.body,
-                            rich_document: detail.rich_document ?? null,
-                            audience:
-                              detail.kind === "notice"
-                                ? "operator"
-                                : detail.audience,
-                            recipient_ids:
-                              detail.recipient_ids ??
-                              (detail.operator_id ? [detail.operator_id] : []),
-                            operator_id: detail.operator_id
-                              ? String(detail.operator_id)
-                              : "",
-                          });
-                          setDraftAssets(detail.attachments);
-                          setShowForm(true);
-                        }}
+                        onClick={() => editDraft(detail)}
                       >
                         编辑草稿正文
                       </button>

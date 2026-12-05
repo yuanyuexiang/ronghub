@@ -1,5 +1,6 @@
 "use client";
 import { StationDirectory } from "./station-directory";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { StationDetail } from "./station-detail";
 import { useBusinessView } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
@@ -126,6 +127,8 @@ export function ApplicationPanel({
   const [queueOpen, setQueueOpen] = useState(applicationView === "queue");
   const showDirectory = stationWorkflow && !queueOpen;
   const progressOnly = role === "operator" && applicationView === "progress";
+  const operatorIntake = role === "operator" && !progressOnly;
+  const [pageSize, setPageSize] = useState(operatorIntake ? 10 : 20);
   const canCreate = useCapability("applications.create"),
     canEdit = useCapability("applications.edit"),
     canMaterials = useCapability("applications.materials"),
@@ -225,13 +228,13 @@ export function ApplicationPanel({
           query: {
             ...applicationFilters(target),
             page: target.page,
-            page_size: 20,
+            page_size: pageSize,
           },
         },
       });
       if (sequence !== listSequence.current) return;
       if (!data) throw new Error(apiError(error, "申请加载失败"));
-      const lastPage = Math.max(1, Math.ceil(data.total / 20));
+      const lastPage = Math.max(1, Math.ceil(data.total / data.page_size));
       if (target.page > lastPage) {
         setQuery({ ...target, page: lastPage });
         return;
@@ -273,7 +276,7 @@ export function ApplicationPanel({
     return () => {
       ++listSequence.current;
     };
-  }, [query, pageRefreshRevision, showDirectory]);
+  }, [query, pageSize, pageRefreshRevision, showDirectory]);
   function search(event: FormEvent) {
     event.preventDefault();
     if (busy || materialBusy || editorBusy) return;
@@ -392,6 +395,7 @@ export function ApplicationPanel({
         <div className="record-pane" hidden={!showDirectory}>
           <StationDirectory
             onOpen={setProfileStation}
+            multidimensional
             actionMode={operation ? "operation" : "access"}
             actions={
               <button
@@ -680,9 +684,10 @@ export function ApplicationPanel({
                   {[
                     "申请编号",
                     role === "operator" ? "场站名称" : "场站 / 地址",
+                    ...(operatorIntake ? ["场站地址", "运营商"] : []),
                     "申请类型",
                     role === "operator" ? "申请状态" : "状态",
-                    "当前上传材料",
+                    operatorIntake ? "申请资料" : "当前上传材料",
                     role === "operator"
                       ? "提交时间（北京）"
                       : "最近提交时间（北京）",
@@ -709,6 +714,12 @@ export function ApplicationPanel({
                         </>
                       )}
                     </td>
+                    {operatorIntake && (
+                      <>
+                        <td>{a.station_address || "未提供"}</td>
+                        <td>{a.operator_name}</td>
+                      </>
+                    )}
                     <td>{kinds[a.kind]}</td>
                     <td>
                       <em
@@ -779,12 +790,25 @@ export function ApplicationPanel({
                 materialBusy ||
                 editorBusy ||
                 listLoading ||
-                query.page * 20 >= total
+                query.page * pageSize >= total
               }
               onClick={() => setQuery({ ...query, page: query.page + 1 })}
             >
               申请下一页
             </button>
+            {operatorIntake && (
+              <PageSizeAndJump
+                page={query.page}
+                pageSize={pageSize}
+                total={total}
+                busy={busy || materialBusy || editorBusy || listLoading}
+                onPageChange={(page) => setQuery({ ...query, page })}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setQuery({ ...query, page: 1 });
+                }}
+              />
+            )}
           </div>
         </div>
         {detail && (

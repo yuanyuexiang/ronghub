@@ -30,7 +30,21 @@ def mappable():
     )
 
 
-def query(db, user, filters, include_overview=False):
+def latest_access_status():
+    return (
+        select(StationApplication.status)
+        .where(
+            StationApplication.station_id == Station.id,
+            StationApplication.operator_id == Station.operator_id,
+            StationApplication.kind == "access",
+        )
+        .order_by(StationApplication.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
+def query(db, user, filters, include_overview=False, include_access_status=False):
     counts = (
         select(
             Equipment.station_id.label("station_id"),
@@ -82,6 +96,9 @@ def query(db, user, filters, include_overview=False):
     )
     capabilities = permissions(db, user)
     can_review = "applications.read" in capabilities
+    access_status = latest_access_status() if can_review else null()
+    if include_access_status:
+        stmt = stmt.add_columns(access_status.label("latest_access_status"))
     operation_state = filters.get("operation_state")
     if operation_state in {"pending_review", "rejected"} and not can_review:
         raise HTTPException(403, "当前账号无权查看场站接入审核状态")
@@ -91,24 +108,13 @@ def query(db, user, filters, include_overview=False):
             (Station.site_state == "constructing", "constructing"),
         ]
         if can_review:
-            latest_access_status = (
-                select(StationApplication.status)
-                .where(
-                    StationApplication.station_id == Station.id,
-                    StationApplication.operator_id == Station.operator_id,
-                    StationApplication.kind == "access",
-                )
-                .order_by(StationApplication.id.desc())
-                .limit(1)
-                .scalar_subquery()
-            )
             states[1:1] = [
                 (
-                    and_(Station.status == "pending", latest_access_status == "submitted"),
+                    and_(Station.status == "pending", access_status == "submitted"),
                     "pending_review",
                 ),
                 (
-                    and_(Station.status == "pending", latest_access_status == "rejected"),
+                    and_(Station.status == "pending", access_status == "rejected"),
                     "rejected",
                 ),
             ]
@@ -213,7 +219,7 @@ def count(db, stmt):
 
 
 def list_query(db, user, filters, bounds, location):
-    stmt = query(db, user, filters)
+    stmt = query(db, user, filters, include_access_status=True)
     if location == "view":
         return in_view(stmt, bounds)
     if location == "mapped":
@@ -243,6 +249,7 @@ def output(row):
         "operator_name": row.operator_name,
         "address": station.address,
         "status": station.status,
+        "latest_access_status": getattr(row, "latest_access_status", None),
         "station_type": station.station_type,
         "usage_type": station.usage_type,
         "construction_site": station.construction_site,

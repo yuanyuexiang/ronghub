@@ -48,15 +48,18 @@ function initial() {
 export function AlertConfiguration({
   role,
   csrf,
+  selectedCategory,
 }: {
   role: string;
   csrf: string;
+  selectedCategory?: "station_metric" | "device_charging" | null;
 }) {
   const [workspaceView] = useBusinessView("");
+  const category = selectedCategory ?? workspaceView;
   const kindGroup =
-    workspaceView === "station_metric"
+    category === "station_metric"
       ? "station"
-      : workspaceView === "device_charging"
+      : category === "device_charging"
         ? "device"
         : undefined;
   const newForm = () => ({

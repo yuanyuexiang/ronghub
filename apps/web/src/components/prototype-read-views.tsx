@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { useCapability } from "./permissions";
 function useRead<T>(
   query: object,
@@ -45,11 +46,15 @@ function Pages({
   total,
   onChange,
   disabled,
+  pageSize = 20,
+  onPageSizeChange,
 }: {
   page: number;
   total: number;
   onChange: (page: number) => void;
   disabled: boolean;
+  pageSize?: number;
+  onPageSizeChange?: (pageSize: number) => void;
 }) {
   return (
     <div className="publication-pagination">
@@ -65,11 +70,21 @@ function Pages({
       </span>
       <button
         className="outline"
-        disabled={disabled || page * 20 >= total}
+        disabled={disabled || page * pageSize >= total}
         onClick={() => onChange(page + 1)}
       >
         下一页
       </button>
+      {onPageSizeChange && (
+        <PageSizeAndJump
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          busy={disabled}
+          onPageChange={onChange}
+          onPageSizeChange={onPageSizeChange}
+        />
+      )}
     </div>
   );
 }
@@ -103,7 +118,12 @@ export function MonitoringWorkspace() {
       district: "",
       element: "operating",
     }),
-    [query, setQuery] = useState({ ...draft, page: 1, refresh: 0 }),
+    [query, setQuery] = useState({
+      ...draft,
+      page: 1,
+      pageSize: 10,
+      refresh: 0,
+    }),
     [auto, setAuto] = useState(false),
     [exportError, setExportError] = useState(""),
     [exporting, setExporting] = useState(false);
@@ -118,16 +138,27 @@ export function MonitoringWorkspace() {
     query,
     (signal) =>
       typedApi.GET("/api/v1/page-views/monitoring", {
-        params: { query: { ...query, element, page_size: 20 } },
+        params: {
+          query: {
+            q: query.q,
+            district: query.district,
+            element,
+            page: query.page,
+            page_size: query.pageSize,
+          },
+        },
         signal,
         cache: "no-store",
       }),
   );
   useEffect(() => {
-    if (data && query.page > Math.max(1, Math.ceil(data.total / 20)))
+    if (
+      data &&
+      query.page > Math.max(1, Math.ceil(data.total / data.page_size))
+    )
       setQuery((q) => ({
         ...q,
-        page: Math.max(1, Math.ceil(data.total / 20)),
+        page: Math.max(1, Math.ceil(data.total / data.page_size)),
       }));
   }, [data, query.page]);
   useEffect(() => {
@@ -189,7 +220,7 @@ export function MonitoringWorkspace() {
           className="prototype-query"
           onSubmit={(e) => {
             e.preventDefault();
-            setQuery({ ...draft, page: 1, refresh: 0 });
+            setQuery({ ...query, ...draft, page: 1 });
           }}
         >
           <label>
@@ -232,7 +263,7 @@ export function MonitoringWorkspace() {
             onClick={() => {
               const reset = { q: "", district: "", element: "operating" };
               setDraft(reset);
-              setQuery({ ...reset, page: 1, refresh: 0 });
+              setQuery({ ...query, ...reset, page: 1 });
             }}
           >
             重置监控
@@ -255,6 +286,7 @@ export function MonitoringWorkspace() {
               <tr>
                 {[
                   "场站名称",
+                  "所属区域",
                   "要素类别",
                   "设备名称 / 编码",
                   "枪口编码",
@@ -273,6 +305,7 @@ export function MonitoringWorkspace() {
                     {row.station_name}
                     <small>{row.operator_name}</small>
                   </td>
+                  <td>{row.district || "未提供"}</td>
                   <td>运营设备</td>
                   <td>
                     {row.equipment_name}
@@ -315,9 +348,13 @@ export function MonitoringWorkspace() {
         )}
         <Pages
           page={query.page}
+          pageSize={query.pageSize}
           total={data?.total ?? 0}
           disabled={loading}
           onChange={(page) => setQuery({ ...query, page })}
+          onPageSizeChange={(pageSize) =>
+            setQuery({ ...query, pageSize, page: 1 })
+          }
         />
       </section>
     </div>
@@ -327,12 +364,13 @@ export function DailyEnergyWorkspace() {
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Shanghai",
   }).format(new Date());
-  const [draft, setDraft] = useState({
-      start_date: today.slice(0, 8) + "01",
-      end_date: today,
-      source: "",
-    }),
-    [query, setQuery] = useState({ ...draft, page: 1 });
+  const initial = {
+    start_date: today.slice(0, 8) + "01",
+    end_date: today,
+    source: "",
+  };
+  const [draft, setDraft] = useState(initial),
+    [query, setQuery] = useState({ ...initial, page: 1, page_size: 10 });
   const canExport = useCapability("subsidy.export");
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState("");
@@ -340,16 +378,19 @@ export function DailyEnergyWorkspace() {
     query,
     (signal) =>
       typedApi.GET("/api/v1/page-views/daily-energy", {
-        params: { query: { ...query, page_size: 20 } },
+        params: { query },
         signal,
         cache: "no-store",
       }),
   );
   useEffect(() => {
-    if (data && query.page > Math.max(1, Math.ceil(data.total / 20)))
+    if (
+      data &&
+      query.page > Math.max(1, Math.ceil(data.total / data.page_size))
+    )
       setQuery((q) => ({
         ...q,
-        page: Math.max(1, Math.ceil(data.total / 20)),
+        page: Math.max(1, Math.ceil(data.total / data.page_size)),
       }));
   }, [data, query.page]);
   async function download() {
@@ -357,7 +398,13 @@ export function DailyEnergyWorkspace() {
     setExportError("");
     try {
       const r = await typedApi.GET("/api/v1/page-views/daily-energy/export", {
-        params: { query },
+        params: {
+          query: {
+            start_date: query.start_date,
+            end_date: query.end_date,
+            source: query.source,
+          },
+        },
         parseAs: "blob",
       });
       if (!r.data) throw Error(apiError(r.error, "导出失败"));
@@ -381,7 +428,7 @@ export function DailyEnergyWorkspace() {
           className="prototype-query"
           onSubmit={(e) => {
             e.preventDefault();
-            setQuery({ ...draft, page: 1 });
+            setQuery({ ...query, ...draft, page: 1 });
           }}
         >
           <label>
@@ -417,6 +464,17 @@ export function DailyEnergyWorkspace() {
           </label>
           <button className="primary" disabled={loading}>
             查询日汇总
+          </button>
+          <button
+            type="button"
+            className="outline"
+            disabled={loading}
+            onClick={() => {
+              setDraft(initial);
+              setQuery({ ...query, ...initial, page: 1 });
+            }}
+          >
+            重置筛选
           </button>
           {canExport && (
             <button
@@ -457,9 +515,13 @@ export function DailyEnergyWorkspace() {
         )}
         <Pages
           page={query.page}
+          pageSize={query.page_size}
           total={data?.total ?? 0}
           disabled={loading}
           onChange={(page) => setQuery({ ...query, page })}
+          onPageSizeChange={(page_size) =>
+            setQuery({ ...query, page_size, page: 1 })
+          }
         />
       </section>
     </div>

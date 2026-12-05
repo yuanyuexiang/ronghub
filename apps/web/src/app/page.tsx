@@ -968,7 +968,7 @@ export default function Home() {
                     has("stations.read")) ? (
                   <StationDirectory
                     onOpen={setDetailId}
-                    multidimensional={me.role === "association" && tab === "场站台账"}
+                    multidimensional={tab === "场站台账"}
                     actionMode={me.role === "operator" ? "operator" : undefined}
                     onApplication={
                       me.role === "operator"

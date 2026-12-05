@@ -876,6 +876,26 @@ select {
   padding: 0 24px 24px;
   flex-wrap: wrap;
 }
+.page-size-control,
+.page-jump-control label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.page-size-control select {
+  min-width: 104px;
+}
+.page-jump-control {
+  align-items: end;
+  margin: 0;
+}
+.business-form :is(.page-size-control, .page-jump-control label) {
+  min-width: 0;
+}
+.page-jump-control input {
+  width: 72px;
+  min-width: 0;
+}
 .report-download {
   color: inherit;
   text-decoration: none;

@@ -17,6 +17,7 @@ class MapStation(BaseModel):
     operator_name: str
     address: str
     status: str
+    latest_access_status: str | None = None
     station_type: str
     usage_type: str
     construction_site: str

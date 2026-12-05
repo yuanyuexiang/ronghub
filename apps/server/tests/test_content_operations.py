@@ -1,6 +1,7 @@
 import csv
 import io
 import secrets
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, insert, select
@@ -62,6 +63,11 @@ def test_batch_versions_atomic_publication_soft_delete_and_metadata_export(
         matched = reg.get("/api/v1/content", params={**base_query, "kind": "notice"})
         assert matched.status_code == 200 and matched.json()["total"] == 2
         assert all(item["kind"] == "notice" for item in matched.json()["items"])
+        pending = {**base_query, "kind": "notice", "publish_state": "pending"}
+        first_page = reg.get("/api/v1/content", params={**pending, "page_size": 1})
+        assert first_page.json()["total"] == 2
+        assert len(first_page.json()["items"]) == 1
+        assert reg.get("/api/v1/content", params={**pending, "replied": False}).json()["total"] == 0
         assert (
             reg.get("/api/v1/content", params={**base_query, "kind": "news"}).json()["total"] == 0
         )
@@ -128,6 +134,28 @@ def test_batch_versions_atomic_publication_soft_delete_and_metadata_export(
         published = reg.post(url, headers=headers[0], json={"action": "publish", "items": [b, a]})
         assert published.status_code == 200, published.text
         assert published.json()["total"] == 2
+        publication_day = now().astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        sent = {
+            **pending,
+            "publish_state": "published",
+            "published_from": publication_day,
+            "published_to": publication_day,
+        }
+        assert reg.get("/api/v1/content", params=sent).json()["total"] == 2
+        response = own.post(
+            f"/api/v1/content/{a['id']}/replies",
+            json={"body": "收到通知"},
+            headers=headers[1],
+        )
+        assert response.status_code == 201, response.text
+        for replied, expected in [(True, a["id"]), (False, b["id"])]:
+            criteria = {**sent, "replied": replied}
+            result = reg.get("/api/v1/content", params=criteria).json()
+            assert result["total"] == 1
+            assert result["items"][0]["id"] == expected
+            exported = reg.get("/api/v1/content/export", params=criteria)
+            records = list(csv.reader(io.StringIO(exported.text.lstrip("\ufeff"))))
+            assert [int(row[0]) for row in records[1:]] == [expected]
         assert (
             reg.post(
                 url, headers=headers[0], json={"action": "publish", "items": [a, b]}

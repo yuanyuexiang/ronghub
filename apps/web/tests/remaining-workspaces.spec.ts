@@ -93,11 +93,11 @@ test("construction statistics request actual server dimensions", async ({
   await expect(statistics.getByRole("table")).toBeVisible();
   await expect(statistics.getByLabel("统计排名维度")).toHaveCount(0);
   await expect(
-    statistics.getByText("场站数、接口数及额定功率", { exact: false }),
+    statistics.getByText("按当前台账场站数排名", { exact: false }),
   ).toBeHidden();
   await statistics.getByText("查看统计口径", { exact: true }).click();
   await expect(
-    statistics.getByText("场站数、接口数及额定功率", { exact: false }),
+    statistics.getByText("按当前台账场站数排名", { exact: false }),
   ).toBeVisible();
   await page.screenshot({
     path: "../../.backups/batch567-current-statistics.png",

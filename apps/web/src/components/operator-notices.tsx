@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
+import { PageSizeAndJump } from "./page-size-and-jump";
 import { useCapability } from "./permissions";
 
-const pageSize = 20;
 const initial = { q: "", pushed_from: "", pushed_to: "", replied: "" };
 const clock = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
@@ -28,6 +28,7 @@ export function OperatorNotices({
   const revision = usePageRefresh();
   const [draft, setDraft] = useState(initial);
   const [query, setQuery] = useState({ ...initial, page: 1 });
+  const [pageSize, setPageSize] = useState(10);
   const [result, setResult] = useState<ApiSchemas["OperatorNoticePage"]>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -76,7 +77,7 @@ export function OperatorNotices({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [query, refreshKey, revision]);
+  }, [query, pageSize, refreshKey, revision]);
 
   return (
     <section className="panel operator-notice-inbox" aria-label="通知办理列表">
@@ -241,7 +242,7 @@ export function OperatorNotices({
           ) : (
             <p className="empty">暂无符合条件的通知</p>
           )}
-          {result.total > pageSize && (
+          {result.total > 0 && (
             <div className="pagination">
               <button
                 type="button"
@@ -262,6 +263,17 @@ export function OperatorNotices({
               >
                 下一页
               </button>
+              <PageSizeAndJump
+                page={page}
+                pageSize={pageSize}
+                total={result.total}
+                busy={busy || loading}
+                onPageChange={(page) => setQuery({ ...query, page })}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setQuery({ ...query, page: 1 });
+                }}
+              />
             </div>
           )}
         </>

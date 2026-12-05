@@ -54,6 +54,10 @@ test("remaining regulator primary views follow prototype business objects", asyn
     await expect(
       page.getByRole("heading", { name: "场站列表", exact: true }),
     ).toBeVisible();
+    await expect(page.getByLabel("星级评级筛选")).toBeVisible();
+    await expect(page.getByLabel("每页条数", { exact: true })).toHaveValue(
+      "10",
+    );
   }
   await navigateWorkspace(page, "接入管理");
   await page.getByLabel("搜索场站", { exact: true }).fill("尚未查询的场站条件");
@@ -128,6 +132,76 @@ test("remaining regulator primary views follow prototype business objects", asyn
   await page.screenshot({
     path: "../../.backups/remaining-regulator-power.png",
   });
+});
+test("publication filters, construction exports and alert configuration preserve the sidebar workflow", async ({
+  page,
+}) => {
+  await login(page, "regulator");
+  await navigateWorkspace(page, "自定义通知发布");
+  await page.getByLabel("推送状态", { exact: true }).selectOption("published");
+  await page
+    .getByLabel("运营商回复状态", { exact: true })
+    .selectOption("false");
+  const noticeQuery = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/v1/content" &&
+      url.searchParams.get("publish_state") === "published" &&
+      url.searchParams.get("replied") === "false"
+    );
+  });
+  await page.getByRole("button", { name: "查询内容", exact: true }).click();
+  expect((await noticeQuery).status()).toBe(200);
+  const noticeExport = await page
+    .getByRole("link", { name: "导出当前查询内容元数据" })
+    .getAttribute("href");
+  expect(new URL(noticeExport!, page.url()).searchParams.get("replied")).toBe(
+    "false",
+  );
+  for (const leaf of ["运营商充电及补贴统计分析", "运营商统计"]) {
+    await navigateWorkspace(page, leaf);
+    await expect(page.getByLabel("补贴统计维度")).toHaveValue("operator");
+  }
+  for (const [leaf, name] of [
+    ["建站统计（区域）", "区域名称"],
+    ["建站统计（运营商）", "运营商名称"],
+  ]) {
+    await navigateWorkspace(page, leaf);
+    await expect(
+      page.getByRole("columnheader", { name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: "场站数环比", exact: true }),
+    ).toBeVisible();
+    const href = await page
+      .getByRole("link", { name: "导出建站统计CSV" })
+      .getAttribute("href");
+    const csv = await page.request.get(href!);
+    expect(csv.status()).toBe(200);
+    expect((await csv.text()).split(/\r?\n/)[0]).toContain(name + ",场站数");
+  }
+  await navigateWorkspace(page, "告警配置");
+  const categories = page.getByRole("navigation", { name: "告警配置分类" });
+  const deviceRules = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/v1/alerts/configured-rules" &&
+      url.searchParams.get("kind_group") === "device"
+    );
+  });
+  await categories
+    .getByRole("button", { name: "设备充电告警", exact: true })
+    .click();
+  expect((await deviceRules).status()).toBe(200);
+  await categories
+    .getByRole("button", { name: "通知配置", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "告警通知配置", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "告警配置", level: 1, exact: true }),
+  ).toBeVisible();
 });
 test("association indicators and collaboration expose classified standards and application queue", async ({
   page,

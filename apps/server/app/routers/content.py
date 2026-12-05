@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from app import article_assets, content, reply_documents
 from app.authorization import CONTENT_ACTIONS, authorize_business_write, require
@@ -31,6 +31,7 @@ from app.models import (
     NoticeDelivery,
     Operator,
     User,
+    now,
 )
 from app.reporting import SnapshotDB
 from app.richtext import RichDocument, plain_text
@@ -137,27 +138,73 @@ class ReplyInput(BaseModel):
         return self
 
 
+def article_filters(
+    q: str = Query("", max_length=150),
+    include_deleted: bool = False,
+    kind: ContentKind = "",
+    publish_state: Literal["", "pending", "published", "withdrawn"] = "",
+    published_from: date | None = None,
+    published_to: date | None = None,
+    replied: bool | None = None,
+):
+    def apply(stmt, user):
+        if kind == "information":
+            stmt = stmt.where(Article.kind.in_(["announcement", "news", "contact"]))
+        elif kind:
+            stmt = stmt.where(Article.kind == kind)
+        if not include_deleted:
+            stmt = stmt.where(Article.status != "deleted")
+        if q.strip():
+            stmt = stmt.where(Article.title.icontains(q.strip(), autoescape=True))
+        timestamp = now()
+        if publish_state == "pending":
+            stmt = stmt.where(
+                or_(
+                    Article.status == "draft",
+                    and_(Article.status == "published", Article.published_at > timestamp),
+                )
+            )
+        elif publish_state == "published":
+            stmt = stmt.where(Article.status == "published", Article.published_at <= timestamp)
+        elif publish_state == "withdrawn":
+            stmt = stmt.where(Article.status == "withdrawn")
+        if replied is not None:
+            replies = (
+                content.replies_visible(
+                    select(ArticleReply.id).where(ArticleReply.article_id == Article.id), user
+                )
+                .correlate(Article)
+                .exists()
+            )
+            stmt = stmt.where(
+                Article.kind == "notice",
+                Article.status == "published",
+                Article.published_at <= timestamp,
+                replies if replied else ~replies,
+            )
+        return apply_beijing_days(stmt, Article.published_at, published_from, published_to)
+
+    return kind, apply
+
+
+ArticleFilters = Annotated[tuple, Depends(article_filters)]
+
+
 @router.get("", response_model=ContentPage)
 def listing(
     user: SnapshotActor,
     db: SnapshotDB,
+    filters: ArticleFilters,
     manage: bool = False,
     page: int = Query(1, ge=1, le=2147483647),
-    q: str = Query("", max_length=150),
-    include_deleted: bool = False,
-    kind: ContentKind = "",
+    page_size: int = Query(20, ge=1, le=100),
 ):
-    stmt = content.visible(select(Article), user, manage)
-    if kind == "information":
-        stmt = stmt.where(Article.kind.in_(["announcement", "news", "contact"]))
-    elif kind:
-        stmt = stmt.where(Article.kind == kind)
-    if not include_deleted:
-        stmt = stmt.where(Article.status != "deleted")
-    if q:
-        stmt = stmt.where(Article.title.icontains(q.strip(), autoescape=True))
+    kind, apply = filters
+    stmt = apply(content.visible(select(Article), user, manage), user)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = list(db.scalars(stmt.order_by(Article.id.desc()).offset((page - 1) * 20).limit(20)))
+    rows = list(
+        db.scalars(stmt.order_by(Article.id.desc()).offset((page - 1) * page_size).limit(page_size))
+    )
     items = [content.output(row) for row in rows]
     if manage and kind == "notice" and items:
         replies = content.replies_visible(
@@ -175,7 +222,7 @@ def listing(
                 "operator_count": count,
                 "latest_reply_at": latest.isoformat() if latest else None,
             }
-    return {"items": items, "total": total, "page": page, "page_size": 20}
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 @router.post("", status_code=201, response_model=ContentArticle)
@@ -446,9 +493,7 @@ def notice_statement(db, user, manage, q, state, replied, article_id):
 def export_articles(
     user: SnapshotActor,
     db: SnapshotDB,
-    q: str = Query("", max_length=150),
-    include_deleted: bool = False,
-    kind: ContentKind = "",
+    filters: ArticleFilters,
 ):
     export_guard(db, user)
     stmt = content.visible(
@@ -464,14 +509,8 @@ def export_articles(
         user,
         True,
     )
-    if kind == "information":
-        stmt = stmt.where(Article.kind.in_(["announcement", "news", "contact"]))
-    elif kind:
-        stmt = stmt.where(Article.kind == kind)
-    if not include_deleted:
-        stmt = stmt.where(Article.status != "deleted")
-    if q.strip():
-        stmt = stmt.where(Article.title.icontains(q.strip(), autoescape=True))
+    _, apply = filters
+    stmt = apply(stmt, user)
     rows = list(db.execute(stmt.order_by(Article.id.desc()).limit(10001)))
     return metadata_csv(
         db,

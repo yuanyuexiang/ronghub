@@ -218,6 +218,7 @@ export function SubsidyLedger({
                   "运营商 / 场站",
                   "汇算补贴（元）",
                   "核定补贴（元）",
+                  "实际补贴（元）",
                   "实际发放时间",
                   "发放登记时间",
                   "状态",
@@ -226,9 +227,7 @@ export function SubsidyLedger({
                   <th
                     key={s}
                     className={
-                      s === "汇算补贴（元）" || s === "核定补贴（元）"
-                        ? "numeric-cell"
-                        : undefined
+                      s.endsWith("（元）") ? "numeric-cell" : undefined
                     }
                   >
                     {s}
@@ -253,6 +252,7 @@ export function SubsidyLedger({
                   </td>
                   <td className="numeric-cell">{row.base_amount}</td>
                   <td className="numeric-cell">{row.adjusted_amount}</td>
+                  <td className="numeric-cell">未留存</td>
                   <td>未留存</td>
                   <td>{time(row.recorded_disbursement_at)}</td>
                   <td>
