@@ -1,159 +1,121 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
 ).password;
-test("enterprise enrollment materials, regulatory approval and first platform login", async ({
+function fixture(...args: string[]) {
+  return execFileSync(
+    "uv",
+    ["run", "python", "-m", "app.registration_fixture", ...args],
+    { cwd: "../server", encoding: "utf8" },
+  );
+}
+async function login(page: Page, username: string, secret: string) {
+  await page.goto("/");
+  await page.getByLabel("账号", { exact: true }).fill(username);
+  await page.getByLabel("密码", { exact: true }).fill(secret);
+  await page.getByRole("button", { name: "登录平台" }).click();
+}
+
+// Prototype HfCrDIMuhD (registration), fPUpVY2BW (directory), yjngJl3g- (review).
+test("operator registers once, regulator approves from the company directory, first login rotates the password", async ({
   browser,
 }) => {
-  const fixture = JSON.parse(
-    execFileSync(
-      "uv",
-      ["run", "python", "-m", "app.registration_fixture", "role"],
-      { cwd: "../server", encoding: "utf8" },
-    ),
-  );
+  const data = JSON.parse(fixture("prepare"));
   const contexts = await Promise.all([
+    browser.newContext(),
     browser.newContext(),
     browser.newContext(),
   ]);
   try {
-    const [portal, reg] = await Promise.all(contexts.map((c) => c.newPage()));
-    await portal.goto("/");
-    await portal.getByRole("link", { name: "企业注册 / 注册进度查询" }).click();
-    await expect(
-      portal.getByRole("heading", { name: "新企业注册", exact: true }),
-    ).toBeVisible();
-    await portal.getByLabel("企业注册账号").fill(fixture.username);
-    await portal.getByLabel("企业注册密码").fill(password);
-    await portal.getByLabel("注册企业名称").fill(fixture.company_name);
-    await portal.getByLabel("注册信用代码").fill(fixture.credit_code);
-    await portal.getByLabel("注册联系人1姓名").fill("演示注册联系人");
-    await portal.getByLabel("注册联系人1电话").fill("100003");
-    const created = portal.waitForResponse(
-      (r) => r.url().endsWith("/enrollment") && r.request().method() === "POST",
+    const [portal, reg, owner] = await Promise.all(
+      contexts.map((c) => c.newPage()),
     );
-    await portal.getByRole("button", { name: "建立企业注册草稿" }).click();
-    const response = await created;
-    expect(response.status()).toBe(201);
-    const id = (await response.json()).id;
-    await expect(
-      portal.getByRole("heading", { name: `REG-${id} · 草稿待提交` }),
-    ).toBeVisible();
-    await portal.getByLabel("注册企业地址").fill("演示注册地");
-    await expect(portal.getByLabel("上传营业执照")).toBeDisabled();
-    await portal.getByRole("button", { name: "保存注册资料" }).click();
-    await expect(portal.getByLabel("上传营业执照")).toBeEnabled();
-    await portal.getByLabel("上传营业执照").setInputFiles({
-      name: "企业资质.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\nEnrollment test material"),
-    });
-    await expect(
-      portal.getByRole("link", { name: "企业资质.pdf" }),
-    ).toBeVisible();
-    await portal.getByRole("button", { name: "提交注册审核" }).click();
-    await expect(
-      portal.getByRole("heading", { name: `REG-${id} · 待监管审核` }),
-    ).toBeVisible();
-    await expect(portal.getByLabel("上传营业执照")).toHaveCount(0);
-    await reg.goto("/");
-    await reg.getByLabel("账号", { exact: true }).fill("regulator");
-    await reg.getByLabel("密码", { exact: true }).fill(password);
-    await reg.getByRole("button", { name: "登录平台" }).click();
-    await navigateWorkspace(reg, /^(注册审核|运营商审核)$/);
-    const row = reg.getByRole("row").filter({
-      has: reg.getByRole("cell", { name: `REG-${id}`, exact: true }),
-    });
-    await row.getByRole("button", { name: "查看注册资料" }).click();
-    const evidence = reg.getByRole("link", { name: "企业资质.pdf" });
-    await expect(evidence).toBeVisible();
-    expect(
-      (await reg.request.get((await evidence.getAttribute("href"))!)).status(),
-    ).toBe(200);
-    await reg
-      .getByLabel("注册开通权限角色")
-      .selectOption(String(fixture.role_id));
-    await reg.getByLabel("注册审核意见").fill("演示资质核验通过");
-    await reg.getByRole("button", { name: "通过注册并开通账号" }).click();
-    await expect(reg.locator(".record-detail")).toContainText("审核通过已开通");
-    await reg
-      .getByRole("button", { name: "关闭注册详情", exact: true })
+    await portal.goto("/");
+    await portal
+      .getByRole("link", { name: "申请注册运营商账号", exact: true })
       .click();
     await expect(
-      reg.getByRole("heading", { name: "企业注册审核", exact: true }),
-    ).toBeFocused();
-    await expect(row).toContainText("审核通过已开通");
-    await portal.getByRole("button", { name: "刷新注册进度" }).click();
-    await expect(
-      portal.getByRole("heading", { name: `REG-${id} · 审核通过，账号已开通` }),
+      portal.getByRole("heading", { name: "企业注册申请", exact: true }),
     ).toBeVisible();
-    await portal.screenshot({
-      path: "test-results/enrollment-approved.png",
-      fullPage: true,
+    await portal.getByLabel("企业名称", { exact: true }).fill(data.company_name);
+    await portal
+      .getByLabel("统一社会信用代码", { exact: true })
+      .fill(data.credit_code);
+    await portal.getByLabel("所属区域", { exact: true }).selectOption("鼓楼区");
+    await portal
+      .getByLabel("企业注册地址", { exact: true })
+      .fill("福州市鼓楼区演示路1号");
+    await portal.getByLabel("联系人姓名", { exact: true }).fill("演示联系人");
+    await portal.getByLabel("联系人手机", { exact: true }).fill(data.phone);
+    await portal.getByLabel("上传营业执照", { exact: true }).setInputFiles({
+      name: "营业执照.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\nEnrollment licence"),
     });
-    await portal.getByRole("link", { name: "前往平台登录" }).click();
-    await portal.getByLabel("账号", { exact: true }).fill(fixture.username);
-    await portal.getByLabel("密码", { exact: true }).fill(password);
-    await portal.getByRole("button", { name: "登录平台" }).click();
+    await expect(portal.getByText("营业执照.pdf", { exact: true })).toBeVisible();
+    await portal.getByRole("button", { name: "提交注册申请" }).click();
     await expect(
-      portal.getByRole("heading", {
-        name: /^(运营总览|接入汇总|多维度数据筛选)$/,
-      }),
+      portal.getByRole("heading", { name: "注册申请已提交，等待监管审核" }),
     ).toBeVisible();
-    await navigateWorkspace(portal, "企业资料");
+
+    await login(reg, "regulator", password);
+    await navigateWorkspace(reg, "场站运营商管理");
+    await reg.getByLabel("企业状态", { exact: true }).selectOption("pending");
+    await reg.getByRole("button", { name: "查询企业", exact: true }).click();
+    const row = reg.getByRole("row").filter({
+      has: reg.getByRole("cell", { name: data.company_name, exact: true }),
+    });
+    await expect(row.getByText("待审核", { exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "详情", exact: true }).click();
+    const review = reg.getByRole("region", { name: "运营商审核" });
+    await expect(review.getByText(data.credit_code, { exact: true })).toBeVisible();
+    await expect(review.getByText("营业执照.pdf", { exact: true })).toBeVisible();
+    await review.getByRole("button", { name: "审核", exact: true }).click();
+    const dialog = reg.getByRole("dialog", { name: "运营商审核" });
+    await dialog.getByLabel("通过", { exact: true }).check();
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(review.getByText("审核通过，已开通企业账号")).toBeVisible();
+    const initial = (await review.locator(".registration-result code").textContent())!;
+
+    await login(owner, data.phone, initial);
     await expect(
-      portal.getByRole("cell", { name: fixture.company_name, exact: true }),
+      owner.getByRole("heading", { name: "首次登录请修改临时密码" }),
     ).toBeVisible();
   } finally {
-    await Promise.allSettled(contexts.map((c) => c.close()));
-    execFileSync(
-      "uv",
-      [
-        "run",
-        "python",
-        "-m",
-        "app.registration_fixture",
-        "clean",
-        "--role",
-        String(fixture.role_id),
-      ],
-      { cwd: "../server", stdio: "pipe" },
-    );
+    fixture("clean", "--credit-code", data.credit_code);
+    await Promise.all(contexts.map((c) => c.close()));
   }
 });
 
-test("applicant-cookie expiry stays separate from the business login", async ({
+test("a credit code already under review is refused before submission", async ({
   page,
-  context,
 }) => {
-  await context.addInitScript(() => {
-    window.addEventListener("ronghub:session-expired", () => {
-      document.documentElement.dataset.businessExpiry = "unexpected";
+  const data = JSON.parse(fixture("prepare"));
+  try {
+    await page.goto("/register");
+    await page.getByLabel("企业名称", { exact: true }).fill(data.company_name);
+    await page.getByLabel("统一社会信用代码", { exact: true }).fill(data.credit_code);
+    await page.getByLabel("所属区域", { exact: true }).selectOption("台江区");
+    await page.getByLabel("企业注册地址", { exact: true }).fill("演示地址");
+    await page.getByLabel("联系人姓名", { exact: true }).fill("演示联系人");
+    await page.getByLabel("联系人手机", { exact: true }).fill(data.phone);
+    await page.getByLabel("上传其他补充资质材料", { exact: true }).setInputFiles({
+      name: "资质.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\nOther"),
     });
-  });
-  await page.goto("/");
-  await page.getByLabel("账号", { exact: true }).fill("regulator");
-  await page.getByLabel("密码", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "登录平台", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "退出登录", exact: true }),
-  ).toBeVisible();
-  const missing = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/v1/enrollment/me") &&
-      r.request().method() === "GET",
-  );
-  await page.goto("/register");
-  expect((await missing).status()).toBe(401);
-  await expect(
-    page.getByRole("heading", { name: "新企业注册", exact: true }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.dataset.businessExpiry),
-  ).toBeUndefined();
-  const identity = await page.request.get("/api/v1/auth/me");
-  expect(identity.status()).toBe(200);
-  expect((await identity.json()).username).toBe("regulator");
+    await page.getByRole("button", { name: "提交注册申请" }).click();
+    await expect(
+      page.getByRole("heading", { name: "注册申请已提交，等待监管审核" }),
+    ).toBeVisible();
+    await page.goto("/register");
+    await page.getByLabel("统一社会信用代码", { exact: true }).fill(data.credit_code);
+    await page.getByLabel("企业名称", { exact: true }).focus();
+    await expect(page.getByText("当前已有申请，等待审核")).toBeVisible();
+    await expect(page.getByRole("button", { name: "提交注册申请" })).toBeDisabled();
+  } finally {
+    fixture("clean", "--credit-code", data.credit_code);
+  }
 });

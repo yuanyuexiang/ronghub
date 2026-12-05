@@ -290,7 +290,6 @@ export function auxiliaryNavigation(
       .map((i) => i.tab),
   );
   const names: Record<string, string> = {
-    注册审核: "运营商审核",
     数据同步: "场站数据同步",
     操作日志: "操作日志",
     工作台: "运营总览",

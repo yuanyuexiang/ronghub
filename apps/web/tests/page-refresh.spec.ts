@@ -270,7 +270,6 @@ test("regulator refresh reaches mounted view readers without applying search dra
   });
   for (const [menu, path] of [
     ["人员账号申请", "/api/v1/staff-applications"],
-    ["运营商审核", "/api/v1/registrations"],
     ["账号管理", "/api/v1/accounts"],
     ["场站运营商管理", "/api/v1/companies"],
     ["新增发布资讯", "/api/v1/content"],
@@ -293,8 +292,12 @@ test("regulator refresh reaches mounted view readers without applying search dra
     );
     await navigateWorkspace(page, menu);
     expect((await first).status()).toBe(200);
-    if (["运营商审核", "账号管理", "场站运营商管理"].includes(menu))
-      await page.locator("form.search input").first().fill("unapplied-draft");
+    // Each directory's own search box; the draft must not be applied by a refresh.
+    const search = { 账号管理: "搜索账号", 场站运营商管理: "搜索企业名称" }[
+      menu as "账号管理" | "场站运营商管理"
+    ];
+    if (search)
+      await page.getByLabel(search, { exact: true }).fill("unapplied-draft");
     const refreshed = page.waitForResponse(
       (response) => new URL(response.url()).pathname === path,
     );
@@ -302,16 +305,12 @@ test("regulator refresh reaches mounted view readers without applying search dra
     const response = await refreshed;
     expect(response.status()).toBe(200);
     await response.finished();
-    if (["运营商审核", "账号管理", "场站运营商管理"].includes(menu)) {
-      expect(new URL(response.url()).searchParams.get("q")).toBe("");
-      await expect(page.locator("form.search input").first()).toHaveValue(
+    if (search) {
+      expect(new URL(response.url()).searchParams.get("q") ?? "").toBe("");
+      await expect(page.getByLabel(search, { exact: true })).toHaveValue(
         "unapplied-draft",
       );
     }
-    if (menu === "运营商审核")
-      await expect(
-        page.getByRole("button", { name: "查询注册申请", exact: true }),
-      ).toBeEnabled();
   }
   expect(mutations).toEqual([]);
 });

@@ -114,7 +114,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
       op.getByRole("button", { name: "新增接入申请", exact: true }),
     ).toHaveCount(0);
     await navigateWorkspace(op, "企业资料");
-    await op.getByRole("button", { name: "查看企业资料" }).click();
+    await op.getByRole("button", { name: "详情", exact: true }).click();
     await expect(op.getByRole("button", { name: "维护企业资料" })).toHaveCount(
       0,
     );

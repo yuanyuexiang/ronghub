@@ -13,7 +13,6 @@ from app.authorization import (
     request_capability,
 )
 from app.dependencies import current_user, snapshot_user
-from app.enrollment import applicant, snapshot_applicant
 from app.staff_applications import applicant as staff_applicant
 
 
@@ -32,8 +31,6 @@ def build_schema(app):
             "name": "ronghub_staff_applicant",
         },
         "BusinessCookie": {"type": "apiKey", "in": "cookie", "name": "ronghub_session"},
-        "EnrollmentCookie": {"type": "apiKey", "in": "cookie", "name": "ronghub_enrollment"},
-        "EnrollmentCsrfHeader": {"type": "apiKey", "in": "header", "name": "x-enrollment-csrf"},
         "CsrfHeader": {"type": "apiKey", "in": "header", "name": "x-csrf-token"},
     }
     for route in iter_route_contexts(app.routes):
@@ -85,10 +82,6 @@ def build_schema(app):
                     operation["x-authorization-note"] = (
                         "manage=true requires global content.manage; writes require content.read and the specific action grant; management writes also require content.manage. CSV exports require global regulator content.read + content.manage + content.export. Batch actions commit atomically after all versions match. Audience and reply scope checks apply. Anonymous portal publication additionally requires content.public and explicit opt-in; all-authenticated audience is not internet-public."
                     )
-            elif depends_on(route.dependant, applicant) or depends_on(
-                route.dependant, snapshot_applicant
-            ):
-                cookie = "EnrollmentCookie"
             elif depends_on(route.dependant, staff_applicant):
                 cookie = "StaffApplicantCookie"
             if route.path_format.startswith("/api/v1/public/"):
@@ -96,15 +89,17 @@ def build_schema(app):
             if cookie:
                 requirement = {cookie: []}
                 if method not in {"GET", "HEAD", "OPTIONS"}:
-                    requirement[
-                        "EnrollmentCsrfHeader" if cookie == "EnrollmentCookie" else "CsrfHeader"
-                    ] = []
+                    requirement["CsrfHeader"] = []
                 operation["security"] = [requirement]
             else:
                 operation["security"] = []
             if route.path_format.startswith("/api/v1/auth/staff-enrollment"):
                 operation["x-authorization-note"] = (
                     "Anonymous captcha-protected demo-only submission grants no user/session/verified-phone rights. Progress is protected by a separate 24h HttpOnly applicant cookie; no lookup by phone or request ID, no temporary password disclosure."
+                )
+            if route.path_format.startswith("/api/v1/auth/operator-registration"):
+                operation["x-authorization-note"] = (
+                    "Anonymous captcha-protected demo-only operator registration (prototype HfCrDIMuhD). Creates no account or session; the regulator's approval issues the account (contact phone, temporary password, first-login rotation). Lookup by credit code reveals only state and, for rejected applications, enterprise facts."
                 )
             if route.path_format.startswith("/api/v1/staff-applications"):
                 operation["x-authorization-note"] = (

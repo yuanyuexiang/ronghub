@@ -17,10 +17,8 @@ import { BusinessViewProvider } from "../components/business-view-context";
 import { DashboardOperations } from "../components/dashboard-operations";
 import { LoginCaptcha } from "../components/login-captcha";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import {
-  MonitoringWorkspace,
-  OperatorOverview,
-} from "../components/prototype-read-views";
+import { MonitoringWorkspace } from "../components/prototype-read-views";
+import { OperatorWorkbench } from "../components/operator-workbench";
 import { QualityPanel } from "../components/quality-panel";
 import { RuntimePanel } from "../components/runtime-panel";
 import { FaultsPanel } from "../components/faults-panel";
@@ -32,7 +30,6 @@ import { PhonePanel } from "../components/phone-panel";
 import { PasswordPanel } from "../components/password-panel";
 import { StationMapPanel } from "../components/station-map-panel";
 import Link from "next/link";
-import { RegistrationPanel } from "../components/registration-panel";
 import { StaffApplicationsPanel } from "../components/staff-applications-panel";
 import { AuthorizationPanel } from "../components/authorization-panel";
 import {
@@ -340,7 +337,7 @@ export default function Home() {
             <p>
               <Link href="/staff-register">申请监管 / 协会工作人员账号</Link>
             </p>
-            <Link href="/register">企业注册 / 注册进度查询</Link>
+            <span>还没有账号？<Link href="/register">申请注册运营商账号</Link></span>
             <p>
               <Link href="/portal">查看公开资讯公告</Link>
             </p>
@@ -413,13 +410,11 @@ export default function Home() {
   menu.splice(1, 0, me.role === "regulator" ? "全域地图" : "场站地图");
   if (me.role !== "association")
     menu.push(me.role === "regulator" ? "企业台账" : "企业资料");
-  if (me.role === "regulator") menu.push("注册审核");
   menu.push("公告与通知", "监管协议", "统计分析");
   const menuPermissions: Record<string, string> = {
     场站汇总: "statistics.read",
     全域地图: "stations.read",
     场站地图: "stations.read",
-    注册审核: "registrations.read",
     场站申请: "applications.read",
     数据同步: "sync.read",
     充电订单: "orders.read",
@@ -444,7 +439,7 @@ export default function Home() {
     统计分析: "statistics.read",
   };
   if (geographicScope !== null)
-    menu = menu.filter((item) => !["数据同步", "注册审核"].includes(item));
+    menu = menu.filter((item) => !["数据同步"].includes(item));
   menu = menu.filter(
     (item) => !menuPermissions[item] || has(menuPermissions[item]),
   );
@@ -799,10 +794,7 @@ export default function Home() {
                 (workspaceView === "operations" ? (
                   <DashboardOperations />
                 ) : (
-                  <OperatorOverview
-                    summary={summary}
-                    onNavigate={navigateWorkspace}
-                  />
+                  <OperatorWorkbench onNavigate={navigateWorkspace} />
                 ))}
               <BusinessViewProvider
                 key={pageRevision}
@@ -860,11 +852,6 @@ export default function Home() {
                   <OrdersPanel />
                 ) : tab === "操作日志" ? (
                   <AuditPanel />
-                ) : tab === "注册审核" ? (
-                  <RegistrationPanel
-                    csrf={me.csrf_token}
-                    registerLeaveGuard={registerLeaveGuard}
-                  />
                 ) : tab === "权限与账号" ? (
                   <AuthorizationPanel
                     csrf={me.csrf_token}

@@ -228,10 +228,10 @@ def test_every_private_api_route_has_identity_and_capability_mapping():
     public = {
         ("/api/v1/auth/login", "POST"),
         ("/api/v1/health", "GET"),
-        ("/api/v1/enrollment", "POST"),
-        ("/api/v1/enrollment/login", "POST"),
+        ("/api/v1/auth/operator-registration", "POST"),
+        ("/api/v1/auth/operator-registration/options", "GET"),
+        ("/api/v1/auth/operator-registration/lookup", "GET"),
     }
-    from app.enrollment import applicant
 
     def has_identity(dependant, identity=current_user):
         return dependant.call is identity or any(
@@ -244,9 +244,6 @@ def test_every_private_api_route_has_identity_and_capability_mapping():
             or not route.path.startswith("/api/v1/")
             or all((route.path, method) in public for method in route.methods)
         ):
-            continue
-        if route.path.startswith("/api/v1/enrollment/"):
-            assert has_identity(route.dependant, applicant), route.path
             continue
         assert has_identity(route.dependant), route.path
         for method in route.methods:

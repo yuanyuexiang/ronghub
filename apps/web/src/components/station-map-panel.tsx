@@ -51,7 +51,12 @@ async function read<T>(
 }
 export function StationMapPanel({
   compact = false,
-}: { compact?: boolean } = {}) {
+  onStationOpen,
+}: {
+  compact?: boolean;
+  // When set, a chosen station is handed to the caller instead of the inline summary.
+  onStationOpen?: (stationId: number) => void;
+} = {}) {
   const FilterContainer = compact ? "details" : "section";
   const [classifications, setClassifications] = useState<
     Partial<ApiSchemas["MapClassifications"]>
@@ -221,6 +226,16 @@ export function StationMapPanel({
     }
   }
   async function open(point: StationPoint) {
+    if (onStationOpen) {
+      if (!point.unplottable_reason)
+        setFocus({
+          latitude: Number(point.latitude),
+          longitude: Number(point.longitude),
+          nonce: Date.now(),
+        });
+      onStationOpen(point.id);
+      return;
+    }
     const id = ++selectedSequence.current;
     setSelected(point);
     setDetailLoading(true);
@@ -437,7 +452,8 @@ export function StationMapPanel({
       <section className="panel map-canvas-panel" ref={mapSectionRef}>
         <div className="panel-title">
           <div>
-            <h2>场站分布地图</h2>
+            {/* The operator workbench titles this section itself. */}
+            {!onStationOpen && <h2>场站分布地图</h2>}
             <p>
               {!hasBasemap
                 ? "坐标视图，尚未配置客户底图；不含道路或行政边界"

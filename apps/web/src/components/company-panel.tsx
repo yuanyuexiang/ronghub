@@ -5,7 +5,16 @@ import { companyApi } from "../lib/company-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
+import { RegistrationReview } from "./registration-review";
 type Contact = ApiSchemas["CompanyContact"];
+type CompanyState = ApiSchemas["CompanyListItem"]["state"];
+// Prototype fPUpVY2BW: one directory for applications and companies.
+const stateLabels: Record<CompanyState, [string, string]> = {
+  pending: ["待审核", "amber"],
+  rejected: ["已驳回", "red"],
+  approved: ["已通过", "green"],
+  disabled: ["已停用", "muted"],
+};
 type Company = ApiSchemas["CompanyDetail"];
 const clock = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
@@ -50,6 +59,7 @@ export function CompanyPanel({
     [page, setPage] = useState(1),
     [total, setTotal] = useState(0),
     [detail, setDetail] = useState<Company | null>(null),
+    [reviewing, setReviewing] = useState<number | null>(null),
     [editing, setEditing] = useState(false),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
@@ -85,17 +95,17 @@ export function CompanyPanel({
   const appliedListQuery = useRef({
     q: "",
     credit_code: "",
-    enabled: "",
+    state: "",
     rank_date: canRank ? rankDate : "",
   });
   async function load() {
     const sequence = ++loadSequence.current;
     try {
-      const { enabled, rank_date, ...params } = appliedListQuery.current;
+      const { state, rank_date, ...params } = appliedListQuery.current;
       const d = await api.list({
         ...params,
         page,
-        enabled: enabled ? enabled === "true" : undefined,
+        state: (state || undefined) as CompanyState | undefined,
         rank_date: canRank ? rank_date || undefined : undefined,
       });
       if (sequence !== loadSequence.current) return;
@@ -106,6 +116,7 @@ export function CompanyPanel({
     }
   }
   async function open(id: number) {
+    setReviewing(null);
     const value = await api.detail(id);
     savedProfile.current = JSON.stringify(value);
     setDetail(value);
@@ -140,7 +151,7 @@ export function CompanyPanel({
   return (
     <div className="business-stack">
       <section ref={workspaceRef} className="panel company-workspace">
-        <div className="record-pane" hidden={!!detail}>
+        <div className="record-pane" hidden={!!detail || reviewing !== null}>
           <div className="panel-title">
             <div>
               <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
@@ -157,9 +168,17 @@ export function CompanyPanel({
                 href={
                   "/api/v1/companies/export?" +
                   new URLSearchParams(
-                    Object.entries(appliedListQuery.current).filter(
-                      ([key, value]) => key !== "rank_date" && value !== "",
-                    ),
+                    Object.entries({
+                      q: appliedListQuery.current.q,
+                      credit_code: appliedListQuery.current.credit_code,
+                      // The export covers companies only; applications have no CSV row.
+                      enabled:
+                        appliedListQuery.current.state === "approved"
+                          ? "true"
+                          : appliedListQuery.current.state === "disabled"
+                            ? "false"
+                            : "",
+                    }).filter(([, value]) => value !== ""),
                   )
                 }
               >
@@ -174,7 +193,7 @@ export function CompanyPanel({
               appliedListQuery.current = {
                 q,
                 credit_code: credit,
-                enabled: status,
+                state: status,
                 rank_date: canRank ? rankDate : "",
               };
               if (page !== 1) setPage(1);
@@ -202,14 +221,17 @@ export function CompanyPanel({
               />
             </label>
             <label>
-              企业状态
+              状态
               <select
+                aria-label="企业状态"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
               >
                 <option value="">全部状态</option>
-                <option value="true">正常</option>
-                <option value="false">已停用</option>
+                {showEnrollment && <option value="pending">待审核</option>}
+                {showEnrollment && <option value="rejected">已驳回</option>}
+                <option value="approved">已通过</option>
+                <option value="disabled">已停用</option>
               </select>
             </label>
             {canRank && (
@@ -224,12 +246,17 @@ export function CompanyPanel({
               </label>
             )}
             <div className="action-row company-filter-actions">
-              <button className="primary" disabled={busy}>
-                查询企业
+              <button
+                className="primary"
+                aria-label="查询企业"
+                disabled={busy}
+              >
+                查询
               </button>
               <button
                 className="outline"
                 type="button"
+                aria-label="重置筛选"
                 disabled={busy}
                 onClick={() => {
                   const date = lastBeijingDay();
@@ -240,14 +267,14 @@ export function CompanyPanel({
                   appliedListQuery.current = {
                     q: "",
                     credit_code: "",
-                    enabled: "",
+                    state: "",
                     rank_date: canRank ? date : "",
                   };
                   if (page !== 1) setPage(1);
                   else void run(load);
                 }}
               >
-                重置筛选
+                重置
               </button>
             </div>
           </form>
@@ -263,14 +290,13 @@ export function CompanyPanel({
                   {[
                     "企业名称",
                     "统一社会信用代码",
-                    ...(canRank ? ["电量排名"] : []),
                     "接入场站数量",
                     "接入设备数量",
-                    "账号状态",
-                    ...(showEnrollment
-                      ? ["主管理员账号", "入驻时间（北京）"]
-                      : []),
-                    "最近修改（北京）",
+                    ...(canRank ? ["电量排名"] : []),
+                    "企业状态",
+                    ...(showEnrollment ? ["管理员账号", "入驻时间"] : []),
+                    "修改人",
+                    "修改时间",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -278,65 +304,100 @@ export function CompanyPanel({
                 </tr>
               </thead>
               <tbody>
-                {items.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.name}</td>
-                    <td>{c.credit_code || "尚未补充"}</td>
-                    {canRank && (
+                {items.map((c) => {
+                  const registration = c.kind === "registration";
+                  const [label, tone] = stateLabels[c.state];
+                  return (
+                    <tr key={`${c.kind}-${c.id}`}>
+                      <td>{c.name}</td>
+                      <td>{c.credit_code || "尚未补充"}</td>
+                      <td>{registration ? "—" : (c.station_count ?? "未统计")}</td>
                       <td>
-                        {c.energy_ranks?.length ? (
-                          c.energy_ranks.map((entry) => (
-                            <div key={entry.source} className="company-rank">
-                              <strong>第 {entry.rank} 名</strong>
-                              <small>
-                                {entry.source} ·{" "}
-                                {entry.kwh.replace(
-                                  /(\.\d*?[1-9])0+$|\.0+$/,
-                                  "$1",
-                                )}{" "}
-                                度
-                              </small>
-                            </div>
-                          ))
-                        ) : (
-                          <span className="muted">当日无观测</span>
-                        )}
+                        {registration ? "—" : (c.equipment_count ?? "未统计")}
                       </td>
-                    )}
-                    <td>{c.station_count ?? "未统计"}</td>
-                    <td>{c.equipment_count ?? "未统计"}</td>
-                    <td>
-                      <em className={c.enabled ? "green" : "amber"}>
-                        {c.enabled ? "正常" : "企业已停用"}
-                      </em>
-                    </td>
-                    {showEnrollment && (
-                      <>
-                        <td>{c.admin_username || "未留存"}</td>
+                      {canRank && (
                         <td>
-                          {c.enrolled_at
-                            ? clock.format(new Date(c.enrolled_at))
-                            : "未留存"}
+                          {c.energy_ranks?.length ? (
+                            c.energy_ranks.map((entry) => (
+                              <div key={entry.source} className="company-rank">
+                                <strong>第 {entry.rank} 名</strong>
+                                <small>
+                                  {entry.source} ·{" "}
+                                  {entry.kwh.replace(
+                                    /(\.\d*?[1-9])0+$|\.0+$/,
+                                    "$1",
+                                  )}{" "}
+                                  度
+                                </small>
+                              </div>
+                            ))
+                          ) : (
+                            <span className="muted">
+                              {registration ? "—" : "当日无观测"}
+                            </span>
+                          )}
                         </td>
-                      </>
-                    )}
-                    <td>
-                      {c.modified_at
-                        ? clock.format(new Date(c.modified_at))
-                        : "未留存"}
-                      <small>V{c.version}</small>
-                    </td>
-                    <td>
-                      <button
-                        className="outline"
-                        disabled={busy}
-                        onClick={() => run(() => open(c.id))}
-                      >
-                        查看企业资料
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      )}
+                      <td>
+                        <em className={tone}>{label}</em>
+                      </td>
+                      {showEnrollment && (
+                        <>
+                          <td>{c.admin_username || "未留存"}</td>
+                          <td>
+                            {c.enrolled_at
+                              ? clock.format(new Date(c.enrolled_at))
+                              : "—"}
+                          </td>
+                        </>
+                      )}
+                      <td>{c.modified_by || (registration ? "申请人" : "—")}</td>
+                      <td>
+                        {c.modified_at
+                          ? clock.format(new Date(c.modified_at))
+                          : "—"}
+                      </td>
+                      <td>
+                        <div className="action-row">
+                          <button
+                            className="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              registration
+                                ? (setDetail(null), setReviewing(c.id))
+                                : run(() => open(c.id))
+                            }
+                          >
+                            详情
+                          </button>
+                          {canStatus && role === "regulator" && (
+                            <button
+                              className="outline"
+                              disabled={busy || registration}
+                              title={
+                                registration ? "审核通过后才可停用或恢复" : undefined
+                              }
+                              onClick={() =>
+                                run(async () => {
+                                  await open(c.id);
+                                  setTimeout(
+                                    () =>
+                                      document
+                                        .getElementById("company-status-reason")
+                                        ?.focus(),
+                                    0,
+                                  );
+                                })
+                              }
+                            >
+                              {registration || c.enabled ? "停用" : "恢复"}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {!items.length && <p className="empty">当前条件下没有企业</p>}
@@ -361,6 +422,15 @@ export function CompanyPanel({
             </button>
           </div>
         </div>
+        {reviewing !== null && (
+          <RegistrationReview
+            key={reviewing}
+            id={reviewing}
+            csrf={csrf}
+            onClose={() => setReviewing(null)}
+            onChanged={() => void run(load)}
+          />
+        )}
         {detail && (
           <div
             className="application-detail record-detail"
@@ -581,6 +651,7 @@ export function CompanyPanel({
                       <label>
                         启停依据
                         <textarea
+                          id="company-status-reason"
                           aria-label="企业启停原因"
                           disabled={busy}
                           value={reason}
@@ -603,7 +674,7 @@ export function CompanyPanel({
                           })
                         }
                       >
-                        {detail.enabled ? "停用企业账号" : "启用企业账号"}
+                        {detail.enabled ? "停用企业账号" : "恢复企业账号"}
                       </button>
                     </section>
                   )}

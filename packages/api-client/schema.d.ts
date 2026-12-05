@@ -761,6 +761,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/operator-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_auth_operator_registration_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/operator-registration/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookup */
+        get: operations["lookup_api_v1_auth_operator_registration_lookup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/operator-registration/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_v1_auth_operator_registration_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -1360,138 +1411,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/enrollment": {
+    "/api/v1/dashboard/operator-overview": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Create */
-        post: operations["create_api_v1_enrollment_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Login */
-        post: operations["login_api_v1_enrollment_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Logout */
-        post: operations["logout_api_v1_enrollment_logout_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Me */
-        get: operations["me_api_v1_enrollment_me_get"];
+        /**
+         * Operator Workbench
+         * @description Prototype a5f7lKByn (接入汇总) figures, scoped and capability-filtered.
+         */
+        get: operations["operator_workbench_api_v1_dashboard_operator_overview_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Edit */
-        patch: operations["edit_api_v1_enrollment_me_patch"];
-        trace?: never;
-    };
-    "/api/v1/enrollment/me/attachments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Attachments */
-        get: operations["attachments_api_v1_enrollment_me_attachments_get"];
-        put?: never;
-        /** Upload */
-        post: operations["upload_api_v1_enrollment_me_attachments_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/me/attachments/{material_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove */
-        delete: operations["remove_api_v1_enrollment_me_attachments__material_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/me/attachments/{material_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download */
-        get: operations["download_api_v1_enrollment_me_attachments__material_id__download_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/enrollment/me/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submit */
-        post: operations["submit_api_v1_enrollment_me_submit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3681,6 +3614,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccessFigures */
+        AccessFigures: {
+            /** Applications */
+            applications: number;
+            /** Approval Rate */
+            approval_rate: string | null;
+            /** Approved */
+            approved: number;
+        };
         /** AccountEdit */
         AccountEdit: {
             /** Allowed Districts */
@@ -4079,6 +4021,13 @@ export interface components {
             /** Rich Document */
             rich_document?: string | null;
         };
+        /** Body_submit_api_v1_auth_operator_registration_post */
+        Body_submit_api_v1_auth_operator_registration_post: {
+            /** Business License */
+            business_license?: string[] | null;
+            /** Other Materials */
+            other_materials?: string[] | null;
+        } & components["schemas"]["RegistrationForm"];
         /** Body_upload_api_v1_applications__application_id__attachments_post */
         Body_upload_api_v1_applications__application_id__attachments_post: {
             /** File */
@@ -4090,17 +4039,6 @@ export interface components {
             file: string;
             /** Version */
             version: number;
-        };
-        /** Body_upload_api_v1_enrollment_me_attachments_post */
-        Body_upload_api_v1_enrollment_me_attachments_post: {
-            /** File */
-            file: string;
-            /**
-             * Kind
-             * @default other
-             * @enum {string}
-             */
-            kind: "business_license" | "other";
         };
         /** Body_upload_api_v1_hazards__case_id__attachments_post */
         Body_upload_api_v1_hazards__case_id__attachments_post: {
@@ -4411,10 +4349,23 @@ export interface components {
             equipment_count?: number | null;
             /** Id */
             id: number;
+            /**
+             * Kind
+             * @default company
+             * @enum {string}
+             */
+            kind: "company" | "registration";
             /** Modified At */
             modified_at?: string | null;
+            /** Modified By */
+            modified_by?: string | null;
             /** Name */
             name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "rejected" | "approved" | "disabled";
             /** Station Count */
             station_count?: number | null;
             /** Version */
@@ -4755,24 +4706,6 @@ export interface components {
         ContentReplyCreated: {
             /** Id */
             id: number;
-        };
-        /** CreateInput */
-        CreateInput: {
-            /** Company Name */
-            company_name: string;
-            /** Contacts */
-            contacts: components["schemas"]["ContactInput"][];
-            /** Credit Code */
-            credit_code: string;
-            /** Password */
-            password: string;
-            /**
-             * Registration Address
-             * @default
-             */
-            registration_address: string;
-            /** Username */
-            username: string;
         };
         /** CurrentUser */
         CurrentUser: {
@@ -5430,106 +5363,22 @@ export interface components {
             /** Created At */
             created_at: string;
         };
-        /** EnrollmentMaterial */
-        EnrollmentMaterial: {
-            /** Content Type */
-            content_type: string;
-            /** Created At */
-            created_at: string;
-            /** Filename */
-            filename: string;
-            /** Id */
-            id: number;
-            /** Kind */
-            kind: ("business_license" | "other") | null;
-            /** Sha256 */
-            sha256: string;
-            /** Size */
-            size: number;
-            /** Submitted Version */
-            submitted_version: number | null;
-        };
-        /** EnrollmentMaterials */
-        EnrollmentMaterials: {
-            /** Items */
-            items: components["schemas"]["EnrollmentMaterial"][];
-        };
-        /** EnrollmentProgress */
-        EnrollmentProgress: {
-            /** Company Name */
-            company_name: string;
-            /** Contacts */
-            contacts: components["schemas"]["CompanyContact"][];
-            /** Created At */
-            created_at: string;
-            /** Credit Code */
-            credit_code: string;
-            /** Csrf Token */
-            csrf_token: string;
-            /** History */
-            history: components["schemas"]["EnrollmentHistory"][];
-            /** Id */
-            id: number;
-            /** Is Demo */
-            is_demo: boolean;
-            /** Operator Id */
-            operator_id: number | null;
-            /** Registration Address */
-            registration_address: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "draft" | "submitted" | "rejected" | "approved";
-            /** User Id */
-            user_id: number | null;
-            /** Username */
-            username: string;
-            /** Version */
-            version: number;
-        };
         /** EnrollmentRecord */
         EnrollmentRecord: {
             /** Company Name */
             company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
             /** Contacts */
             contacts: components["schemas"]["CompanyContact"][];
             /** Created At */
             created_at: string;
             /** Credit Code */
             credit_code: string;
-            /** Id */
-            id: number;
-            /** Is Demo */
-            is_demo: boolean;
-            /** Operator Id */
-            operator_id: number | null;
-            /** Registration Address */
-            registration_address: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "draft" | "submitted" | "rejected" | "approved";
-            /** User Id */
-            user_id: number | null;
-            /** Username */
-            username: string;
-            /** Version */
-            version: number;
-        };
-        /** EnrollmentSessionResponse */
-        EnrollmentSessionResponse: {
-            /** Company Name */
-            company_name: string;
-            /** Contacts */
-            contacts: components["schemas"]["CompanyContact"][];
-            /** Created At */
-            created_at: string;
-            /** Credit Code */
-            credit_code: string;
-            /** Csrf Token */
-            csrf_token: string;
+            /** District */
+            district: string | null;
             /** Id */
             id: number;
             /** Is Demo */
@@ -6566,6 +6415,17 @@ export interface components {
             /** Image */
             image: string;
         };
+        /** LoginInput */
+        LoginInput: {
+            /** Captcha Answer */
+            captcha_answer: string;
+            /** Captcha Id */
+            captcha_id: string;
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
+        };
         /** LoginResponse */
         LoginResponse: {
             /** Csrf Token */
@@ -6905,6 +6765,17 @@ export interface components {
             month: string;
             /** Records */
             records: number;
+        };
+        /** NoticeBadges */
+        NoticeBadges: {
+            /** Hazards */
+            hazards: number | null;
+            /** Inspections */
+            inspections: number | null;
+            /** Review Results */
+            review_results: number | null;
+            /** Supervision */
+            supervision: number | null;
         };
         /** NoticeContact */
         NoticeContact: {
@@ -7261,6 +7132,57 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** OperatorOverview */
+        OperatorOverview: {
+            access: components["schemas"]["AccessFigures"] | null;
+            notices: components["schemas"]["NoticeBadges"];
+            piles: components["schemas"]["PileFigures"];
+            stations: components["schemas"]["StationFigures"];
+            totals: components["schemas"]["Totals"];
+        };
+        /** OperatorRegistrationLookup */
+        OperatorRegistrationLookup: {
+            /** Message */
+            message: string;
+            prefill?: components["schemas"]["OperatorRegistrationPrefill"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "pending" | "registered" | "rejected";
+        };
+        /** OperatorRegistrationOptions */
+        OperatorRegistrationOptions: {
+            /** Districts */
+            districts: string[];
+            /** Enabled */
+            enabled: boolean;
+            /** Max File Bytes */
+            max_file_bytes: number;
+            /** Max Files */
+            max_files: number;
+        };
+        /** OperatorRegistrationPrefill */
+        OperatorRegistrationPrefill: {
+            /** Company Name */
+            company_name: string;
+            /** District */
+            district: string | null;
+            /** Registration Address */
+            registration_address: string;
+        };
+        /** OperatorRegistrationReceipt */
+        OperatorRegistrationReceipt: {
+            /** Contact Phone Masked */
+            contact_phone_masked: string;
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "submitted";
+        };
         /** OrderMetric */
         OrderMetric: {
             /** Known Orders */
@@ -7569,6 +7491,15 @@ export interface components {
             verified_at: string | null;
             /** Version */
             version: number | null;
+        };
+        /** PileFigures */
+        PileFigures: {
+            /** Ac */
+            ac: number;
+            /** Dc */
+            dc: number;
+            /** Total */
+            total: number;
         };
         /** PolicyInput */
         PolicyInput: {
@@ -8727,12 +8658,18 @@ export interface components {
             attachments: components["schemas"]["RegistrationMaterial"][];
             /** Company Name */
             company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
             /** Contacts */
             contacts: components["schemas"]["CompanyContact"][];
             /** Created At */
             created_at: string;
             /** Credit Code */
             credit_code: string;
+            /** District */
+            district: string | null;
             /** History */
             history: components["schemas"]["EnrollmentHistory"][];
             /** Id */
@@ -8754,6 +8691,25 @@ export interface components {
             username: string;
             /** Version */
             version: number;
+        };
+        /** RegistrationForm */
+        RegistrationForm: {
+            /** Captcha Answer */
+            captcha_answer: string;
+            /** Captcha Id */
+            captcha_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
+            /** Credit Code */
+            credit_code: string;
+            /** District */
+            district: string;
+            /** Registration Address */
+            registration_address: string;
         };
         /** RegistrationMaterial */
         RegistrationMaterial: {
@@ -8783,6 +8739,49 @@ export interface components {
             items: components["schemas"]["EnrollmentRecord"][];
             /** Total */
             total: number;
+        };
+        /** RegistrationReviewResult */
+        RegistrationReviewResult: {
+            /** Company Name */
+            company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
+            /** Contacts */
+            contacts: components["schemas"]["CompanyContact"][];
+            /** Created At */
+            created_at: string;
+            /** Credit Code */
+            credit_code: string;
+            /** District */
+            district: string | null;
+            /** Id */
+            id: number;
+            /** Initial Password */
+            initial_password?: string | null;
+            /** Is Demo */
+            is_demo: boolean;
+            /** Operator Id */
+            operator_id: number | null;
+            /** Registration Address */
+            registration_address: string;
+            /**
+             * Sms Status
+             * @enum {string}
+             */
+            sms_status: "demo_not_sent" | "channel_not_configured";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "rejected" | "approved";
+            /** User Id */
+            user_id: number | null;
+            /** Username */
+            username: string;
+            /** Version */
+            version: number;
         };
         /** RegistrationRoleOption */
         RegistrationRoleOption: {
@@ -9910,6 +9909,17 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** StationFigures */
+        StationFigures: {
+            /** Accessed */
+            accessed: number;
+            /** Charging */
+            charging: number;
+            /** Starred */
+            starred: number;
+            /** Swapping */
+            swapping: number;
+        };
         /** StationFlowAction */
         StationFlowAction: {
             /** Action */
@@ -10214,6 +10224,22 @@ export interface components {
             page_size: number;
             /** Total */
             total: number;
+        };
+        /** SubmitInput */
+        SubmitInput: {
+            /** Applicant Name */
+            applicant_name: string;
+            /** Captcha Answer */
+            captcha_answer: string;
+            /** Captcha Id */
+            captcha_id: string;
+            /** Contact Phone */
+            contact_phone: string;
+            /**
+             * Requested Role
+             * @enum {string}
+             */
+            requested_role: "regulator" | "association";
         };
         /** SubsidyAnnualInput */
         SubsidyAnnualInput: {
@@ -10795,6 +10821,17 @@ export interface components {
             /** Stars */
             stars: number;
         };
+        /** Totals */
+        Totals: {
+            /** Charge Count */
+            charge_count: number | null;
+            /** Duration Hours */
+            duration_hours: string | null;
+            /** Energy Kwh */
+            energy_kwh: string | null;
+            /** Subsidy Yuan */
+            subsidy_yuan: string | null;
+        };
         /** TrendStream */
         TrendStream: {
             /** Months */
@@ -10853,17 +10890,6 @@ export interface components {
             };
             /** Station Id */
             station_id: number;
-        };
-        /** LoginInput */
-        app__routers__auth__LoginInput: {
-            /** Captcha Answer */
-            captcha_answer: string;
-            /** Captcha Id */
-            captcha_id: string;
-            /** Password */
-            password: string;
-            /** Username */
-            username: string;
         };
         /** ProfileInput */
         app__routers__companies__ProfileInput: {
@@ -10926,34 +10952,6 @@ export interface components {
             rich_document?: components["schemas"]["RichDocument-Input"] | null;
             /** Title */
             title: string;
-            /** Version */
-            version: number;
-        };
-        /** EditInput */
-        app__routers__enrollment__EditInput: {
-            /** Company Name */
-            company_name: string;
-            /** Contacts */
-            contacts: components["schemas"]["ContactInput"][];
-            /** Credit Code */
-            credit_code: string;
-            /**
-             * Registration Address
-             * @default
-             */
-            registration_address: string;
-            /** Version */
-            version: number;
-        };
-        /** LoginInput */
-        app__routers__enrollment__LoginInput: {
-            /** Password */
-            password: string;
-            /** Username */
-            username: string;
-        };
-        /** SubmitInput */
-        app__routers__enrollment__SubmitInput: {
             /** Version */
             version: number;
         };
@@ -11038,9 +11036,15 @@ export interface components {
         };
         /** ReviewInput */
         app__routers__registrations__ReviewInput: {
-            /** Action */
-            action: string;
-            /** Comment */
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+            /**
+             * Comment
+             * @default
+             */
             comment: string;
             /** Role Profile Id */
             role_profile_id?: number | null;
@@ -11061,22 +11065,6 @@ export interface components {
             comment: string;
             /** Version */
             version: number;
-        };
-        /** SubmitInput */
-        app__routers__staff_enrollment__SubmitInput: {
-            /** Applicant Name */
-            applicant_name: string;
-            /** Captcha Answer */
-            captcha_answer: string;
-            /** Captcha Id */
-            captcha_id: string;
-            /** Contact Phone */
-            contact_phone: string;
-            /**
-             * Requested Role
-             * @enum {string}
-             */
-            requested_role: "regulator" | "association";
         };
         /** ActionInput */
         app__routers__subsidy__ActionInput: {
@@ -15152,7 +15140,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__routers__auth__LoginInput"];
+                "application/json": components["schemas"]["LoginInput"];
             };
         };
         responses: {
@@ -15315,6 +15303,240 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_api_v1_auth_operator_registration_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_api_v1_auth_operator_registration_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorRegistrationReceipt"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lookup_api_v1_auth_operator_registration_lookup_get: {
+        parameters: {
+            query: {
+                credit_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorRegistrationLookup"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    options_api_v1_auth_operator_registration_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorRegistrationOptions"];
                 };
             };
             /** @description Login required or invalid credentials */
@@ -16301,7 +16523,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__routers__staff_enrollment__SubmitInput"];
+                "application/json": components["schemas"]["SubmitInput"];
             };
         };
         responses: {
@@ -16530,6 +16752,7 @@ export interface operations {
                 q?: string;
                 credit_code?: string;
                 enabled?: boolean | null;
+                state?: "" | "pending" | "rejected" | "approved" | "disabled";
                 rank_date?: string | null;
                 page?: number;
             };
@@ -18557,167 +18780,7 @@ export interface operations {
             };
         };
     };
-    create_api_v1_enrollment_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentSessionResponse"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    login_api_v1_enrollment_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__routers__enrollment__LoginInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentSessionResponse"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    logout_api_v1_enrollment_logout_post: {
+    operator_workbench_api_v1_dashboard_operator_overview_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -18732,557 +18795,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    me_api_v1_enrollment_me_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentProgress"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    edit_api_v1_enrollment_me_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__routers__enrollment__EditInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentRecord"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    attachments_api_v1_enrollment_me_attachments_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentMaterials"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    upload_api_v1_enrollment_me_attachments_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_api_v1_enrollment_me_attachments_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RegistrationMaterial"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    remove_api_v1_enrollment_me_attachments__material_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                material_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    download_api_v1_enrollment_me_attachments__material_id__download_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                material_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            /** @description Login required or invalid credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capability, scope, CSRF or origin rejected */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or inaccessible resource */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description State/version conflict or unconfirmed production rule */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid input; validation details omit submitted values */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit; observe Retry-After */
-            429: {
-                headers: {
-                    /** @description Seconds before retry */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    submit_api_v1_enrollment_me_submit_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__routers__enrollment__SubmitInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnrollmentRecord"];
+                    "application/json": components["schemas"]["OperatorOverview"];
                 };
             };
             /** @description Login required or invalid credentials */
@@ -26212,7 +25725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EnrollmentRecord"];
+                    "application/json": components["schemas"]["RegistrationReviewResult"];
                 };
             };
             /** @description Login required or invalid credentials */

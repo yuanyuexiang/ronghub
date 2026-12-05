@@ -3,8 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
-import { StationMapPanel } from "./station-map-panel";
-import type { NavigationItem } from "./workspace-navigation";
 function useRead<T>(
   query: object,
   read: (signal: AbortSignal) => Promise<{ data?: T; error?: unknown }>,
@@ -467,89 +465,7 @@ export function DailyEnergyWorkspace() {
     </div>
   );
 }
-export function OperatorOverview({
-  summary,
-  onNavigate,
-}: {
-  summary: ApiSchemas["DashboardSummary"];
-  onNavigate: (item: NavigationItem) => void;
-}) {
-  const canStations = useCapability("stations.read"),
-    canStats = useCapability("statistics.read");
-  const canNotices = useCapability("content.read"),
-    canApplications = useCapability("applications.read"),
-    canInspections = useCapability("inspections.read"),
-    canHazards = useCapability("hazards.read");
-  const [page, setPage] = useState(1);
-  return (
-    <div
-      className="business-stack operator-overview"
-      aria-label="运营商接入总览"
-    >
-      <section className="panel" aria-label="场站与累计观测概览">
-        <div className="prototype-metric-row">
-          {[
-            ["本企业场站", summary.stations],
-            ["已留存电量(度)", summary.energy_total ?? "未提供"],
-            ["已核定补贴(元)", summary.subsidy_total ?? "无权限"],
-            ["待审核申请", summary.applications_pending ?? "无权限"],
-          ].map(([k, v]) => (
-            <article key={String(k)}>
-              <span>{k}</span>
-              <strong>
-                {typeof v === "string" && /^-?\d+\.\d+$/.test(v)
-                  ? v.replace(/0+$/, "").replace(/\.$/, "")
-                  : String(v)}
-              </strong>
-            </article>
-          ))}
-        </div>
-        <div className="prototype-shortcuts">
-          {[
-            {
-              label: "监管通知",
-              tab: "公告与通知",
-              view: "notice",
-              allowed: canNotices,
-            },
-            {
-              label: "审核结果",
-              tab: "场站申请",
-              view: "progress",
-              allowed: canApplications,
-            },
-            {
-              label: "巡检通知",
-              tab: "整改任务",
-              view: "tasks",
-              allowed: canInspections,
-            },
-            { label: "隐患督办", tab: "隐患督办", allowed: canHazards },
-          ]
-            .filter(({ allowed }) => allowed)
-            .map(({ label, tab, view }) => (
-              <button
-                className="outline"
-                key={tab}
-                onClick={() => onNavigate({ label, tab, view })}
-              >
-                {label}
-              </button>
-            ))}
-        </div>
-      </section>
-      <div className="operator-overview-main">
-        {canStations && (
-          <div className="operator-home-map">
-            <StationMapPanel compact />
-          </div>
-        )}
-        {canStats && <StationRanking page={page} onPage={setPage} />}
-      </div>
-    </div>
-  );
-}
-function StationRanking({
+export function StationRanking({
   page,
   onPage,
 }: {

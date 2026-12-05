@@ -1,328 +1,192 @@
-from pathlib import Path
-from typing import Literal
+"""Anonymous operator registration (prototype HfCrDIMuhD): one submission, no applicant account."""
 
-from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, select, update
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import enrollment
+from app import captcha, enrollment, sms
 from app.config import settings
-from app.contracts import OkResponse
-from app.dependencies import DB, DUMMY_PASSWORD_HASH, passwords, token_hash
+from app.dependencies import DB
 from app.enrollment_contracts import (
-    EnrollmentMaterials,
-    EnrollmentProgress,
-    EnrollmentRecord,
-    EnrollmentSessionResponse,
-    RegistrationMaterial,
+    OperatorRegistrationLookup,
+    OperatorRegistrationOptions,
+    OperatorRegistrationReceipt,
 )
-from app.material_contracts import binary_responses
-from app.models import (
-    EnrollmentSession,
-    Operator,
-    Registration,
-    RegistrationAction,
-    RegistrationAttachment,
-    User,
-)
-from app.reporting import SnapshotDB
-from app.routers.attachments import metadata
-from app.routers.companies import ContactInput
-from app.security import clear_account, throttle
+from app.models import Operator, Registration, RegistrationAttachment
 from app.storage import store_upload
 
-router = APIRouter(prefix="/api/v1/enrollment", tags=["enrollment"])
+router = APIRouter(prefix="/api/v1/auth/operator-registration", tags=["operator-registration"])
+CREDIT_CODE = r"^[0-9A-Z]{18}$"
 
 
-class DataInput(BaseModel):
+class RegistrationForm(BaseModel):
+    # File parts arrive in the same multipart body and are read by their own parameters.
+    model_config = ConfigDict(extra="ignore")
     company_name: str = Field(min_length=1, max_length=150)
-    credit_code: str = Field(pattern=r"^[0-9A-Z]{18}$")
-    registration_address: str = Field(default="", max_length=255)
-    contacts: list[ContactInput] = Field(min_length=1, max_length=10)
+    credit_code: str = Field(pattern=CREDIT_CODE)
+    district: str = Field(min_length=1, max_length=20)
+    registration_address: str = Field(min_length=1, max_length=255)
+    contact_name: str = Field(min_length=1, max_length=100)
+    contact_phone: str = Field(pattern=r"^1[3-9][0-9]{9}$")
+    captcha_id: str = Field(min_length=32, max_length=128)
+    captcha_answer: str = Field(min_length=1, max_length=12, repr=False)
 
-    @field_validator("company_name")
+    @field_validator("company_name", "registration_address", "contact_name")
     @classmethod
-    def nonblank(cls, v):
-        if not v.strip():
-            raise ValueError("企业名称不能为空")
-        return v.strip()
+    def printable(cls, value):
+        value = value.strip()
+        if not value or any(not char.isprintable() for char in value):
+            raise ValueError("请填写有效内容")
+        return value
 
     @field_validator("credit_code", mode="before")
     @classmethod
-    def code(cls, v):
-        return str(v).strip().upper()
+    def code(cls, value):
+        return str(value).strip().upper()
 
-    @model_validator(mode="after")
-    def primary(self):
-        if sum(c.primary for c in self.contacts) > 1:
-            raise ValueError("最多设置一个主要联系人")
-        return self
+    @field_validator("contact_phone", mode="before")
+    @classmethod
+    def phone(cls, value):
+        return str(value).strip().replace(" ", "").removeprefix("+86")
 
-
-class CreateInput(DataInput):
-    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
-    password: str = Field(min_length=12, max_length=200)
-
-
-class EditInput(DataInput):
-    version: int = Field(ge=1)
+    @field_validator("district")
+    @classmethod
+    def known_district(cls, value):
+        if value not in enrollment.DISTRICTS:
+            raise ValueError("请选择福州市所属区域")
+        return value
 
 
-class LoginInput(BaseModel):
-    username: str = Field(max_length=100)
-    password: str = Field(max_length=200)
+def client(request):
+    return request.client.host if request.client else "unknown"
 
 
-class SubmitInput(BaseModel):
-    version: int = Field(ge=1)
-
-
-def history(db, r):
-    return [
-        {"action": a.action, "comment": a.comment, "created_at": a.created_at.isoformat()}
-        for a in db.scalars(
-            select(RegistrationAction)
-            .where(RegistrationAction.registration_id == r.id)
-            .order_by(RegistrationAction.id)
-        )
-    ]
-
-
-def check_existing(db, body):
-    if db.scalar(select(User.id).where(User.username == body.username)) or db.scalar(
-        select(Operator.id).where(
-            (Operator.name == body.company_name) | (Operator.credit_code == body.credit_code)
-        )
-    ):
-        raise HTTPException(409, "账号或企业已存在，请联系平台管理员")
-
-
-@router.post("", status_code=201, response_model=EnrollmentSessionResponse)
-def create(body: CreateInput, request: Request, response: Response, db: DB):
-    enrollment.demo_only()
-    throttle(
-        db,
-        "register:" + body.username,
-        "register:" + (request.client.host if request.client else "unknown"),
-    )
-    check_existing(db, body)
-    r = Registration(
-        **body.model_dump(exclude={"password"}), password_hash=passwords.hash(body.password)
-    )
-    db.add(r)
-    try:
-        db.flush()
-        enrollment.record(db, r, "create")
-        csrf = enrollment.establish(db, response, r)
-        result = EnrollmentSessionResponse.model_validate(
-            {**enrollment.output(r), "csrf_token": csrf}
-        )
-        db.commit()
-    except IntegrityError as e:
-        db.rollback()
-        raise HTTPException(409, "已有相同账号或企业的注册申请，请登录进度查询") from e
-    response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.post("/login", response_model=EnrollmentSessionResponse)
-def login(body: LoginInput, request: Request, response: Response, db: DB):
-    enrollment.demo_only()
-    throttle(
-        db,
-        "enroll:" + body.username,
-        "enroll:" + (request.client.host if request.client else "unknown"),
-    )
-    r = db.scalar(
-        select(Registration).where(Registration.username == body.username).with_for_update()
-    )
-    user = (
-        db.scalar(select(User).where(User.id == r.user_id).with_for_update(key_share=True))
-        if r and r.user_id
-        else None
-    )
-    hashed = user.password_hash if user else r.password_hash if r else DUMMY_PASSWORD_HASH
-    valid = passwords.verify(body.password, hashed)
-    company = db.get(Operator, r.operator_id) if r and r.operator_id else None
-    if (
-        not r
-        or not valid
-        or (
-            r.status == "approved"
-            and (not user or not user.enabled or not company or not company.enabled)
-        )
-    ):
-        raise HTTPException(401, "注册账号或密码错误")
-    if user and user.must_change_password:
-        raise HTTPException(403, "请先登录业务平台修改临时密码")
-    clear_account(db, "enroll:" + body.username)
-    csrf = enrollment.establish(db, response, r)
-    result = EnrollmentSessionResponse.model_validate({**enrollment.output(r), "csrf_token": csrf})
-    db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.get("/me", response_model=EnrollmentProgress)
-def me(request: Request, response: Response, r: enrollment.SnapshotApplicant, db: SnapshotDB):
-    response.headers["Cache-Control"] = "no-store"
-    session = db.get(EnrollmentSession, token_hash(request.cookies[enrollment.COOKIE]))
-    return EnrollmentProgress.model_validate(
-        {**enrollment.output(r), "csrf_token": session.csrf, "history": history(db, r)}
-    )
-
-
-@router.post("/logout", response_model=OkResponse)
-def logout(request: Request, response: Response, r: enrollment.Applicant, db: DB):
-    session = db.get(EnrollmentSession, token_hash(request.cookies[enrollment.COOKIE]))
-    result = OkResponse(ok=True)
-    db.delete(session)
-    db.commit()
-    response.delete_cookie(enrollment.COOKIE, path="/api/v1/enrollment")
-    response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.patch("/me", response_model=EnrollmentRecord)
-def edit(body: EditInput, response: Response, r: enrollment.Applicant, db: DB):
-    r = enrollment.lock(db, r)
-    enrollment.editable(r)
-    if r.version != body.version:
-        raise HTTPException(409, "资料已更新，请刷新")
-    for key, value in body.model_dump(exclude={"version"}).items():
-        setattr(r, key, value)
-    r.version += 1
-    try:
-        enrollment.record(db, r, "edit")
-        result = EnrollmentRecord.model_validate(enrollment.output(r))
-        db.commit()
-    except IntegrityError as e:
-        db.rollback()
-        raise HTTPException(409, "已有相同企业注册申请") from e
-    response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.post("/me/submit", response_model=EnrollmentRecord)
-def submit(body: SubmitInput, response: Response, r: enrollment.Applicant, db: DB):
-    r = enrollment.lock(db, r)
-    enrollment.editable(r)
-    if r.version != body.version:
-        raise HTTPException(409, "资料已更新，请刷新")
-    if not db.scalar(
-        select(RegistrationAttachment.id)
-        .where(RegistrationAttachment.registration_id == r.id)
-        .limit(1)
-    ):
-        raise HTTPException(422, "演示注册要求至少一份资质材料，正式清单待确认")
-    r.status = "submitted"
-    r.version += 1
-    db.execute(
-        update(RegistrationAttachment)
-        .where(
-            RegistrationAttachment.registration_id == r.id,
-            RegistrationAttachment.submitted_version.is_(None),
-        )
-        .values(submitted_version=r.version)
-    )
-    enrollment.record(db, r, "submit")
-    result = EnrollmentRecord.model_validate(enrollment.output(r))
-    db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.get("/me/attachments", response_model=EnrollmentMaterials)
-def attachments(response: Response, r: enrollment.SnapshotApplicant, db: SnapshotDB):
-    response.headers["Cache-Control"] = "no-store"
+@router.get("/options", response_model=OperatorRegistrationOptions)
+def options():
     return {
-        "items": [
-            {**metadata(a), "submitted_version": a.submitted_version}
-            for a in db.scalars(
-                select(RegistrationAttachment)
-                .where(RegistrationAttachment.registration_id == r.id)
-                .order_by(RegistrationAttachment.id)
-            )
-        ]
+        "enabled": settings.demo_mode,
+        "districts": enrollment.DISTRICTS,
+        "max_files": enrollment.MAX_FILES,
+        "max_file_bytes": enrollment.MAX_FILE_BYTES,
     }
 
 
-# Prototype HfCrDIMuhD: jpg/jpeg/png/pdf, at most 10MB each.
-MATERIAL_MAX_BYTES = 10 * 1024 * 1024
-
-
-@router.post("/me/attachments", status_code=201, response_model=RegistrationMaterial)
-def upload(
-    file: UploadFile,
+@router.get("/lookup", response_model=OperatorRegistrationLookup)
+def lookup(
+    request: Request,
     response: Response,
-    r: enrollment.Applicant,
     db: DB,
-    kind: Literal["business_license", "other"] = Form("other"),
+    credit_code: str = Query(pattern=r"^[0-9A-Za-z]{18}$"),
 ):
-    r = enrollment.lock(db, r)
-    enrollment.editable(r)
-    if (
-        db.scalar(
-            select(func.count())
-            .select_from(RegistrationAttachment)
-            .where(RegistrationAttachment.registration_id == r.id)
+    enrollment.demo_only()
+    sms.rate(db, "operator-register-lookup", client(request), 60, 3600, "查询过于频繁，请稍后重试")
+    state, r = enrollment.lookup(db, credit_code.upper())
+    response.headers["Cache-Control"] = "no-store"
+    if state == "rejected":
+        return {
+            "state": state,
+            "message": "该企业上次申请未通过，已带入上次填写的企业信息，请核对后重新提交",
+            "prefill": {
+                "company_name": r.company_name,
+                "district": r.district,
+                "registration_address": r.registration_address,
+            },
+        }
+    return {"state": state, "message": enrollment.STATE_MESSAGES.get(state, "")}
+
+
+@router.post("", status_code=201, response_model=OperatorRegistrationReceipt)
+def submit(
+    data: Annotated[RegistrationForm, Form()],
+    request: Request,
+    response: Response,
+    db: DB,
+    business_license: Annotated[list[UploadFile] | None, File()] = None,
+    other_materials: Annotated[list[UploadFile] | None, File()] = None,
+):
+    enrollment.demo_only()
+    captcha.verify(db, request, data.captcha_id, data.captcha_answer)
+    limit = "注册申请提交过于频繁，请稍后重试"
+    sms.rate(db, "operator-register-ip", client(request), 10, 3600, limit)
+    sms.rate(db, "operator-register-code", data.credit_code, 5, 3600, limit)
+    files = [("business_license", f) for f in business_license or [] if f.filename] + [
+        ("other", f) for f in other_materials or [] if f.filename
+    ]
+    if not files:
+        raise HTTPException(422, "请上传营业执照或其他资质材料")
+    if len(files) > enrollment.MAX_FILES:
+        raise HTTPException(422, f"资质材料最多{enrollment.MAX_FILES}份")
+    state, r = enrollment.lookup(db, data.credit_code, lock=True)
+    if state in enrollment.STATE_MESSAGES:
+        raise HTTPException(409, enrollment.STATE_MESSAGES[state])
+    if enrollment.phone_taken(db, data.contact_phone, r.id if r else None):
+        raise HTTPException(409, "该手机号已存在，请更换")
+    if db.scalar(select(Operator.id).where(Operator.name == data.company_name)) or db.scalar(
+        select(Registration.id).where(
+            Registration.company_name == data.company_name,
+            Registration.credit_code != data.credit_code,
         )
-        >= 10
     ):
-        raise HTTPException(422, "每份注册最多10份材料")
-    values, path = store_upload(file, max_bytes=MATERIAL_MAX_BYTES)
+        raise HTTPException(409, "该企业名称已被其他统一社会信用代码使用，请核对")
+    fields = {
+        "username": data.contact_phone,
+        "password_hash": None,
+        "company_name": data.company_name,
+        "credit_code": data.credit_code,
+        "district": data.district,
+        "registration_address": data.registration_address,
+        "contacts": [
+            {
+                "name": data.contact_name,
+                "phone": data.contact_phone,
+                "email": "",
+                "position": "",
+                "primary": True,
+            }
+        ],
+        "status": "submitted",
+    }
+    stored = []
     try:
-        a = RegistrationAttachment(registration_id=r.id, kind=kind, **values)
-        db.add(a)
-        db.flush()
-        result = RegistrationMaterial.model_validate(metadata(a))
+        materials = []
+        for kind, upload in files:
+            values, path = store_upload(upload, max_bytes=enrollment.MAX_FILE_BYTES)
+            stored.append(path)
+            materials.append((kind, values))
+        if r is None:
+            r = Registration(**fields, version=1, is_demo=True)
+            db.add(r)
+            db.flush()
+            action = "submit"
+        else:
+            # A rejected (or legacy draft) application is resubmitted in place, keeping history.
+            for key, value in fields.items():
+                setattr(r, key, value)
+            r.version += 1
+            action = "resubmit"
+        for kind, values in materials:
+            db.add(
+                RegistrationAttachment(
+                    registration_id=r.id, kind=kind, submitted_version=r.version, **values
+                )
+            )
+        enrollment.record(db, r, action)
+        receipt = OperatorRegistrationReceipt(
+            id=r.id, status="submitted", contact_phone_masked=sms.mask(data.contact_phone)
+        )
         db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        for path in stored:
+            path.unlink(missing_ok=True)
+        raise HTTPException(409, "企业名称、统一社会信用代码或手机号与已有申请冲突") from e
     except Exception:
-        path.unlink(missing_ok=True)
+        db.rollback()
+        for path in stored:
+            path.unlink(missing_ok=True)
         raise
     response.headers["Cache-Control"] = "no-store"
-    return result
-
-
-@router.get(
-    "/me/attachments/{material_id}/download",
-    response_class=FileResponse,
-    responses=binary_responses("application/pdf", "image/png", "image/jpeg"),
-)
-def download(material_id: int, r: enrollment.SnapshotApplicant, db: SnapshotDB):
-    a = db.get(RegistrationAttachment, material_id)
-    if not a or a.registration_id != r.id:
-        raise HTTPException(404, "材料不存在")
-    path = Path(settings.storage_path).resolve() / a.storage_key
-    if not path.is_file():
-        raise HTTPException(404, "材料文件不可用")
-    return FileResponse(
-        path,
-        filename=a.filename,
-        media_type=a.content_type,
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": "sandbox",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
-
-
-@router.delete("/me/attachments/{material_id}", response_model=OkResponse)
-def remove(material_id: int, response: Response, r: enrollment.Applicant, db: DB):
-    r = enrollment.lock(db, r)
-    enrollment.editable(r)
-    a = db.get(RegistrationAttachment, material_id)
-    if not a or a.registration_id != r.id:
-        raise HTTPException(404, "材料不存在")
-    if a.submitted_version is not None:
-        raise HTTPException(409, "已提交的资质证据不可删除，可补充新材料")
-    path = Path(settings.storage_path).resolve() / a.storage_key
-    result = OkResponse(ok=True)
-    db.delete(a)
-    db.commit()
-    path.unlink(missing_ok=True)
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    return receipt

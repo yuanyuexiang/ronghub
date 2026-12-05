@@ -72,7 +72,7 @@ export default async function PortalLogin({
           </Link>
         </div>
         <p>
-          <Link href="/register">申请企业账号</Link> ·{" "}
+          <Link href="/register">申请注册运营商账号</Link> ·{" "}
           <Link href="/staff-register">申请工作人员账号</Link>
         </p>
       </section>

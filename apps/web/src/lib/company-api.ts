@@ -12,7 +12,7 @@ export function companyApi(csrf: string) {
     async list(query: {
       q: string;
       credit_code: string;
-      enabled?: boolean;
+      state?: ApiSchemas["CompanyListItem"]["state"];
       rank_date?: string;
       page: number;
     }) {

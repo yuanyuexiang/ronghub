@@ -1,4 +1,4 @@
-import { EnrollmentPortal } from "../../components/enrollment-portal";
+import { OperatorRegistration } from "../../components/operator-registration";
 export default function RegisterPage() {
-  return <EnrollmentPortal />;
+  return <OperatorRegistration />;
 }

@@ -1,349 +1,254 @@
+"""Operator registration per prototype HfCrDIMuhD and review per yjngJl3g-/fPUpVY2BW."""
+
 import secrets
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from app.config import settings
 from app.db import SessionLocal
+from app.enrollment_contracts import RegistrationReviewResult
 from app.main import app
 from app.models import (
     Audit,
-    EnrollmentSession,
     LoginSession,
     Operator,
     Registration,
     RegistrationAction,
     RegistrationAttachment,
-    RoleProfile,
     User,
 )
 
+PDF = b"%PDF-1.4\nregistration"
 
-def test_registration_materials_rejection_approval_and_login(staff, tmp_path, monkeypatch):
+
+def credit_code():
+    return "91" + secrets.token_hex(8).upper()
+
+
+def phone():
+    return "139" + str(secrets.randbelow(10**8)).zfill(8)
+
+
+@pytest.fixture()
+def registrations(staff, tmp_path, monkeypatch):
+    """Applicant/reviewer clients and cleanup of every registration they create."""
     monkeypatch.setattr(settings, "storage_path", str(tmp_path))
-    clients = [TestClient(app, client=("test-enroll-" + secrets.token_hex(6), 1)) for _ in range(3)]
-    ids = []
-    profile_id = None
-    created_user = None
-    created_company = None
-    try:
-        applicant, reg, other = clients
-        password = staff[1]
-        auth = reg.post("/api/v1/auth/login", json={"username": staff[0][0], "password": password})
-        assert auth.status_code == 200
-        headers = {"x-csrf-token": auth.json()["csrf_token"]}
-        role = reg.post(
-            "/api/v1/roles",
-            headers=headers,
-            json={
-                "name": "注册角色-" + secrets.token_hex(6),
-                "base_role": "operator",
-                "permissions": ["stations.read", "companies.read", "companies.write"],
-            },
-        )
-        assert role.status_code == 201
-        profile_id = role.json()["id"]
+    codes, phones = [], []
+    applicant = TestClient(app, client=("operator-register-" + secrets.token_hex(6), 1))
+    reviewer = TestClient(app, client=("operator-review-" + secrets.token_hex(6), 1))
+    auth = reviewer.post(
+        "/api/v1/auth/login", json={"username": staff[0][0], "password": staff[1]}
+    )
+    assert auth.status_code == 200
 
-        def body():
-            key = secrets.token_hex(6)
-            return {
-                "username": "enroll-" + key,
-                "password": password,
-                "company_name": "注册企业-" + key,
-                "credit_code": "A" + secrets.token_hex(9).upper()[:17],
-                "contacts": [{"name": "测试联系人", "phone": "100001", "primary": True}],
-            }
-
-        first = body()
-        r = applicant.post("/api/v1/enrollment", json=first)
-        assert r.status_code == 201
-        rid = r.json()["id"]
-        ids.append(rid)
-        eh = {"x-enrollment-csrf": r.json()["csrf_token"]}
-        with SessionLocal() as db:
-            assert not db.scalar(select(User.id).where(User.username == first["username"]))
-        assert (
-            applicant.post(
-                "/api/v1/auth/login", json={"username": first["username"], "password": password}
-            ).status_code
-            == 401
-        )
-        assert (
-            applicant.post("/api/v1/enrollment/me/submit", json={"version": 1}).status_code == 403
-        )
-        assert (
-            applicant.post(
-                "/api/v1/enrollment/me/submit", headers=eh, json={"version": 1}
-            ).status_code
-            == 422
-        )
-        file = applicant.post(
-            "/api/v1/enrollment/me/attachments",
-            headers=eh,
-            files={"file": ("营业执照.pdf", b"%PDF-1.4\nexample", "application/pdf")},
-        )
-        assert file.status_code == 201
-        mid = file.json()["id"]
-        download = f"/api/v1/enrollment/me/attachments/{mid}/download"
-        assert (
-            applicant.post(
-                "/api/v1/enrollment/me/submit", headers=eh, json={"version": 1}
-            ).status_code
-            == 200
-        )
-        assert (
-            applicant.delete(f"/api/v1/enrollment/me/attachments/{mid}", headers=eh).status_code
-            == 409
-        )
-        assert applicant.post("/api/v1/enrollment/logout", headers=eh).status_code == 200
-        assert applicant.get("/api/v1/enrollment/me").status_code == 401
-        assert (
-            applicant.post(
-                "/api/v1/enrollment/login",
-                json={"username": first["username"], "password": "wrong-pass-123"},
-            ).status_code
-            == 401
-        )
-        resumed = applicant.post(
-            "/api/v1/enrollment/login", json={"username": first["username"], "password": password}
-        )
-        assert resumed.status_code == 200 and resumed.json()["id"] == rid
-        eh = {"x-enrollment-csrf": resumed.json()["csrf_token"]}
-        second = other.post("/api/v1/enrollment", json=body())
-        assert second.status_code == 201
-        ids.append(second.json()["id"])
-        assert other.get(download).status_code == 404
-        detail = reg.get(f"/api/v1/registrations/{rid}")
-        assert detail.status_code == 200
-        assert reg.get(f"/api/v1/registrations/{rid}/attachments/{mid}/download").status_code == 200
-        assert "password_hash" not in detail.json() and "csrf_token" not in detail.json()
-        review = f"/api/v1/registrations/{rid}/review"
-        assert (
-            reg.post(
-                review,
-                headers=headers,
-                json={"action": "reject", "version": 2, "comment": "补充资料"},
-            ).status_code
-            == 200
-        )
-        assert (
-            applicant.delete(f"/api/v1/enrollment/me/attachments/{mid}", headers=eh).status_code
-            == 409
-        )
-        assert (
-            applicant.patch(
-                "/api/v1/enrollment/me",
-                headers=eh,
-                json={**first, "version": 3, "registration_address": "补充地址"},
-            ).status_code
-            == 200
-        )
-        assert (
-            applicant.post(
-                "/api/v1/enrollment/me/submit", headers=eh, json={"version": 4}
-            ).status_code
-            == 200
-        )
-        assert (
-            reg.post(
-                review,
-                headers=headers,
-                json={
-                    "action": "approve",
-                    "version": 4,
-                    "comment": "旧版本",
-                    "role_profile_id": profile_id,
-                    "role_profile_version": 1,
-                },
-            ).status_code
-            == 409
-        )
-        approved = reg.post(
-            review,
-            headers=headers,
-            json={
-                "action": "approve",
-                "version": 5,
-                "comment": "演示核验通过",
-                "role_profile_id": profile_id,
-                "role_profile_version": 1,
-            },
-        )
-        assert approved.status_code == 200
-        data = approved.json()
-        created_user = data["user_id"]
-        created_company = data["operator_id"]
-        assert data["status"] == "approved"
-        assert (
-            reg.post(
-                review,
-                headers=headers,
-                json={
-                    "action": "approve",
-                    "version": 6,
-                    "comment": "重复",
-                    "role_profile_id": profile_id,
-                    "role_profile_version": 1,
-                },
-            ).status_code
-            == 409
-        )
-        signed = applicant.post(
-            "/api/v1/auth/login", json={"username": first["username"], "password": password}
-        )
-        assert signed.status_code == 200
-        assert applicant.get("/api/v1/auth/me").json()["operator_id"] == created_company
-        assert applicant.get("/api/v1/subsidy/claims").status_code == 403
-        assert applicant.get("/api/v1/enrollment/me").json()["status"] == "approved"
-        company = reg.get(f"/api/v1/companies/{created_company}").json()
-        assert (
-            reg.post(
-                f"/api/v1/companies/{created_company}/status",
-                headers=headers,
-                json={"enabled": False, "version": company["version"], "reason": "演示停用"},
-            ).status_code
-            == 200
-        )
-        assert applicant.get("/api/v1/enrollment/me").status_code == 401
-        assert applicant.get("/api/v1/auth/me").status_code == 401
-        with SessionLocal() as db:
-            history = list(
-                db.scalars(
-                    select(RegistrationAction).where(RegistrationAction.registration_id == rid)
-                )
-            )
-            assert all("password_hash" not in a.snapshot for a in history)
-            assert next(a for a in history if a.action == "submit").snapshot["materials"][0][
-                "sha256"
+    def submit(code=None, contact=None, files=None, **overrides):
+        code = code or credit_code()
+        contact = contact or phone()
+        codes.append(code)
+        phones.append(contact)
+        issued = applicant.get("/api/v1/auth/captcha")
+        assert issued.status_code == 200
+        data = {
+            "company_name": "注册企业-" + code[-8:],
+            "credit_code": code,
+            "district": "鼓楼区",
+            "registration_address": "福州市鼓楼区测试路1号",
+            "contact_name": "测试联系人",
+            "contact_phone": contact,
+            "captcha_id": issued.json()["captcha_id"],
+            "captcha_answer": "ABCDE",
+            **overrides,
+        }
+        if files is None:
+            files = [
+                ("business_license", ("营业执照.pdf", PDF, "application/pdf")),
+                ("other_materials", ("补充材料.pdf", PDF, "application/pdf")),
             ]
-    finally:
-        for c in clients:
-            c.close()
-        with SessionLocal.begin() as db:
-            db.execute(delete(EnrollmentSession).where(EnrollmentSession.registration_id.in_(ids)))
-            db.execute(
-                delete(RegistrationAttachment).where(
-                    RegistrationAttachment.registration_id.in_(ids)
-                )
-            )
-            db.execute(
-                delete(RegistrationAction).where(RegistrationAction.registration_id.in_(ids))
-            )
-            db.execute(
-                delete(Audit).where(Audit.object_id.in_(ids), Audit.action.like("registration.%"))
-            )
-            db.execute(delete(Registration).where(Registration.id.in_(ids)))
-            if created_user:
-                db.execute(delete(LoginSession).where(LoginSession.user_id == created_user))
-                db.execute(delete(User).where(User.id == created_user))
-            if created_company:
-                db.execute(
-                    delete(Audit).where(
-                        Audit.object_id == created_company, Audit.action.like("company.%")
-                    )
-                )
-                db.execute(delete(Operator).where(Operator.id == created_company))
-            if profile_id:
-                db.execute(
-                    delete(Audit).where(Audit.object_id == profile_id, Audit.action.like("role.%"))
-                )
-                db.execute(delete(RoleProfile).where(RoleProfile.id == profile_id))
+        return applicant.post("/api/v1/auth/operator-registration", data=data, files=files)
+
+    def review(rid, action, comment="", **extra):
+        current = reviewer.get(f"/api/v1/registrations/{rid}").json()
+        return reviewer.post(
+            f"/api/v1/registrations/{rid}/review",
+            headers={"x-csrf-token": auth.json()["csrf_token"]},
+            json={"version": current["version"], "action": action, "comment": comment, **extra},
+        )
+
+    yield {"applicant": applicant, "reviewer": reviewer, "submit": submit, "review": review}
+    applicant.close()
+    reviewer.close()
+    with SessionLocal.begin() as db:
+        rows = list(db.scalars(select(Registration).where(Registration.credit_code.in_(codes))))
+        rids = [r.id for r in rows]
+        users = [r.user_id for r in rows if r.user_id]
+        users += list(db.scalars(select(User.id).where(User.username.in_(phones))))
+        companies = [r.operator_id for r in rows if r.operator_id]
+        db.execute(delete(RegistrationAttachment).where(RegistrationAttachment.registration_id.in_(rids)))
+        db.execute(delete(RegistrationAction).where(RegistrationAction.registration_id.in_(rids)))
+        db.execute(
+            delete(Audit).where(Audit.action.like("registration.%"), Audit.object_id.in_(rids))
+        )
+        db.execute(delete(Registration).where(Registration.id.in_(rids)))
+        db.execute(delete(LoginSession).where(LoginSession.user_id.in_(users)))
+        db.execute(delete(Audit).where(Audit.user_id.in_(users)))
+        db.execute(delete(User).where(User.id.in_(users)))
+        db.execute(delete(Operator).where(Operator.id.in_(companies)))
 
 
-def test_approval_username_conflict_rolls_back_company_creation(
-    accounts, staff, tmp_path, monkeypatch
-):
-    monkeypatch.setattr(settings, "storage_path", str(tmp_path))
-    rid = role_id = conflict_id = None
-    key = secrets.token_hex(8)
-    username = "conflict-" + key
-    company = "冲突演示-" + key
-    try:
-        with SessionLocal.begin() as db:
-            p = RoleProfile(
-                name="conflict-role-" + key, base_role="operator", permissions=["stations.read"]
+def test_single_submission_creates_pending_application_without_account(registrations):
+    options = registrations["applicant"].get("/api/v1/auth/operator-registration/options").json()
+    assert options["enabled"] and "鼓楼区" in options["districts"]
+    assert options["max_file_bytes"] == 10 * 1024 * 1024
+    contact = phone()
+    response = registrations["submit"](contact=contact)
+    assert response.status_code == 201, response.text
+    receipt = response.json()
+    assert receipt["status"] == "submitted"
+    assert receipt["contact_phone_masked"] == contact[:3] + "****" + contact[-4:]
+    with SessionLocal() as db:
+        r = db.get(Registration, receipt["id"])
+        assert (r.status, r.username, r.password_hash, r.district) == (
+            "submitted",
+            contact,
+            None,
+            "鼓楼区",
+        )
+        assert db.scalar(select(User.id).where(User.username == contact)) is None
+        kinds = sorted(
+            a.kind
+            for a in db.scalars(
+                select(RegistrationAttachment).where(RegistrationAttachment.registration_id == r.id)
             )
-            db.add(p)
-            db.flush()
-            role_id = p.id
-        with (
-            TestClient(app, client=("test-create-" + key, 1)) as portal,
-            TestClient(app, client=("test-review-" + key, 1)) as reg,
-        ):
-            r = portal.post(
-                "/api/v1/enrollment",
-                json={
-                    "company_name": company,
-                    "credit_code": "A" + secrets.token_hex(9).upper()[:17],
-                    "username": username,
-                    "password": staff[1],
-                    "contacts": [{"name": "测试", "phone": "100001"}],
-                },
-            )
-            assert r.status_code == 201
-            rid = r.json()["id"]
-            eh = {"x-enrollment-csrf": r.json()["csrf_token"]}
-            assert (
-                portal.post(
-                    "/api/v1/enrollment/me/attachments",
-                    headers=eh,
-                    files={"file": ("材料.pdf", b"%PDF-1.4\nexample", "application/pdf")},
-                ).status_code
-                == 201
-            )
-            assert (
-                portal.post(
-                    "/api/v1/enrollment/me/submit", headers=eh, json={"version": 1}
-                ).status_code
-                == 200
-            )
-            with SessionLocal.begin() as db:
-                source = db.scalar(select(User).where(User.username == accounts[0][0]))
-                conflict = User(
-                    username=username,
-                    password_hash=source.password_hash,
-                    role="operator",
-                    operator_id=source.operator_id,
-                )
-                db.add(conflict)
-                db.flush()
-                conflict_id = conflict.id
-            login = reg.post(
-                "/api/v1/auth/login", json={"username": staff[0][0], "password": staff[1]}
-            )
-            assert login.status_code == 200
-            response = reg.post(
-                f"/api/v1/registrations/{rid}/review",
-                headers={"x-csrf-token": login.json()["csrf_token"]},
-                json={
-                    "version": 2,
-                    "action": "approve",
-                    "comment": "核验",
-                    "role_profile_id": role_id,
-                    "role_profile_version": 1,
-                },
-            )
-            assert response.status_code == 409
-            with SessionLocal() as db:
-                assert not db.scalar(select(Operator.id).where(Operator.name == company))
-                assert db.get(Registration, rid).status == "submitted"
-                assert db.get(Registration, rid).user_id is None
-    finally:
-        with SessionLocal.begin() as db:
-            if rid:
-                db.execute(
-                    delete(EnrollmentSession).where(EnrollmentSession.registration_id == rid)
-                )
-                db.execute(
-                    delete(RegistrationAttachment).where(
-                        RegistrationAttachment.registration_id == rid
-                    )
-                )
-                db.execute(
-                    delete(RegistrationAction).where(RegistrationAction.registration_id == rid)
-                )
-                db.execute(delete(Registration).where(Registration.id == rid))
-            if conflict_id:
-                db.execute(delete(User).where(User.id == conflict_id))
-            if role_id:
-                db.execute(delete(RoleProfile).where(RoleProfile.id == role_id))
+        )
+        assert kinds == ["business_license", "other"]
+
+
+@pytest.mark.parametrize(
+    "overrides, files, status",
+    [
+        ({"district": "北京市"}, None, 422),
+        ({"contact_phone": "12345"}, None, 422),
+        ({"credit_code": "short"}, None, 422),
+        ({}, [], 422),
+        ({}, [("business_license", ("大.pdf", PDF + b"0" * (10 * 1024 * 1024), "application/pdf"))], 413),
+    ],
+)
+def test_submission_validation(registrations, overrides, files, status):
+    assert registrations["submit"](files=files, **overrides).status_code == status
+
+
+def test_six_megabyte_licence_is_accepted(registrations):
+    large = [("business_license", ("执照.pdf", PDF + b"0" * (6 * 1024 * 1024), "application/pdf"))]
+    assert registrations["submit"](files=large).status_code == 201
+
+
+def test_credit_code_and_phone_rules(registrations):
+    code, contact = credit_code(), phone()
+    assert registrations["submit"](code=code, contact=contact).status_code == 201
+    again = registrations["submit"](code=code)
+    assert again.status_code == 409 and again.json()["detail"] == "当前已有申请，等待审核"
+    lookup = registrations["applicant"].get(
+        "/api/v1/auth/operator-registration/lookup", params={"credit_code": code.lower()}
+    )
+    assert lookup.json() == {"state": "pending", "message": "当前已有申请，等待审核", "prefill": None}
+    taken = registrations["submit"](contact=contact)
+    assert taken.status_code == 409 and taken.json()["detail"] == "该手机号已存在，请更换"
+    fresh = registrations["applicant"].get(
+        "/api/v1/auth/operator-registration/lookup", params={"credit_code": credit_code()}
+    )
+    assert fresh.json()["state"] == "new"
+
+
+def test_rejection_prefills_enterprise_facts_and_resubmission_keeps_history(registrations):
+    code = credit_code()
+    rid = registrations["submit"](code=code, registration_address="旧地址").json()["id"]
+    assert registrations["review"](rid, "reject").status_code == 422
+    rejected = registrations["review"](rid, "reject", "营业执照不清晰")
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["sms_status"] == "demo_not_sent"
+    assert rejected.json()["initial_password"] is None
+    lookup = registrations["applicant"].get(
+        "/api/v1/auth/operator-registration/lookup", params={"credit_code": code}
+    ).json()
+    assert lookup["state"] == "rejected"
+    assert lookup["prefill"] == {
+        "company_name": "注册企业-" + code[-8:],
+        "district": "鼓楼区",
+        "registration_address": "旧地址",
+    }
+    assert "139" not in str(lookup)  # contact details are never prefilled
+    resubmitted = registrations["submit"](
+        code=code,
+        registration_address="新地址",
+        files=[("business_license", ("新执照.pdf", PDF, "application/pdf"))],
+    )
+    assert resubmitted.status_code == 201 and resubmitted.json()["id"] == rid
+    detail = registrations["reviewer"].get(f"/api/v1/registrations/{rid}").json()
+    assert detail["status"] == "submitted" and detail["registration_address"] == "新地址"
+    assert [m["filename"] for m in detail["attachments"]] == ["新执照.pdf"]
+    assert [h["action"] for h in detail["history"]] == ["submit", "reject", "resubmit"]
+
+
+def test_approval_issues_phone_account_with_forced_password_change(registrations):
+    code, contact = credit_code(), phone()
+    rid = registrations["submit"](code=code, contact=contact).json()["id"]
+    pending = registrations["reviewer"].get("/api/v1/companies", params={"state": "pending"})
+    assert any(i["kind"] == "registration" and i["id"] == rid for i in pending.json()["items"])
+    approved = registrations["review"](rid, "approve")
+    assert approved.status_code == 200, approved.text
+    result = approved.json()
+    assert result["status"] == "approved" and result["sms_status"] == "demo_not_sent"
+    initial = result["initial_password"]
+    assert initial and len(initial) >= 12
+    with SessionLocal() as db:
+        user = db.get(User, result["user_id"])
+        assert (user.username, user.role, user.must_change_password, user.role_profile_id) == (
+            contact,
+            "operator",
+            True,
+            None,
+        )
+        assert initial not in str(
+            db.scalar(select(Audit.detail).where(Audit.action == "registration.approve", Audit.object_id == rid))
+        )
+    with TestClient(app, client=("operator-first-login-" + secrets.token_hex(6), 1)) as owner:
+        login = owner.post("/api/v1/auth/login", json={"username": contact, "password": initial})
+        assert login.status_code == 200
+        assert owner.get("/api/v1/auth/me").json()["must_change_password"] is True
+    again = registrations["submit"](code=code)
+    assert again.status_code == 409 and again.json()["detail"] == "当前企业已注册账号，请前往登录"
+    listed = registrations["reviewer"].get("/api/v1/companies", params={"state": "approved"})
+    company = next(i for i in listed.json()["items"] if i["id"] == result["operator_id"])
+    assert company["kind"] == "company" and company["admin_username"] == contact
+
+
+def test_approval_rolls_back_when_phone_was_taken_meanwhile(registrations, accounts):
+    contact = phone()
+    rid = registrations["submit"](contact=contact).json()["id"]
+    with SessionLocal.begin() as db:
+        owner = db.scalar(select(User).where(User.username == accounts[0][0]))
+        db.add(User(username=contact, password_hash=owner.password_hash, role="operator",
+                    operator_id=owner.operator_id))
+    conflict = registrations["review"](rid, "approve")
+    assert conflict.status_code == 409
+    with SessionLocal() as db:
+        r = db.get(Registration, rid)
+        assert (r.status, r.operator_id, r.user_id) == ("submitted", None, None)
+        assert db.scalar(select(Operator.id).where(Operator.credit_code == r.credit_code)) is None
+
+
+def test_review_projection_failure_creates_no_company_or_account(registrations, monkeypatch):
+    rid = registrations["submit"]().json()["id"]
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("projection failed before commit")
+
+    monkeypatch.setattr(RegistrationReviewResult, "model_validate", fail)
+    with pytest.raises(RuntimeError):
+        registrations["review"](rid, "approve")
+    with SessionLocal() as db:
+        r = db.get(Registration, rid)
+        assert (r.status, r.operator_id, r.user_id) == ("submitted", None, None)

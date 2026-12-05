@@ -1,5 +1,7 @@
 """Company wire shapes; public summaries never contain private profile fields."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr
 
 
@@ -28,9 +30,14 @@ class CompanyEnergyRank(BaseModel):
 
 
 class CompanyListItem(CompanySummary):
+    # Prototype fPUpVY2BW lists pending and rejected registrations with the companies;
+    # for kind "registration" the id is the registration id.
+    kind: Literal["company", "registration"] = "company"
+    state: Literal["pending", "rejected", "approved", "disabled"]
     admin_username: str | None = None
     enrolled_at: str | None = None
     modified_at: str | None = None
+    modified_by: str | None = None
     energy_ranks: list[CompanyEnergyRank] = Field(default_factory=list)
 
 

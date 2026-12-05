@@ -121,7 +121,7 @@ def test_company_list_count_uses_same_snapshot_as_rows(accounts, staff):
 
     def rename(connection, cursor, statement, parameters, context, executemany):
         nonlocal changed
-        if not changed and "FROM operators" in statement and "ORDER BY operators.id" in statement:
+        if not changed and "FROM operators" in statement and "ORDER BY" in statement:
             changed = True
             with SessionLocal.begin() as other:
                 other.get(Operator, oid).name = "renamed-" + secrets.token_hex(6)

@@ -32,7 +32,7 @@ test("company contacts are maintained and disabling revokes enterprise sessions"
     await login(op, fixture.username);
     await login(reg, "regulator");
     await navigateWorkspace(op, "企业资料");
-    await op.getByRole("button", { name: "查看企业资料" }).click();
+    await op.getByRole("button", { name: "详情", exact: true }).click();
     await op.getByRole("button", { name: "维护企业资料" }).click();
     await op
       .getByLabel("信用代码", { exact: true })
@@ -54,7 +54,7 @@ test("company contacts are maintained and disabling revokes enterprise sessions"
       .filter({
         has: reg.getByRole("cell", { name: fixture.name, exact: true }),
       })
-      .getByRole("button", { name: "查看企业资料" })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await expect(reg.getByText("演示联系人甲", { exact: true })).toBeVisible();
     await reg
@@ -66,7 +66,7 @@ test("company contacts are maintained and disabling revokes enterprise sessions"
     expect(csv.status()).toBe(200);
     expect(await csv.text()).toContain(fixture.name);
     await reg
-      .getByRole("button", { name: "查看企业资料", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     await reg.getByLabel("企业启停原因").fill("演示账号停用验证");
     await reg.getByRole("button", { name: "停用企业账号" }).click();
@@ -77,7 +77,7 @@ test("company contacts are maintained and disabling revokes enterprise sessions"
       reg.getByRole("row").filter({
         has: reg.getByRole("cell", { name: fixture.name, exact: true }),
       }),
-    ).toContainText("企业已停用");
+    ).toContainText("已停用");
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.getByRole("button", { name: "刷新数据", exact: true }).click();
     await expect(op.getByRole("heading", { name: "登录工作台" })).toBeVisible();

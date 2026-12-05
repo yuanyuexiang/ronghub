@@ -97,18 +97,15 @@ test("district assignment narrows the same enterprise and scopes exports", async
     expect(text).toContain(fixture.stations[0].name);
     expect(text).not.toContain(fixture.stations[1].name);
     await navigateWorkspace(op, "接入汇总");
-    await expect(
-      op
-        .getByLabel("运营商接入总览", { exact: true })
-        .locator("article")
-        .filter({ hasText: "已留存电量" }),
-    ).toContainText("未提供");
+    await expect(op.getByLabel("场站概览", { exact: true })).toContainText(
+      "已接入场站（座）",
+    );
     await op.screenshot({
       path: "test-results/district-scoped-workspace.png",
       fullPage: true,
     });
     await navigateWorkspace(op, "企业资料");
-    await op.getByRole("button", { name: "查看企业资料" }).click();
+    await op.getByRole("button", { name: "详情", exact: true }).click();
     await expect(op.getByRole("button", { name: "维护企业资料" })).toHaveCount(
       0,
     );

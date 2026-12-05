@@ -170,17 +170,6 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
         )
         reset = admin.post(url, headers=admin_headers, json=body)
         assert reset.status_code == 200 and reset.json()["must_change_password"]
-        with TestClient(app, client=("recovery-progress-" + secrets.token_hex(4), 1)) as progress:
-            progress.cookies.set(
-                "ronghub_enrollment", linked_registration[1], path="/api/v1/enrollment"
-            )
-            assert progress.get("/api/v1/enrollment/me").status_code == 401
-            assert (
-                progress.post(
-                    "/api/v1/enrollment/login", json={"username": names[0], "password": temporary}
-                ).status_code
-                == 403
-            )
         assert owner.get("/api/v1/auth/me").status_code == 401
         assert (
             owner.post(
@@ -200,14 +189,6 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
         login(owner, names[0], permanent)
         assert owner.get("/api/v1/auth/me").json()["must_change_password"] is False
         assert owner.get("/api/v1/stations").status_code == 200
-        with TestClient(app, client=("changed-progress-" + secrets.token_hex(4), 1)) as progress:
-            assert (
-                progress.post(
-                    "/api/v1/enrollment/login", json={"username": names[0], "password": permanent}
-                ).status_code
-                == 200
-            )
-            assert progress.get("/api/v1/enrollment/me").status_code == 200
         with SessionLocal() as db:
             log = db.scalar(
                 select(Audit).where(Audit.action == "password.reset", Audit.object_id == tid)

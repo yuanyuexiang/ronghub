@@ -36,17 +36,10 @@ def test_export_matches_runtime_and_does_not_connect(monkeypatch):
     assert paths["/api/v1/auth/logout"]["post"]["security"] == [
         {"BusinessCookie": [], "CsrfHeader": []}
     ]
-    assert paths["/api/v1/enrollment/me"]["get"]["security"] == [{"EnrollmentCookie": []}]
-    assert paths["/api/v1/enrollment/me/submit"]["post"]["security"] == [
-        {"EnrollmentCookie": [], "EnrollmentCsrfHeader": []}
-    ]
-    assert (
-        schema["components"]["securitySchemes"]["EnrollmentCsrfHeader"]["name"]
-        == "x-enrollment-csrf"
-    )
-    assert paths["/api/v1/enrollment/me/attachments"]["get"]["security"] == [
-        {"EnrollmentCookie": []}
-    ]
+    # Operator registration is anonymous and creates no session (prototype HfCrDIMuhD).
+    assert paths["/api/v1/auth/operator-registration"]["post"]["security"] == []
+    assert paths["/api/v1/auth/operator-registration/lookup"]["get"]["security"] == []
+    assert "EnrollmentCookie" not in schema["components"]["securitySchemes"]
     assert paths["/api/v1/auth/staff-enrollment/me"]["get"]["security"] == [
         {"StaffApplicantCookie": []}
     ]

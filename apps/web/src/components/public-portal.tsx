@@ -468,7 +468,7 @@ export function PublicPortal() {
           <div>
             <h3>业务入口</h3>
             <Link href="/portal/login">统一身份认证</Link>
-            <Link href="/register">企业注册与进度查询</Link>
+            <Link href="/register">运营企业入驻注册</Link>
             <Link href="/staff-register">工作人员账号申请</Link>
           </div>
           <div className="portal-contact-information">

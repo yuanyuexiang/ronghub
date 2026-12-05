@@ -4,14 +4,15 @@ import csv
 import io
 from collections import defaultdict
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, literal, select, union_all
 from sqlalchemy.exc import IntegrityError
 
-from app.authorization import require
+from app.authorization import permissions, require
 from app.company_contracts import CompanyDetail, CompanyList, CompanyProfile, CompanySummary
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor
@@ -173,6 +174,67 @@ def energy_ranks(db, user, rank_date, company_ids):
     return results
 
 
+STATES = {"pending": "submitted", "rejected": "rejected"}
+
+
+def latest_changes(db, company_ids):
+    """Most recent profile or status change per company, with the acting account."""
+    latest = (
+        select(Audit.object_id, func.max(Audit.id).label("audit_id"))
+        .where(
+            Audit.object_id.in_(company_ids),
+            Audit.action.in_(["company.update", "company.status"]),
+        )
+        .group_by(Audit.object_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(latest.c.object_id, Audit.created_at, User.username)
+        .join(Audit, Audit.id == latest.c.audit_id)
+        .outerjoin(User, User.id == Audit.user_id)
+    )
+    return {oid: (stamp.isoformat(), who) for oid, stamp, who in rows}
+
+
+def registration_rows(db, ids):
+    """Pending and rejected applications shown in the same directory (prototype fPUpVY2BW)."""
+    if not ids:
+        return {}
+    latest = (
+        select(RegistrationAction.registration_id, func.max(RegistrationAction.id).label("aid"))
+        .where(RegistrationAction.registration_id.in_(ids))
+        .group_by(RegistrationAction.registration_id)
+        .subquery()
+    )
+    changes = {
+        rid: (stamp.isoformat(), who)
+        for rid, stamp, who in db.execute(
+            select(latest.c.registration_id, RegistrationAction.created_at, User.username)
+            .join(RegistrationAction, RegistrationAction.id == latest.c.aid)
+            .outerjoin(User, User.id == RegistrationAction.actor_id)
+        )
+    }
+    return {
+        r.id: {
+            "kind": "registration",
+            "id": r.id,
+            "name": r.company_name,
+            "credit_code": r.credit_code,
+            "enabled": False,
+            "version": r.version,
+            "state": "pending" if r.status == "submitted" else "rejected",
+            "admin_username": r.username,
+            "enrolled_at": None,
+            "modified_at": changes.get(r.id, (None, None))[0],
+            "modified_by": changes.get(r.id, (None, None))[1],
+            "energy_ranks": [],
+            "station_count": None,
+            "equipment_count": None,
+        }
+        for r in db.scalars(select(Registration).where(Registration.id.in_(ids)))
+    }
+
+
 @router.get("", response_model=CompanyList)
 def listing(
     user: SnapshotActor,
@@ -180,28 +242,54 @@ def listing(
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
     enabled: bool | None = None,
+    state: Literal["", "pending", "rejected", "approved", "disabled"] = "",
     rank_date: date | None = None,
     page: int = Query(1, ge=1, le=2147483647),
 ):
-    stmt = filtered(user, q, credit_code, enabled)
-    companies = list(db.scalars(stmt.order_by(Operator.id).offset((page - 1) * 20).limit(20)))
-    company_ids = [company.id for company in companies]
-    enrollment = (
-        enrolled_accounts(db, company_ids)
-        if user.role == "regulator" and districts(user) is None
-        else {}
-    )
-    changes = {
-        oid: stamp.isoformat()
-        for oid, stamp in db.execute(
-            select(Audit.object_id, func.max(Audit.created_at))
-            .where(
-                Audit.object_id.in_(company_ids),
-                Audit.action.in_(["company.update", "company.status"]),
+    if state in {"approved", "disabled"}:
+        enabled = state == "approved"
+    global_regulator = user.role == "regulator" and districts(user) is None
+    parts = []
+    if state not in STATES:
+        parts.append(
+            filtered(user, q, credit_code, enabled).with_only_columns(
+                literal("company").label("kind"),
+                Operator.id.label("ref"),
+                literal(1).label("grp"),
+                Operator.id.label("sort_id"),
             )
-            .group_by(Audit.object_id)
         )
-    }
+    if (
+        global_regulator
+        and enabled is None
+        and "registrations.read" in permissions(db, user)
+    ):
+        wanted = [STATES[state]] if state in STATES else list(STATES.values())
+        reg = select(
+            literal("registration").label("kind"),
+            Registration.id.label("ref"),
+            case((Registration.status == "submitted", 0), else_=2).label("grp"),
+            (-Registration.id).label("sort_id"),
+        ).where(Registration.status.in_(wanted))
+        if q:
+            reg = reg.where(Registration.company_name.icontains(q, autoescape=True))
+        if credit_code:
+            reg = reg.where(Registration.credit_code == credit_code.strip().upper())
+        parts.append(reg)
+    if not parts:
+        return {"items": [], "total": 0}
+    merged = (union_all(*parts) if len(parts) > 1 else parts[0]).subquery()
+    page_rows = db.execute(
+        select(merged.c.kind, merged.c.ref)
+        .order_by(merged.c.grp, merged.c.sort_id)
+        .offset((page - 1) * 20)
+        .limit(20)
+    ).all()
+    company_ids = [ref for kind, ref in page_rows if kind == "company"]
+    companies = {op.id: op for op in db.scalars(select(Operator).where(Operator.id.in_(company_ids)))}
+    registrations = registration_rows(db, [ref for kind, ref in page_rows if kind == "registration"])
+    enrollment = enrolled_accounts(db, company_ids) if global_regulator else {}
+    changes = latest_changes(db, company_ids)
     rankings = energy_ranks(db, user, rank_date, company_ids) if rank_date is not None else {}
     stock = station_scope(
         select(Station.id, Station.operator_id).where(
@@ -221,21 +309,27 @@ def listing(
             .group_by(stock.c.operator_id)
         )
     }
-    return {
-        "items": [
+    items = []
+    for kind, ref in page_rows:
+        if kind == "registration":
+            items.append(registrations[ref])
+            continue
+        op = companies[ref]
+        items.append(
             {
                 **output(op),
+                "kind": "company",
+                "state": "approved" if op.enabled else "disabled",
                 "admin_username": enrollment.get(op.id, (None, None))[0],
                 "enrolled_at": enrollment.get(op.id, (None, None))[1],
-                "modified_at": changes.get(op.id),
+                "modified_at": changes.get(op.id, (None, None))[0],
+                "modified_by": changes.get(op.id, (None, None))[1],
                 "energy_ranks": rankings.get(op.id, []),
                 "station_count": counts.get(op.id, (0, 0))[0],
                 "equipment_count": counts.get(op.id, (0, 0))[1],
             }
-            for op in companies
-        ],
-        "total": db.scalar(select(func.count()).select_from(stmt.subquery())),
-    }
+        )
+    return {"items": items, "total": db.scalar(select(func.count()).select_from(merged))}
 
 
 @router.get("/export", response_class=Response, responses=CSV)

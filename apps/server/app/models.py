@@ -701,11 +701,13 @@ class ArticleReply(Base):
 class Registration(Base):
     __tablename__ = "registrations"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Contact phone since 0063; the account password is issued at approval.
     username: Mapped[str] = mapped_column(String(100), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     company_name: Mapped[str] = mapped_column(String(150), unique=True)
     credit_code: Mapped[str] = mapped_column(String(18), unique=True)
     registration_address: Mapped[str] = mapped_column(String(255), default="")
+    district: Mapped[str | None] = mapped_column(String(20))
     contacts: Mapped[list] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(default=1)

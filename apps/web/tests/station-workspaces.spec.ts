@@ -275,7 +275,7 @@ test("company detail guards unsaved edits and preserves the operator query when 
       .filter({
         has: page.getByRole("cell", { name: value.name, exact: true }),
       })
-      .getByRole("button", { name: "查看企业资料", exact: true })
+      .getByRole("button", { name: "详情", exact: true })
       .click();
     const detail = page.getByRole("region", {
       name: "企业详情工作区",

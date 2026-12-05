@@ -13,8 +13,12 @@ class EnrollmentRecord(BaseModel):
     username: str
     company_name: str
     credit_code: str
+    # None for registrations submitted before district became required (0063).
+    district: str | None
     registration_address: str
     contacts: list[CompanyContact]
+    contact_name: str
+    contact_phone: str
     status: Literal["draft", "submitted", "rejected", "approved"]
     version: int = Field(ge=1)
     operator_id: int | None
@@ -23,18 +27,10 @@ class EnrollmentRecord(BaseModel):
     is_demo: bool
 
 
-class EnrollmentSessionResponse(EnrollmentRecord):
-    csrf_token: str
-
-
 class EnrollmentHistory(BaseModel):
     action: str
     comment: str
     created_at: str
-
-
-class EnrollmentProgress(EnrollmentSessionResponse):
-    history: list[EnrollmentHistory]
 
 
 class RegistrationMaterial(ApplicationMaterialItem):
@@ -62,9 +58,33 @@ class RegistrationOptions(BaseModel):
     items: list[RegistrationRoleOption]
 
 
-class EnrollmentMaterial(RegistrationMaterial):
-    submitted_version: int | None
+class RegistrationReviewResult(EnrollmentRecord):
+    sms_status: Literal["demo_not_sent", "channel_not_configured"]
+    # Demo only, shown once to the approving regulator because no SMS is actually sent.
+    initial_password: str | None = None
 
 
-class EnrollmentMaterials(BaseModel):
-    items: list[EnrollmentMaterial]
+class OperatorRegistrationOptions(BaseModel):
+    enabled: bool
+    districts: list[str]
+    max_files: int
+    max_file_bytes: int
+
+
+class OperatorRegistrationPrefill(BaseModel):
+    company_name: str
+    district: str | None
+    registration_address: str
+
+
+class OperatorRegistrationLookup(BaseModel):
+    state: Literal["new", "pending", "registered", "rejected"]
+    message: str
+    # Rejected applications only; enterprise facts, never contact details.
+    prefill: OperatorRegistrationPrefill | None = None
+
+
+class OperatorRegistrationReceipt(BaseModel):
+    id: int
+    status: Literal["submitted"]
+    contact_phone_masked: str

@@ -28,6 +28,21 @@ def adapter():
     raise HTTPException(503, "短信通道尚未配置，暂不能获取短信验证码")
 
 
+# Prototype HfCrDIMuhD asks for "通过/不通过" registration result templates.
+NOTICE_TEMPLATES = {
+    "registration_approved": "您的企业注册申请已通过审核，登录账号为本手机号，初始密码已随短信发送，首次登录请修改密码。",
+    "registration_rejected": "您的企业注册申请未通过审核，原因：{reason}。请修改后重新提交申请。",
+}
+
+
+def notify(phone, template, **params):
+    """Business notice by SMS. Returns a delivery status; message text is never stored."""
+    NOTICE_TEMPLATES[template].format(**params)
+    if settings.sms_mode == "demo" and settings.demo_mode:
+        return "demo_not_sent"
+    return "channel_not_configured"
+
+
 def mask(phone):
     return phone[:3] + "****" + phone[-4:] if phone else None
 

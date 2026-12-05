@@ -1,4 +1,6 @@
+import secrets
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse
@@ -6,15 +8,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import enrollment
+from app import enrollment, sms
 from app.authorization import permissions, require
 from app.config import settings
-from app.dependencies import DB, Actor, SnapshotActor
+from app.dependencies import DB, Actor, SnapshotActor, passwords
 from app.enrollment_contracts import (
-    EnrollmentRecord,
     RegistrationDetail,
     RegistrationOptions,
     RegistrationPage,
+    RegistrationReviewResult,
 )
 from app.material_contracts import binary_responses
 from app.models import (
@@ -35,8 +37,10 @@ router = APIRouter(prefix="/api/v1/registrations", tags=["registrations"])
 
 class ReviewInput(BaseModel):
     version: int = Field(ge=1)
-    action: str
-    comment: str = Field(min_length=1, max_length=2000)
+    action: Literal["approve", "reject"]
+    # Prototype yjngJl3g-: 审核结果 + optional 备注; a rejection needs the reason for the SMS.
+    comment: str = Field(default="", max_length=2000)
+    # Optional: without a profile the account gets the operator base permissions.
     role_profile_id: int | None = None
     role_profile_version: int | None = Field(default=None, ge=1)
 
@@ -106,18 +110,11 @@ def detail(registration_id: int, user: SnapshotActor, db: SnapshotDB, response: 
                 .order_by(RegistrationAction.id)
             )
         ],
-        "attachments": [
-            metadata(a)
-            for a in db.scalars(
-                select(RegistrationAttachment)
-                .where(RegistrationAttachment.registration_id == r.id)
-                .order_by(RegistrationAttachment.id)
-            )
-        ],
+        "attachments": [metadata(a) for a in db.scalars(enrollment.latest_materials(r.id))],
     }
 
 
-@router.post("/{registration_id}/review", response_model=EnrollmentRecord)
+@router.post("/{registration_id}/review", response_model=RegistrationReviewResult)
 def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, response: Response):
     enrollment.demo_only()
     mutation_admin(user, db, "registrations.review")
@@ -126,25 +123,29 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
         raise HTTPException(404, "注册申请不存在")
     if r.version != body.version or r.status != "submitted":
         raise HTTPException(409, "申请已变化或不在待审核状态")
-    if not body.comment.strip():
-        raise HTTPException(422, "请填写审核依据")
+    comment = body.comment.strip()
+    if body.action == "reject" and not comment:
+        raise HTTPException(422, "驳回时请填写原因，原因将短信通知联系人")
     granted = None
+    initial_password = None
+    phone = (r.contacts or [{}])[0].get("phone", "")
     if body.action == "approve":
-        p = (
-            db.scalar(
+        p = None
+        if body.role_profile_id is not None:
+            p = db.scalar(
                 select(RoleProfile).where(RoleProfile.id == body.role_profile_id).with_for_update()
             )
-            if body.role_profile_id
-            else None
-        )
-        if not p or p.base_role != "operator":
-            raise HTTPException(422, "审核通过需指定企业账号权限角色")
-        if body.role_profile_version is None:
-            raise HTTPException(422, "请明确所选权限角色版本")
-        if body.role_profile_version != p.version:
-            raise HTTPException(409, "所选权限角色已更新，请刷新后再审核")
-        validate_grant(db, user, p.base_role, p.permissions)
-        granted = {"profile_id": p.id, "version": p.version, "permissions": p.permissions}
+            if not p or p.base_role != "operator":
+                raise HTTPException(422, "所选权限角色不是企业账号角色")
+            if body.role_profile_version is None:
+                raise HTTPException(422, "请明确所选权限角色版本")
+            if body.role_profile_version != p.version:
+                raise HTTPException(409, "所选权限角色已更新，请刷新后再审核")
+            validate_grant(db, user, p.base_role, p.permissions)
+            granted = {"profile_id": p.id, "version": p.version, "permissions": p.permissions}
+        if enrollment.phone_taken(db, r.username, r.id):
+            raise HTTPException(409, "联系人手机号已被其他账号使用，请驳回并请企业更换手机号")
+        initial_password = secrets.token_urlsafe(12)
         op = Operator(
             name=r.company_name,
             credit_code=r.credit_code,
@@ -156,10 +157,11 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
             db.flush()
             account = User(
                 username=r.username,
-                password_hash=r.password_hash,
+                password_hash=passwords.hash(initial_password),
+                must_change_password=True,
                 role="operator",
                 operator_id=op.id,
-                role_profile_id=p.id,
+                role_profile_id=p.id if p else None,
             )
             db.add(account)
             db.flush()
@@ -169,12 +171,12 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
         r.operator_id = op.id
         r.user_id = account.id
         r.status = "approved"
-    elif body.action == "reject":
-        r.status = "rejected"
+        sms_status = sms.notify(phone, "registration_approved")
     else:
-        raise HTTPException(422, "不支持的审核动作")
+        r.status = "rejected"
+        sms_status = sms.notify(phone, "registration_rejected", reason=comment)
     r.version += 1
-    enrollment.record(db, r, body.action, body.comment.strip(), user.id)
+    enrollment.record(db, r, body.action, comment or "审核通过", user.id)
     db.add(
         Audit(
             user_id=user.id,
@@ -186,10 +188,18 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
                 "user_id": r.user_id,
                 "role_profile_id": body.role_profile_id,
                 "grant_snapshot": granted,
+                "sms_status": sms_status,
             },
         )
     )
-    result = EnrollmentRecord.model_validate(enrollment.output(r))
+    result = RegistrationReviewResult.model_validate(
+        {
+            **enrollment.output(r),
+            "sms_status": sms_status,
+            # No SMS leaves the demo adapter, so the approving regulator relays it once.
+            "initial_password": initial_password if sms_status == "demo_not_sent" else None,
+        }
+    )
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return result
