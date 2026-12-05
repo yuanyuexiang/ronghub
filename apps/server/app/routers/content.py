@@ -139,8 +139,8 @@ class ReplyInput(BaseModel):
 
 @router.get("", response_model=ContentPage)
 def listing(
-    user: Actor,
-    db: DB,
+    user: SnapshotActor,
+    db: SnapshotDB,
     manage: bool = False,
     page: int = Query(1, ge=1, le=2147483647),
     q: str = Query("", max_length=150),
@@ -157,15 +157,25 @@ def listing(
     if q:
         stmt = stmt.where(Article.title.icontains(q.strip(), autoescape=True))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    return {
-        "items": [
-            content.output(a)
-            for a in db.scalars(stmt.order_by(Article.id.desc()).offset((page - 1) * 20).limit(20))
-        ],
-        "total": total,
-        "page": page,
-        "page_size": 20,
-    }
+    rows = list(db.scalars(stmt.order_by(Article.id.desc()).offset((page - 1) * 20).limit(20)))
+    items = [content.output(row) for row in rows]
+    if manage and kind == "notice" and items:
+        replies = content.replies_visible(
+            select(
+                ArticleReply.article_id,
+                func.count(func.distinct(ArticleReply.operator_id)),
+                func.max(ArticleReply.created_at),
+            ).where(ArticleReply.article_id.in_([row.id for row in rows])),
+            user,
+        ).group_by(ArticleReply.article_id)
+        summary = {aid: (count, latest) for aid, count, latest in db.execute(replies)}
+        for item in items:
+            count, latest = summary.get(item["id"], (0, None))
+            item["notice_replies"] = {
+                "operator_count": count,
+                "latest_reply_at": latest.isoformat() if latest else None,
+            }
+    return {"items": items, "total": total, "page": page, "page_size": 20}
 
 
 @router.post("", status_code=201, response_model=ContentArticle)

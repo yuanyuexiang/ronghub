@@ -60,7 +60,9 @@ test("station summary and directory remain distinct, export applied filters, and
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByText("已标注充电站", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("article", { name: "充电站", exact: true }),
+    ).toBeVisible();
     const summaryPanel = page.getByRole("region", {
       name: "场站统计汇总",
       exact: true,
@@ -334,4 +336,45 @@ test("company detail guards unsaved edits and preserves the operator query when 
       { cwd: "../server", stdio: "pipe" },
     );
   }
+});
+
+test("association directory applies access, rating and pagination as independent controls", async ({
+  page,
+}) => {
+  await login(page, "association");
+  await navigateWorkspace(page, "多维度数据筛选");
+  for (const column of [
+    "详细地址",
+    "接入状态",
+    "投运核销",
+    "首次接入时间（来源）",
+  ]) {
+    await expect(
+      page.getByRole("columnheader", { name: column, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByLabel("接入状态筛选").locator('option[value="rejected"]'),
+  ).toBeDisabled();
+  await page.getByLabel("接入状态筛选").selectOption("connected");
+  await page.getByLabel("星级评级筛选").selectOption("3");
+  const filtered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/v1/map/stations" &&
+      url.searchParams.get("access_state") === "connected" &&
+      url.searchParams.get("stars") === "3"
+    );
+  });
+  await page.getByRole("button", { name: "查询", exact: true }).click();
+  expect((await filtered).status()).toBe(200);
+  const resized = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/map/stations" &&
+      new URL(response.url()).searchParams.get("page_size") === "40",
+  );
+  await page.getByLabel("每页条数").selectOption("40");
+  expect((await resized).status()).toBe(200);
+  await page.getByRole("button", { name: "隐藏筛选" }).click();
+  await expect(page.getByLabel("接入状态筛选")).toBeHidden();
 });

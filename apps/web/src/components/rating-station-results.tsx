@@ -184,10 +184,10 @@ export function RatingStationResults({
                       </dd>
                     </div>
                     <div>
-                      <dt>联系电话</dt>
+                      <dt>服务电话</dt>
                       <dd>
                         {station.contact_accessible
-                          ? (station.contact?.phone ?? "来源未提供")
+                          ? station.operator_service_phone || "来源未提供"
                           : "当前岗位不可查看"}
                       </dd>
                     </div>

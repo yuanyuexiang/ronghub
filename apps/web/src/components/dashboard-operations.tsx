@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 type Report = ApiSchemas["OperationsDashboard"];
-const statuses: Record<string, string> = {
+const lifecycle = {
   pending: "待接入",
   access_approved: "接入通过",
   accepted: "验收通过",
   operating: "运营中",
   decommissioned: "已核销",
 };
+const statuses: Record<string, string> = lifecycle;
 const kinds: Record<string, string> = {
   charging: "充电站",
   swapping: "换电站",
@@ -36,6 +37,12 @@ const number = (value: string | null) =>
 function initial() {
   return {
     period: "day" as Report["period"],
+    district: "",
+    operator_id: "",
+    status: "" as "" | keyof typeof lifecycle,
+    equipment_type: "" as "" | "swapping" | (typeof equipmentKinds)[number][0],
+    min_power: "",
+    max_power: "",
     period_date: new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Shanghai",
       year: "numeric",
@@ -46,15 +53,45 @@ function initial() {
 }
 export function DashboardOperations({
   variant = "operations",
+  regulatoryOverview = false,
 }: {
   variant?: "operations" | "stations";
+  regulatoryOverview?: boolean;
 }) {
   const [draft, setDraft] = useState(initial),
     [query, setQuery] = useState(initial),
     [data, setData] = useState<Report | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [operators, setOperators] = useState<ApiSchemas["OperatorItem"][]>([]);
+  const [optionsError, setOptionsError] = useState("");
+  const showDaily = regulatoryOverview && query.period === "day";
   const revision = usePageRefresh();
+  useEffect(() => {
+    if (!regulatoryOverview) return;
+    const controller = new AbortController();
+    const init = { cache: "no-store" as const, signal: controller.signal };
+    Promise.all([
+      typedApi.GET("/api/v1/map/options", init),
+      typedApi.GET("/api/v1/operators", init),
+    ])
+      .then(([area, companies]) => {
+        if (controller.signal.aborted) return;
+        if (area.data && companies.data) {
+          setDistricts(area.data.districts);
+          setOperators(companies.data.items);
+          setOptionsError("");
+        } else {
+          setOptionsError("地区或运营商选项未能加载");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setOptionsError("地区或运营商选项未能加载");
+      });
+    return () => controller.abort();
+  }, [regulatoryOverview, revision]);
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -62,7 +99,24 @@ export function DashboardOperations({
     setData(null);
     typedApi
       .GET("/api/v1/dashboard/operations", {
-        params: { query },
+        params: {
+          query: {
+            period: query.period,
+            period_date: query.period_date,
+            include_daily_trend: showDaily || undefined,
+            district: query.district || undefined,
+            operator_id: query.operator_id
+              ? Number(query.operator_id)
+              : undefined,
+            status: query.status || undefined,
+            equipment_type:
+              query.equipment_type && query.equipment_type !== "unknown"
+                ? query.equipment_type
+                : undefined,
+            min_power: query.min_power || undefined,
+            max_power: query.max_power || undefined,
+          },
+        },
         signal: controller.signal,
         cache: "no-store",
       })
@@ -79,7 +133,7 @@ export function DashboardOperations({
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [query, revision]);
+  }, [query, revision, showDaily]);
   return (
     <section
       className={`panel operations-dashboard ${variant === "stations" ? "station-summary" : ""}`}
@@ -94,12 +148,120 @@ export function DashboardOperations({
         </div>
       </div>
       <form
-        className="operations-period"
+        className={
+          regulatoryOverview
+            ? "operations-period operations-overview-filters"
+            : "operations-period"
+        }
         onSubmit={(e) => {
           e.preventDefault();
           setQuery({ ...draft });
         }}
       >
+        {regulatoryOverview && (
+          <>
+            <label>
+              归属地区
+              <select
+                aria-label="总览归属地区"
+                value={draft.district}
+                onChange={(e) =>
+                  setDraft({ ...draft, district: e.target.value })
+                }
+              >
+                <option value="">全部授权地区</option>
+                {districts.map((district) => (
+                  <option key={district}>{district}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              归属运营商
+              <select
+                aria-label="总览归属运营商"
+                value={draft.operator_id}
+                onChange={(e) =>
+                  setDraft({ ...draft, operator_id: e.target.value })
+                }
+              >
+                <option value="">全部授权运营商</option>
+                {operators.map((operator) => (
+                  <option key={operator.id} value={operator.id}>
+                    {operator.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              设备类型
+              <select
+                aria-label="总览设备类型"
+                value={draft.equipment_type}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    equipment_type: e.target
+                      .value as typeof draft.equipment_type,
+                  })
+                }
+              >
+                <option value="">全部设备</option>
+                {equipmentKinds
+                  .filter(([id]) => id !== "unknown")
+                  .map(([id, text]) => (
+                    <option key={id} value={id}>
+                      {text}
+                    </option>
+                  ))}
+                <option value="swapping">换电</option>
+              </select>
+            </label>
+            <label>
+              运营状态
+              <select
+                aria-label="总览运营状态"
+                value={draft.status}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    status: e.target.value as typeof draft.status,
+                  })
+                }
+              >
+                <option value="">全部状态</option>
+                {Object.entries(statuses).map(([id, text]) => (
+                  <option key={id} value={id}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              最小场站功率（kW）
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={draft.min_power}
+                onChange={(e) =>
+                  setDraft({ ...draft, min_power: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              最大场站功率（kW）
+              <input
+                type="number"
+                min={draft.min_power || 0}
+                step="0.01"
+                value={draft.max_power}
+                onChange={(e) =>
+                  setDraft({ ...draft, max_power: e.target.value })
+                }
+              />
+            </label>
+          </>
+        )}
         <label>
           观测周期
           <select
@@ -136,7 +298,25 @@ export function DashboardOperations({
         <button className="primary" disabled={busy}>
           {variant === "stations" ? "查询场站汇总" : "查询运营总览"}
         </button>
+        {regulatoryOverview && (
+          <button
+            className="outline"
+            type="button"
+            onClick={() => {
+              const defaults = initial();
+              setDraft(defaults);
+              setQuery(defaults);
+            }}
+          >
+            重置总览筛选
+          </button>
+        )}
       </form>
+      {optionsError && (
+        <p className="error application-list-note" role="alert">
+          {optionsError}
+        </p>
+      )}
       {error && (
         <p className="error application-list-note" role="alert">
           {error}
@@ -149,35 +329,26 @@ export function DashboardOperations({
       )}
       {data && (
         <>
-          {variant === "stations" ? (
+          {variant === "stations" || regulatoryOverview ? (
             <div className="operations-stock station-summary-stock">
               {[
-                ["台账场站总数", data.current_stations, "个"],
                 [
-                  "已标注充电站",
+                  "充电站",
                   data.station_types.find((item) => item.key === "charging")
                     ?.count ?? 0,
                   "个",
                 ],
+                ["充电桩总功率", data.charging_equipment_power_kw ?? "—", "kW"],
                 [
-                  "已标注换电站",
+                  "换电站",
                   data.station_types.find((item) => item.key === "swapping")
                     ?.count ?? 0,
                   "个",
                 ],
-                [
-                  "设备额定总功率",
-                  number(data.current_equipment_power_kw),
-                  "kW",
-                ],
-                [
-                  "类型待完善",
-                  data.station_types.find((item) => item.key === "unknown")
-                    ?.count ?? 0,
-                  "个",
-                ],
+                ["电池柜", "—", "个"],
+                ["电池包", "—", "个"],
               ].map(([label, value, unit]) => (
-                <article key={String(label)}>
+                <article key={label} aria-label={String(label)}>
                   <span>{label}</span>
                   <strong>
                     {value}
@@ -238,9 +409,9 @@ export function DashboardOperations({
               )}
             </div>
           )}
-          {variant === "stations" && (
+          {(variant === "stations" || regulatoryOverview) && (
             <p className="station-summary-notice">
-              分类数量依据已明确标注的场站记录；充换电混合场站另列分类。电池柜、包数量和正式来源口径仍待对接。
+              充电桩功率取充电站设备额定功率。混合场站在下方单列。电池柜和电池包待接入来源。
             </p>
           )}
           <div className="operations-distributions">
@@ -357,7 +528,54 @@ export function DashboardOperations({
               <small>{data.approvals.notice}</small>
             </section>
           )}
-          {data.energy_trend !== null && (
+          {data.daily_energy_trend != null && (
+            <section
+              className="operations-observations operations-energy-trends"
+              aria-label="日充电趋势"
+            >
+              <h3>日充电趋势</h3>
+              <p className="muted">截至所选日期最近 30 日，按来源显示。</p>
+              {data.daily_energy_trend.map((stream) => {
+                const max = Math.max(
+                  1,
+                  ...stream.days.map((day) => Number(day.kwh ?? 0)),
+                );
+                return (
+                  <article
+                    className="operations-trend operations-trend-daily"
+                    key={stream.source}
+                  >
+                    <h4>{stream.source}</h4>
+                    <ol>
+                      {stream.days.map((day) => (
+                        <li
+                          key={day.day}
+                          title={`${day.day} · ${number(day.kwh)} kWh`}
+                        >
+                          <div className="operations-trend-track">
+                            <span
+                              data-observed={day.kwh !== null}
+                              style={{
+                                height:
+                                  day.kwh === null
+                                    ? "14px"
+                                    : `${Math.max(2, (Number(day.kwh) / max) * 100)}%`,
+                              }}
+                            />
+                          </div>
+                          <small>{day.day.slice(5)}</small>
+                        </li>
+                      ))}
+                    </ol>
+                  </article>
+                );
+              })}
+              {!data.daily_energy_trend.length && (
+                <p className="muted">最近 30 日暂无日电量观测。</p>
+              )}
+            </section>
+          )}
+          {!showDaily && data.energy_trend !== null && (
             <section
               className="operations-observations operations-energy-trends"
               aria-label="最近12个月日电量趋势"

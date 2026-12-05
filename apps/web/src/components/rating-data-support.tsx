@@ -96,24 +96,36 @@ function StationSupportProfile({ stationId }: { stationId: number }) {
       null,
     ),
     [error, setError] = useState("");
+  const [operatorName, setOperatorName] = useState("");
   const revision = usePageRefresh();
   useEffect(() => {
     const c = new AbortController();
     setProfile(null);
     setError("");
-    typedApi
-      .GET("/api/v1/stations/{station_id}", {
+    setOperatorName("");
+    Promise.all([
+      typedApi.GET("/api/v1/stations/{station_id}", {
         params: {
           path: { station_id: stationId },
           query: { include_connector_snapshot: true },
         },
         signal: c.signal,
         cache: "no-store",
-      })
-      .then((r) => {
+      }),
+      typedApi.GET("/api/v1/operators", {
+        signal: c.signal,
+        cache: "no-store",
+      }),
+    ])
+      .then(([r, operators]) => {
         if (c.signal.aborted) return;
         if (!r.data) throw Error(apiError(r.error, "场站概况读取失败"));
         setProfile(r.data);
+        setOperatorName(
+          operators.data?.items.find(
+            (operator) => operator.id === r.data?.operator_id,
+          )?.name ?? "",
+        );
       })
       .catch((e) => {
         if (!c.signal.aborted)
@@ -136,7 +148,20 @@ function StationSupportProfile({ stationId }: { stationId: number }) {
               ["场站编号", profile.external_id],
               ["场站名称", profile.name],
               ["所属区域", profile.district],
-              ["详细地址", profile.address],
+              ["场站地址", profile.address],
+              ["运营商", operatorName],
+              [
+                "服务电话",
+                profile.contact_accessible
+                  ? profile.operator_service_phone
+                  : "当前岗位不可查看",
+              ],
+              [
+                "联系人",
+                profile.contact_accessible
+                  ? profile.contact?.name
+                  : "当前岗位不可查看",
+              ],
               ["业务状态", businessStates[profile.status] ?? profile.status],
               ["额定功率", `${profile.power_kw} kW`],
             ].map(([label, value]) => (

@@ -67,7 +67,8 @@ export function SubsidyPanel({
   registerLeaveGuard?: LeaveGuardRegistrar;
 }) {
   const [routeView, setView] = useBusinessView("claims");
-  const recordsOnly = role === "operator" && routeView === "records";
+  const isOperator = role === "operator";
+  const recordsOnly = isOperator && routeView === "records";
   const api = subsidyApi(csrf, onChanged);
   const queue = useBusinessQueue(
     loadSubsidyQueue,
@@ -544,37 +545,49 @@ export function SubsidyPanel({
             tabIndex={0}
           >
             <table className="aligned-records subsidy-claims-table">
-              <colgroup>
-                {canBatch && <col style={{ width: "5%" }} />}
-                <col style={{ width: "9%" }} />
-                {role === "operator" && <col style={{ width: "7%" }} />}
-                <col
-                  style={{
-                    width:
-                      role === "operator" ? "15%" : canBatch ? "17%" : "22%",
-                  }}
-                />
-                <col style={{ width: "11%" }} />
-                <col style={{ width: "14%" }} />
-                <col style={{ width: "8%" }} />
-                <col style={{ width: "9%" }} />
-                <col style={{ width: "9%" }} />
-                <col style={{ width: "9%" }} />
-                <col style={{ width: "9%" }} />
-              </colgroup>
+              {isOperator ? (
+                <colgroup>
+                  <col style={{ width: "13%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "17%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "10%" }} />
+                </colgroup>
+              ) : (
+                <colgroup>
+                  {canBatch && <col style={{ width: "5%" }} />}
+                  <col style={{ width: "9%" }} />
+                  <col
+                    style={{
+                      width: canBatch ? "17%" : "22%",
+                    }}
+                  />
+                  <col style={{ width: "11%" }} />
+                  <col style={{ width: "14%" }} />
+                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "9%" }} />
+                </colgroup>
+              )}
               <thead>
                 <tr>
                   {canBatch && <th>选择</th>}
                   {[
-                    "编号",
-                    ...(role === "operator" ? ["申请年度"] : []),
-                    "场站 / 企业",
-                    "周期",
-                    "最近提交（北京时间）",
-                    "有效电量",
-                    "核算金额",
-                    "调整后金额",
-                    "状态",
+                    isOperator ? "申请编号" : "编号",
+                    ...(isOperator
+                      ? ["申请年度", "场站名称", "运营商"]
+                      : ["场站 / 企业", "周期"]),
+                    isOperator
+                      ? "提交时间（北京时间）"
+                      : "最近提交（北京时间）",
+                    ...(!isOperator
+                      ? ["有效电量", "核算金额", "调整后金额"]
+                      : []),
+                    isOperator ? "申请状态" : "状态",
                     "操作",
                   ].map((h) => (
                     <th
@@ -613,29 +626,40 @@ export function SubsidyPanel({
                       </td>
                     )}
                     <td>SUB-{c.id}</td>
-                    {role === "operator" && (
-                      <td>{c.application_year ?? "—"}</td>
+                    {isOperator ? (
+                      <>
+                        <td>{c.application_year ?? "—"}</td>
+                        <td>{c.station_name}</td>
+                        <td>{c.operator_name}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td>
+                          {c.station_name}
+                          <br />
+                          <small className="muted">
+                            {c.operator_name} · 场站 #{c.station_id}
+                          </small>
+                        </td>
+                        <td>
+                          <span className="subsidy-period-date">
+                            {c.start_date}
+                          </span>
+                          <br />
+                          <span className="subsidy-period-date">
+                            至 {c.end_date}
+                          </span>
+                        </td>
+                      </>
                     )}
-                    <td>
-                      {c.station_name}
-                      <br />
-                      <small className="muted">
-                        {c.operator_name} · 场站 #{c.station_id}
-                      </small>
-                    </td>
-                    <td>
-                      <span className="subsidy-period-date">
-                        {c.start_date}
-                      </span>
-                      <br />
-                      <span className="subsidy-period-date">
-                        至 {c.end_date}
-                      </span>
-                    </td>
                     <td>{submissionTime(c.last_submitted_at)}</td>
-                    <td className="numeric-cell">{c.total_kwh}</td>
-                    <td className="numeric-cell">¥ {c.base_amount}</td>
-                    <td className="numeric-cell">¥ {c.adjusted_amount}</td>
+                    {!isOperator && (
+                      <>
+                        <td className="numeric-cell">{c.total_kwh}</td>
+                        <td className="numeric-cell">¥ {c.base_amount}</td>
+                        <td className="numeric-cell">¥ {c.adjusted_amount}</td>
+                      </>
+                    )}
                     <td>
                       <em
                         className={
@@ -644,7 +668,15 @@ export function SubsidyPanel({
                             : "amber"
                         }
                       >
-                        {statuses[c.status]}
+                        {isOperator
+                          ? ((
+                              {
+                                draft: "待提交",
+                                submitted: "审核中",
+                                approved: "已通过",
+                              } as Record<string, string>
+                            )[c.status] ?? statuses[c.status])
+                          : statuses[c.status]}
                       </em>
                     </td>
                     <td>

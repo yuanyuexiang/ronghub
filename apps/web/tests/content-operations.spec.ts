@@ -67,7 +67,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
       page.getByRole("row").filter({
         has: page.getByRole("cell", { name: `POST-${ids[0]}`, exact: true }),
       }),
-    ).toContainText("已发布");
+    ).toContainText("已推送");
     await page.getByLabel(`选择草稿 ${ids[1]}`, { exact: true }).check();
     await page
       .getByRole("button", { name: "批量删除草稿", exact: true })

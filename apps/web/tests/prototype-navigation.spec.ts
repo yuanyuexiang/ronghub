@@ -54,14 +54,17 @@ test("prototype module navigation connects map and alert views without losing fi
   await expect(
     page.getByRole("region", { name: "场站交互地图" }),
   ).toBeVisible();
-  await expect(page.getByLabel("地图用途")).toBeHidden();
-  await page
-    .getByText("更多筛选（用途、场所、功率、星级）", { exact: true })
-    .click();
-  await expect(page.getByLabel("地图用途")).toBeVisible();
-  await page
-    .getByText("更多筛选（用途、场所、功率、星级）", { exact: true })
-    .click();
+  await expect(
+    page.getByRole("combobox", { name: "站点类型", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "隐藏筛选", exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "站点类型", exact: true }),
+  ).toBeHidden();
+  await page.getByRole("button", { name: "展开筛选", exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "站点类型", exact: true }),
+  ).toBeVisible();
   await page.screenshot({
     path: "../../.backups/prototype-correction-map-1440.png",
     fullPage: true,

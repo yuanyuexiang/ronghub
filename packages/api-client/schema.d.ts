@@ -4678,6 +4678,44 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
+        /** ContentListItem */
+        ContentListItem: {
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: "all" | "regulator" | "association" | "operator";
+            /** Body */
+            body: string;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Is Demo */
+            is_demo: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "announcement" | "news" | "contact" | "notice" | "protocol";
+            notice_replies?: components["schemas"]["NoticeReplySummary"] | null;
+            /** Operator Id */
+            operator_id: number | null;
+            /** Portal Public */
+            portal_public: boolean;
+            /** Published At */
+            published_at: string | null;
+            rich_document?: components["schemas"]["RichDocument-Output"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "withdrawn" | "deleted";
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
         /** ContentOperatorOption */
         ContentOperatorOption: {
             /** Id */
@@ -4699,7 +4737,7 @@ export interface components {
         /** ContentPage */
         ContentPage: {
             /** Items */
-            items: components["schemas"]["ContentArticle"][];
+            items: components["schemas"]["ContentListItem"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -4780,6 +4818,13 @@ export interface components {
             /** Subsidy Amount */
             subsidy_amount?: null;
         };
+        /** DailyTrendStream */
+        DailyTrendStream: {
+            /** Days */
+            days: components["schemas"]["DayObservation"][];
+            /** Source */
+            source: string;
+        };
         /** DashboardSummary */
         DashboardSummary: {
             /** Applications Draft */
@@ -4812,6 +4857,16 @@ export interface components {
             subsidies_pending?: number | null;
             /** Subsidy Total */
             subsidy_total?: string | null;
+        };
+        /** DayObservation */
+        DayObservation: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Kwh */
+            kwh: string | null;
         };
         /** DeliveryPage */
         DeliveryPage: {
@@ -6579,6 +6634,17 @@ export interface components {
             /** Longitude */
             longitude: string;
         };
+        /** MapOperatorTotals */
+        MapOperatorTotals: {
+            /** Operating */
+            operating: number;
+            /** Pending Review */
+            pending_review: number | null;
+            /** Rejected */
+            rejected: number | null;
+            /** Total */
+            total: number | null;
+        };
         /** MapOptions */
         MapOptions: {
             classifications: components["schemas"]["MapClassifications"];
@@ -6602,6 +6668,7 @@ export interface components {
             occupied: number;
             /** Offline */
             offline: number;
+            operator_totals?: components["schemas"]["MapOperatorTotals"] | null;
             /** Operators */
             operators: number;
             swapping: components["schemas"]["MapStationTotals"];
@@ -6964,6 +7031,13 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** NoticeReplySummary */
+        NoticeReplySummary: {
+            /** Latest Reply At */
+            latest_reply_at: string | null;
+            /** Operator Count */
+            operator_count: number;
+        };
         /** ObservationEquipmentPage */
         ObservationEquipmentPage: {
             /** Items */
@@ -7129,12 +7203,16 @@ export interface components {
             approvals: components["schemas"]["ApprovalCounts"] | null;
             /** Approved Company Records */
             approved_company_records: number | null;
+            /** Charging Equipment Power Kw */
+            charging_equipment_power_kw?: string | null;
             /** Current Equipment */
             current_equipment: number;
             /** Current Equipment Power Kw */
             current_equipment_power_kw: string;
             /** Current Stations */
             current_stations: number;
+            /** Daily Energy Trend */
+            daily_energy_trend?: components["schemas"]["DailyTrendStream"][] | null;
             /** Districts */
             districts: components["schemas"]["StockGroup"][];
             /** End At */
@@ -18927,8 +19005,15 @@ export interface operations {
     report_api_v1_dashboard_operations_get: {
         parameters: {
             query?: {
+                district?: string;
+                operator_id?: number | null;
+                status?: "" | "pending" | "access_approved" | "accepted" | "operating" | "decommissioned";
+                equipment_type?: ("dc" | "ac" | "ac_dc" | "wireless" | "ordered" | "v2g" | "other") | ("" | "swapping");
+                min_power?: number | string | null;
+                max_power?: number | string | null;
                 period?: "day" | "month" | "year";
                 period_date?: string | null;
+                include_daily_trend?: boolean;
             };
             header?: never;
             path?: never;
@@ -21201,6 +21286,7 @@ export interface operations {
                 source_sync_state?: string;
                 runtime_state?: string;
                 operation_state?: string;
+                access_state?: "" | "connected";
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;
@@ -21297,6 +21383,7 @@ export interface operations {
                 source_sync_state?: string;
                 runtime_state?: string;
                 operation_state?: string;
+                access_state?: "" | "connected";
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;
@@ -21472,6 +21559,7 @@ export interface operations {
                 source_sync_state?: string;
                 runtime_state?: string;
                 operation_state?: string;
+                access_state?: "" | "connected";
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;

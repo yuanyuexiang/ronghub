@@ -790,12 +790,14 @@ export function HazardPanel({
           <table aria-label="隐患督办列表">
             <thead>
               <tr>
-                <th>编号 / 隐患</th>
-                <th>登记时场站 / 目标运营商</th>
-                <th>分级</th>
+                <th>隐患名称</th>
+                <th>隐患站点</th>
+                {role === "regulator" && <th>目标运营商</th>}
+                <th>创建时间（北京时间）</th>
+                <th>隐患分级</th>
                 <th>整改进度</th>
-                <th>跟踪状态</th>
-                <th>期限（北京时间）</th>
+                <th>隐患状态</th>
+                <th>整改期限（北京时间）</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -803,14 +805,13 @@ export function HazardPanel({
               {list?.items.map((item) => (
                 <tr key={item.id}>
                   <td>
-                    <strong>HAZ-{item.id}</strong>
-                    <p>{item.title}</p>
-                    <small>{clock(item.created_at)}</small>
+                    <strong>{item.title}</strong>
+                    <br />
+                    <small className="muted">HAZ-{item.id}</small>
                   </td>
-                  <td>
-                    {item.station_name}
-                    <p className="muted">{item.operator_name}</p>
-                  </td>
+                  <td>{item.station_name}</td>
+                  {role === "regulator" && <td>{item.operator_name}</td>}
+                  <td>{clock(item.created_at)}</td>
                   <td>
                     <span className="badge">
                       {item.severity === "major" ? "重大 · 挂牌督办" : "一般"}

@@ -380,6 +380,21 @@ def test_operator_notice_inbox_combines_visible_notices_and_own_replies(accounts
         assert (
             general_id in other_ids and targeted_id not in other_ids and legacy_id not in other_ids
         )
+        managed = regulator.get(
+            "/api/v1/content", params={"manage": True, "kind": "notice", "q": prefix}
+        )
+        assert managed.status_code == 200, managed.text
+        managed_rows = {row["id"]: row for row in managed.json()["items"]}
+        assert managed_rows[general_id]["notice_replies"] == {
+            "operator_count": 2,
+            "latest_reply_at": (stamp + timedelta(hours=1)).isoformat(),
+        }
+        assert managed_rows[targeted_id]["notice_replies"] == {
+            "operator_count": 0,
+            "latest_reply_at": None,
+        }
+        ordinary = own.get("/api/v1/content", params={"kind": "notice", "q": prefix})
+        assert all(row["notice_replies"] is None for row in ordinary.json()["items"])
         assert regulator.get(path, params=params).status_code == 403
         assert regulator.get(path + "/export", params=params).status_code == 403
         assert own.get("/api/v1/content/notice-records/export").status_code == 403

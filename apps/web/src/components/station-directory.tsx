@@ -18,6 +18,8 @@ const initial = {
   operator_id: "",
   station_type: "",
   status: "",
+  access_state: "",
+  stars: "",
   site_state: "",
   source_sync_state: "",
 };
@@ -30,14 +32,28 @@ const siteStates: Record<string, string> = {
   maintenance: "维护中",
   normal: "正常使用",
 };
+const connectedStates = [
+  "access_approved",
+  "accepted",
+  "operating",
+  "decommissioned",
+];
 const syncStates: Record<string, string> = {
   unknown: "未提供",
   active: "正常同步",
   removed: "来源已下架",
 };
 function parameters(value: Filters) {
+  const { access_state, stars, ...filters } = value;
   return {
-    ...value,
+    ...filters,
+    access_state:
+      access_state === "connected" ? ("connected" as const) : undefined,
+    operation_state:
+      access_state === "pending_review" || access_state === "rejected"
+        ? access_state
+        : undefined,
+    stars: stars ? Number(stars) : undefined,
     operator_id: value.operator_id ? Number(value.operator_id) : undefined,
     location: "all",
   };
@@ -53,17 +69,22 @@ const clock = (value: string | null) =>
 export function StationDirectory({
   onOpen,
   actionMode,
+  multidimensional = false,
   onApplication,
   actions,
 }: {
   onOpen: (id: number) => void;
+  multidimensional?: boolean;
   actionMode?: "access" | "operation" | "operator";
   onApplication?: (id: number, name: string, kind: string) => void;
   actions?: ReactNode;
 }) {
   const [draft, setDraft] = useState(initial),
     [applied, setApplied] = useState(initial),
-    [page, setPage] = useState(1);
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(multidimensional ? 10 : 20);
+  const [filterVisible, setFilterVisible] = useState(true);
+  const [districts, setDistricts] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(true),
@@ -103,8 +124,23 @@ export function StationDirectory({
       .catch((e) => {
         if (!controller.signal.aborted) setOptionsError(e.message);
       });
+    if (multidimensional)
+      typedApi
+        .GET("/api/v1/map/options", {
+          signal: controller.signal,
+          cache: "no-store",
+        })
+        .then(({ data, error }) => {
+          if (!controller.signal.aborted) {
+            if (data) setDistricts(data.districts);
+            else setOptionsError(apiError(error, "归属地区读取失败"));
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setOptionsError(e.message);
+        });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, multidimensional]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const sequence = ++request.current;
@@ -120,14 +156,14 @@ export function StationDirectory({
             query: {
               ...parameters(applied),
               page,
-              page_size: 20,
+              page_size: pageSize,
               include_application_state: includeApplicationState || undefined,
             },
           },
         });
         if (signal.aborted || sequence !== request.current) return;
         if (!data) throw new Error(apiError(error, "场站列表读取失败"));
-        const last = Math.max(1, Math.ceil(data.total / 20));
+        const last = Math.max(1, Math.ceil(data.total / pageSize));
         if (page > last) {
           setPage(last);
           return;
@@ -144,7 +180,7 @@ export function StationDirectory({
         if (!signal.aborted && sequence === request.current) setLoading(false);
       }
     },
-    [applied, page, includeApplicationState],
+    [applied, page, pageSize, includeApplicationState],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -184,9 +220,20 @@ export function StationDirectory({
       <div className="panel-title">
         <h2>场站列表</h2>
         {actions}
+        {multidimensional && (
+          <button
+            type="button"
+            className="outline"
+            aria-expanded={filterVisible}
+            onClick={() => setFilterVisible(!filterVisible)}
+          >
+            {filterVisible ? "隐藏筛选" : "展开筛选"}
+          </button>
+        )}
       </div>
       <form
         className="directory-filters"
+        hidden={!filterVisible}
         onSubmit={(e) => {
           e.preventDefault();
           setPage(1);
@@ -205,13 +252,26 @@ export function StationDirectory({
         </label>
         <label>
           所属区域
-          <input
-            aria-label="场站区域筛选"
-            placeholder="全部授权区域"
-            maxLength={50}
-            value={draft.district}
-            onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-          />
+          {multidimensional ? (
+            <select
+              aria-label="场站区域筛选"
+              value={draft.district}
+              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+            >
+              <option value="">全部授权区域</option>
+              {districts.map((district) => (
+                <option key={district}>{district}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              aria-label="场站区域筛选"
+              placeholder="全部授权区域"
+              maxLength={50}
+              value={draft.district}
+              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+            />
+          )}
         </label>
         <label>
           所属运营商
@@ -233,7 +293,9 @@ export function StationDirectory({
         {(
           [
             ["station_type", "场站种类", stationTypes],
-            ["status", "接入与流转状态", businessStates],
+            ...(!multidimensional
+              ? [["status", "接入与流转状态", businessStates] as const]
+              : []),
             ["site_state", "站点运营状态", siteStates],
             ["source_sync_state", "场站同步状态", syncStates],
           ] as const
@@ -254,6 +316,44 @@ export function StationDirectory({
             </select>
           </label>
         ))}
+        {multidimensional && (
+          <label>
+            接入状态
+            <select
+              aria-label="接入状态筛选"
+              value={draft.access_state}
+              onChange={(e) =>
+                setDraft({ ...draft, access_state: e.target.value })
+              }
+            >
+              <option value="">全部</option>
+              <option value="pending_review" disabled={!canReadApplications}>
+                待审核
+              </option>
+              <option value="rejected" disabled={!canReadApplications}>
+                已驳回
+              </option>
+              <option value="connected">已接入</option>
+            </select>
+          </label>
+        )}
+        {multidimensional && canReadRatings && (
+          <label>
+            星级评级
+            <select
+              aria-label="星级评级筛选"
+              value={draft.stars}
+              onChange={(e) => setDraft({ ...draft, stars: e.target.value })}
+            >
+              <option value="">全部</option>
+              {[1, 2, 3, 4, 5].map((stars) => (
+                <option key={stars} value={stars}>
+                  {stars}星
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="directory-filter-actions">
           <button className="primary" disabled={loading}>
             查询
@@ -306,16 +406,18 @@ export function StationDirectory({
           <thead>
             <tr>
               {[
-                "场站名称 / 地址",
+                "场站名称",
                 "运营商",
-                "所属区域",
+                multidimensional ? "区域" : "所属区域",
+                "详细地址",
+                ...(multidimensional ? ["首次接入时间（来源）"] : []),
                 "场站种类",
                 "当前星级",
-                "接入与流转状态",
+                multidimensional ? "接入状态" : "接入与流转状态",
                 "投运核销",
                 "站点运营状态",
                 "场站同步状态",
-                "首次接入时间（来源）",
+                ...(!multidimensional ? ["首次接入时间（来源）"] : []),
                 "操作",
               ].map((label) => (
                 <th key={label}>{label}</th>
@@ -337,10 +439,13 @@ export function StationDirectory({
                 <tr key={row.id}>
                   <td>
                     <b>{row.name}</b>
-                    <small className="station-address">{row.address}</small>
                   </td>
                   <td>{row.operator_name}</td>
                   <td>{row.district || "未提供"}</td>
+                  <td>{row.address || "未提供"}</td>
+                  {multidimensional && (
+                    <td>{clock(row.source_first_connected_at)}</td>
+                  )}
                   <td>{stationTypes[row.station_type] || "未提供"}</td>
                   <td>
                     {row.effective_stars == null
@@ -351,7 +456,11 @@ export function StationDirectory({
                     <em
                       className={row.status === "operating" ? "green" : "amber"}
                     >
-                      {businessStates[row.status] || row.status}
+                      {multidimensional
+                        ? connectedStates.includes(row.status)
+                          ? "已接入"
+                          : "待接入"
+                        : businessStates[row.status] || row.status}
                     </em>
                   </td>
                   <td>
@@ -363,7 +472,9 @@ export function StationDirectory({
                   </td>
                   <td>{siteStates[row.site_state] || "未提供"}</td>
                   <td>{syncStates[row.source_sync_state] || "未提供"}</td>
-                  <td>{clock(row.source_first_connected_at)}</td>
+                  {!multidimensional && (
+                    <td>{clock(row.source_first_connected_at)}</td>
+                  )}
                   <td>
                     <div className="record-row-actions">
                       <button
@@ -504,11 +615,62 @@ export function StationDirectory({
         </span>
         <button
           className="outline"
-          disabled={loading || page * 20 >= total}
+          disabled={loading || page * pageSize >= total}
           onClick={() => setPage(page + 1)}
         >
           场站下一页
         </button>
+        {multidimensional && (
+          <>
+            <label>
+              每页条数
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+              >
+                {[10, 40, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size} 条/页
+                  </option>
+                ))}
+              </select>
+            </label>
+            <form
+              className="action-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const target = Number(
+                  new FormData(e.currentTarget).get("page"),
+                );
+                if (
+                  Number.isInteger(target) &&
+                  target >= 1 &&
+                  target <= Math.max(1, Math.ceil(total / pageSize))
+                )
+                  setPage(target);
+              }}
+            >
+              <label>
+                跳转页码
+                <input
+                  key={page}
+                  name="page"
+                  type="number"
+                  required
+                  min={1}
+                  max={Math.max(1, Math.ceil(total / pageSize))}
+                  defaultValue={page}
+                />
+              </label>
+              <button className="outline" disabled={loading}>
+                前往
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </section>
   );

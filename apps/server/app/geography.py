@@ -9,12 +9,13 @@ from app.models import (
     Equipment,
     Operator,
     RatingApplication,
+    Registration,
     Station,
     StationApplication,
     now,
 )
 from app.rating_results import local_day
-from app.scopes import station_scope
+from app.scopes import company_scope, districts, station_scope
 
 CONNECTOR_STATES = ("occupied", "charging", "available", "offline", "fault")
 RUNTIME = {*CONNECTOR_STATES, "unknown"}
@@ -35,7 +36,17 @@ def query(db, user, filters, include_overview=False):
             Equipment.station_id.label("station_id"),
             func.count(Connector.id).label("observed"),
             *[
-                func.sum(case((Connector.status == state, 1), else_=0)).label(state)
+                func.sum(
+                    case(
+                        (
+                            Connector.status.in_(
+                                ["fault", "faulted"] if state == "fault" else [state]
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label(state)
                 for state in CONNECTOR_STATES
             ],
         )
@@ -173,6 +184,10 @@ def query(db, user, filters, include_overview=False):
     ):
         if filters.get(key):
             stmt = stmt.where(getattr(Station, key) == filters[key])
+    if filters.get("access_state") == "connected":
+        stmt = stmt.where(
+            Station.status.in_(["access_approved", "accepted", "operating", "decommissioned"])
+        )
     if filters.get("runtime_state"):
         stmt = stmt.where(runtime == filters["runtime_state"])
     if filters.get("min_power") is not None:
@@ -251,7 +266,57 @@ def output(row):
     }
 
 
-def overview(db, user, base):
+def operator_totals(db, user, filters, show_applications):
+    district = filters.get("district")
+    operator_id = filters.get("operator_id")
+    stations = station_scope(select(Station.operator_id), user)
+    if district:
+        stations = stations.where(Station.district == district)
+
+    companies = company_scope(
+        select(
+            func.count(),
+            func.count().filter(Operator.id.in_(stations.where(Station.status == "operating"))),
+        ),
+        user,
+    )
+    if district:
+        companies = companies.where(Operator.id.in_(stations))
+    if operator_id is not None:
+        companies = companies.where(Operator.id == operator_id)
+    registered, operating = db.execute(companies).one()
+    if not show_applications:
+        return {"total": None, "pending_review": None, "operating": operating, "rejected": None}
+
+    pending, rejected = 0, 0
+
+    # The map returns district-scoped counts only. Selecting an existing
+    # operator cannot select an unregistered applicant.
+    if operator_id is None:
+        applications = select(
+            func.count().filter(Registration.status == "submitted"),
+            func.count().filter(Registration.status == "rejected"),
+        ).where(
+            Registration.status.in_(["submitted", "rejected"]),
+            Registration.operator_id.is_(None),
+            ~select(Operator.id).where(Operator.credit_code == Registration.credit_code).exists(),
+        )
+        allowed = districts(user)
+        if allowed is not None:
+            applications = applications.where(Registration.district.in_(allowed))
+        if district:
+            applications = applications.where(Registration.district == district)
+        pending, rejected = db.execute(applications).one()
+
+    return {
+        "total": registered + pending + rejected,
+        "pending_review": pending,
+        "operating": operating,
+        "rejected": rejected,
+    }
+
+
+def overview(db, user, filters, base):
     matches = base.with_only_columns(
         Station.station_type,
         Station.operator_id,
@@ -287,6 +352,15 @@ def overview(db, user, base):
     capabilities = permissions(db, user)
     response = {
         "operators": result["operators"],
+        "operator_totals": operator_totals(
+            db,
+            user,
+            filters,
+            user.role == "association"
+            or ("registrations.read" in capabilities and districts(user) is None),
+        )
+        if user.role in {"association", "regulator"} and "statistics.read" in capabilities
+        else None,
         "latest_sync_at": result["latest_sync_at"].isoformat()
         if result["latest_sync_at"]
         else None,
@@ -371,5 +445,5 @@ def points(db, user, filters, bounds, zoom, limit, include_overview=False):
         "generated_at": now().isoformat(),
         "aggregation": "固定经纬度网格，非行政区域；放大查看单站或使用分页列表",
         "runtime_basis": "最近同步枪口状态快照，非实时监控；缺少快照不推断离线",
-        "overview": overview(db, user, base) if include_overview else None,
+        "overview": overview(db, user, filters, base) if include_overview else None,
     }

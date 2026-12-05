@@ -1069,3 +1069,25 @@ body.refined-workspace .prototype-workspace :is(.audit-filter-actions, .authoriz
   line-height: 1.5;
   white-space: nowrap;
 }
+
+body.refined-workspace .prototype-workspace .directory-filters[hidden] {
+  display: none;
+}
+
+.directory-pagination form {
+  align-items: end;
+  margin: 0;
+}
+
+.directory-pagination label {
+  min-width: 0;
+}
+
+.directory-pagination input[name="page"] {
+  width: 5rem;
+}
+
+.prototype-workspace .operations-trend-daily ol {
+  grid-template-columns: repeat(30, minmax(38px, 1fr));
+  gap: 4px;
+}

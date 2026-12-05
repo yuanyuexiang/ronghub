@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
@@ -31,6 +31,7 @@ def filters(
     source_sync_state: str = "",
     runtime_state: str = "",
     operation_state: str = "",
+    access_state: Literal["", "connected"] = "",
     min_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     max_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     stars: int | None = Query(None, ge=0, le=5),
@@ -67,6 +68,7 @@ def filters(
         "status": status,
         "runtime_state": runtime_state,
         "operation_state": operation_state,
+        "access_state": access_state,
         "usage_type": usage_type,
         "construction_site": construction_site,
         "site_state": site_state,

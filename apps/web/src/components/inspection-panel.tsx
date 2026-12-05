@@ -539,15 +539,13 @@ export function InspectionPanel({
                 <tr>
                   {[
                     "任务编号",
-                    "任务标题",
-                    "场站 / 企业",
-                    "隐患等级",
-                    "任务期限（北京时间）",
-                    "办理状态",
-                    "反馈状态",
+                    "任务名称",
+                    "任务站点",
+                    ...(role === "regulator" ? ["目标运营商"] : []),
+                    "执行状态",
                     "创建时间（北京时间）",
+                    "任务期限（北京时间）",
                     "执行时间（北京时间）",
-                    "最近反馈时间（北京时间）",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -559,19 +557,25 @@ export function InspectionPanel({
                   <tr key={t.id}>
                     <td>TASK-{t.id}</td>
                     <td>{t.title}</td>
+                    <td>{t.station_name}</td>
+                    {role === "regulator" && <td>{t.operator_name}</td>}
                     <td>
-                      {t.station_name}
+                      {t.last_reported_performed_at
+                        ? "已执行"
+                        : t.execution_state === "not_reported"
+                          ? "未执行"
+                          : "历史未留存"}
+                      {t.overdue && <em className="amber">已逾期</em>}
                       <br />
-                      <small>
-                        {t.operator_name} / #{t.station_id}
+                      <small className="muted">
+                        {states[t.status]}
+                        {t.execution_state === "reported" ? " · 已反馈" : ""}
                       </small>
                     </td>
                     <td>
-                      <em
-                        className={t.severity === "major" ? "amber" : "green"}
-                      >
-                        {t.severity === "major" ? "重大挂牌" : "一般巡检"}
-                      </em>
+                      {new Date(t.created_at).toLocaleString("zh-CN", {
+                        timeZone: "Asia/Shanghai",
+                      })}
                     </td>
                     <td>
                       {t.due_at
@@ -581,22 +585,7 @@ export function InspectionPanel({
                         : "未设置期限"}
                     </td>
                     <td>
-                      {states[t.status]}
-                      {t.overdue && <em className="amber">已逾期</em>}
-                    </td>
-                    <td>
-                      {t.execution_state === "reported"
-                        ? "已反馈"
-                        : t.execution_state === "not_reported"
-                          ? "未反馈"
-                          : "历史未留存"}
-                    </td>
-                    <td>
-                      {new Date(t.created_at).toLocaleString("zh-CN", {
-                        timeZone: "Asia/Shanghai",
-                      })}
-                    </td>
-                    <td>
+                      填报：
                       {t.last_reported_performed_at
                         ? new Date(t.last_reported_performed_at).toLocaleString(
                             "zh-CN",
@@ -605,16 +594,17 @@ export function InspectionPanel({
                             },
                           )
                         : "未留存"}
-                    </td>
-                    <td>
-                      {t.last_reply_submitted_at
-                        ? new Date(t.last_reply_submitted_at).toLocaleString(
+                      {t.last_reply_submitted_at && (
+                        <small className="muted application-station-line">
+                          反馈提交{" "}
+                          {new Date(t.last_reply_submitted_at).toLocaleString(
                             "zh-CN",
                             {
                               timeZone: "Asia/Shanghai",
                             },
-                          )
-                        : "未留存"}
+                          )}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <button
@@ -652,7 +642,7 @@ export function InspectionPanel({
             <summary>查看任务状态说明</summary>
             <p className="muted">
               查询时按任务期限判断逾期。已关闭或无期限的任务不计逾期。
-              反馈状态按留存回复统计，复核结果与实际执行时间在任务详情查看。
+              已执行按企业填报的执行时间展示，反馈与监管复核过程可在任务详情查看。
             </p>
           </details>
         </div>

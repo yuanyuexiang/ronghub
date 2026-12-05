@@ -788,7 +788,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "工作台" && summary && me.role === "regulator" && (
-                <DashboardOperations />
+                <DashboardOperations regulatoryOverview />
               )}
               {tab === "工作台" &&
                 summary &&
@@ -833,7 +833,12 @@ export default function Home() {
                     />
                   </div>
                 ) : ["全域地图", "场站地图"].includes(tab) ? (
-                  <StationMapPanel associationOverview={me.role === "association" && tab === "场站地图"} />
+                  <StationMapPanel
+                    supervisionOverview={
+                      (me.role === "association" && tab === "场站地图") ||
+                      (me.role === "regulator" && tab === "全域地图")
+                    }
+                  />
                 ) : tab === "运行状态" ? (
                   me.role === "regulator" && workspaceView !== "history" ? (
                     <MonitoringWorkspace />
@@ -963,6 +968,7 @@ export default function Home() {
                     has("stations.read")) ? (
                   <StationDirectory
                     onOpen={setDetailId}
+                    multidimensional={me.role === "association" && tab === "场站台账"}
                     actionMode={me.role === "operator" ? "operator" : undefined}
                     onApplication={
                       me.role === "operator"

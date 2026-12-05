@@ -1,9 +1,9 @@
 "use client";
 import {
-  AssociationMapDetail,
-  AssociationMapOverview,
-} from "./association-map-overview";
-import "./association-map.css";
+  SupervisionMapDetail,
+  SupervisionMapOverview,
+} from "./supervision-map-overview";
+import "./supervision-map.css";
 import { StationObservations } from "./station-observations";
 import { DeviceInventory } from "./device-inventory";
 import { usePageRefresh } from "./page-refresh";
@@ -57,11 +57,11 @@ async function read<T>(
 }
 export function StationMapPanel({
   compact = false,
-  associationOverview = false,
+  supervisionOverview = false,
   onStationOpen,
 }: {
   compact?: boolean;
-  associationOverview?: boolean;
+  supervisionOverview?: boolean;
   // When set, a chosen station is handed to the caller instead of the inline summary.
   onStationOpen?: (stationId: number) => void;
 } = {}) {
@@ -107,12 +107,12 @@ export function StationMapPanel({
   const summaryRef = useRef<HTMLElement>(null);
   const mapSectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (selected && !associationOverview)
+    if (selected && !supervisionOverview)
       summaryRef.current?.scrollIntoView({
         block: "start",
         behavior: "smooth",
       });
-  }, [selected?.id, associationOverview]);
+  }, [selected?.id, supervisionOverview]);
   const sequence = useRef(0),
     selectedSequence = useRef(0);
   const onViewport = useCallback((next: Viewport) => {
@@ -167,7 +167,7 @@ export function StationMapPanel({
           params: {
             query: {
               ...query,
-              include_overview: associationOverview || undefined,
+              include_overview: supervisionOverview || undefined,
             },
           },
           cache: "no-store",
@@ -210,7 +210,7 @@ export function StationMapPanel({
     location,
     refresh,
     pageRefreshRevision,
-    associationOverview,
+    supervisionOverview,
   ]);
   async function exportList() {
     if (!exportQuery || loading || exportController.current) return;
@@ -284,7 +284,7 @@ export function StationMapPanel({
           params: {
             path: { station_id: point.id },
             query: {
-              include_connector_snapshot: associationOverview || undefined,
+              include_connector_snapshot: supervisionOverview || undefined,
             },
           },
           cache: "no-store",
@@ -292,7 +292,7 @@ export function StationMapPanel({
       );
       if (id === selectedSequence.current) {
         setSelected({ ...point, ...station });
-        if (associationOverview) setDetail(station);
+        if (supervisionOverview) setDetail(station);
       }
     } catch (e) {
       if (id === selectedSequence.current)
@@ -320,19 +320,19 @@ export function StationMapPanel({
     setDraft((previous) => ({ ...previous, [key]: value }));
   }
 
-  const associationFilters = associationOverview && (
+  const associationFilters = supervisionOverview && (
     <section
-      className="panel association-map-filter-panel"
+      className="panel supervision-map-filter-panel"
       aria-label="地图查询条件"
     >
       <form
-        className="business-form association-map-filters"
+        className="business-form supervision-map-filters"
         onSubmit={(e) => {
           e.preventDefault();
           searchMap();
         }}
       >
-        <div className="association-map-filter-fields" hidden={!filtersVisible}>
+        <div className="supervision-map-filter-fields" hidden={!filtersVisible}>
           <label>
             归属地区
             <select
@@ -350,7 +350,7 @@ export function StationMapPanel({
           <label>
             归属运营商
             <input
-              list="association-map-operators"
+              list="supervision-map-operators"
               value={operatorSearch}
               placeholder="搜索运营商名称"
               autoComplete="off"
@@ -365,7 +365,7 @@ export function StationMapPanel({
                 );
               }}
             />
-            <datalist id="association-map-operators">
+            <datalist id="supervision-map-operators">
               {operators.map((operator) => (
                 <option key={operator.id} value={operator.name} />
               ))}
@@ -411,7 +411,7 @@ export function StationMapPanel({
               </option>
             </select>
           </label>
-          <fieldset className="association-map-power">
+          <fieldset className="supervision-map-power">
             <legend>场站功率（kW）</legend>
             <input
               type="number"
@@ -443,7 +443,7 @@ export function StationMapPanel({
             />
           </label>
         </div>
-        <div className="association-map-actions">
+        <div className="supervision-map-actions">
           <button
             className="outline"
             type="button"
@@ -647,11 +647,11 @@ export function StationMapPanel({
   );
   return (
     <div
-      className={`business-stack map-page${associationOverview ? " association-map" : ""}`}
+      className={`business-stack map-page${supervisionOverview ? " supervision-map" : ""}`}
     >
-      {associationOverview ? associationFilters : !compact && filterPanel}
-      {associationOverview && (
-        <AssociationMapOverview
+      {supervisionOverview ? associationFilters : !compact && filterPanel}
+      {supervisionOverview && (
+        <SupervisionMapOverview
           overview={data?.overview}
           canReadApplications={canReadApplications}
         />
@@ -674,7 +674,7 @@ export function StationMapPanel({
           </button>
         </div>
         {compact && filterPanel}
-        {!associationOverview && (
+        {!supervisionOverview && (
           <div className="map-summary">
             {!compact && (
               <div className="map-counts" aria-label="地图查询概况">
@@ -717,7 +717,7 @@ export function StationMapPanel({
               reset={reset}
               onTileError={onTileError}
             />
-            {!associationOverview && (
+            {!supervisionOverview && (
               <div className="map-legend">
                 {Object.entries(runtimeStates).map(([k, v]) => (
                   <span key={k}>
@@ -734,8 +734,8 @@ export function StationMapPanel({
             className="map-station-list"
             aria-label="地图场站列表"
           >
-            {associationOverview && selected ? (
-              <AssociationMapDetail
+            {supervisionOverview && selected ? (
+              <SupervisionMapDetail
                 point={selected}
                 details={detail}
                 loading={detailLoading}
@@ -747,7 +747,7 @@ export function StationMapPanel({
             ) : (
               <>
                 <label>
-                  {associationOverview ? "场站列表" : "列表范围"}
+                  {supervisionOverview ? "场站列表" : "列表范围"}
                   <select
                     aria-label="地图列表范围"
                     value={location}
@@ -849,7 +849,7 @@ export function StationMapPanel({
           )}
         </p>
       </section>
-      {selected && !associationOverview && (
+      {selected && !supervisionOverview && (
         <section className="panel" ref={summaryRef}>
           <div className="panel-title">
             <div>

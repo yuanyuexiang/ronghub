@@ -3,6 +3,8 @@ import type { ApiSchemas } from "../lib/typed-api";
 import type { StationPoint } from "./station-map-types";
 
 const number = new Intl.NumberFormat("zh-CN");
+const count = (value?: number | null) =>
+  value == null ? "—" : number.format(value);
 const clock = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   dateStyle: "medium",
@@ -16,13 +18,13 @@ const connectorStates = [
   ["fault", "故障"],
 ] as const;
 
-export function ConnectorStatusStrip({
+function ConnectorStatusStrip({
   values,
 }: {
   values: Record<(typeof connectorStates)[number][0], number> | null;
 }) {
   return (
-    <dl className="association-connector-states" aria-label="充电枪状态计数">
+    <dl className="supervision-connector-states" aria-label="充电枪状态计数">
       {connectorStates.map(([key, label]) => (
         <div key={key}>
           <dt>
@@ -36,16 +38,17 @@ export function ConnectorStatusStrip({
   );
 }
 
-export function AssociationMapOverview({
+export function SupervisionMapOverview({
   overview,
   canReadApplications,
 }: {
   overview?: ApiSchemas["MapOverview"] | null;
   canReadApplications: boolean;
 }) {
+  const operators = overview?.operator_totals;
   return (
-    <section className="association-map-overview" aria-label="场站与运营商概况">
-      <div className="association-map-totals">
+    <section className="supervision-map-overview" aria-label="场站与运营商概况">
+      <div className="supervision-map-totals">
         {(["charging", "swapping"] as const).map((kind) => {
           const values = overview?.[kind];
           return (
@@ -55,7 +58,7 @@ export function AssociationMapOverview({
                 <small>（个）</small>
               </h2>
               <strong>{values ? number.format(values.total) : "—"}</strong>
-              <div className="association-total-breakdown">
+              <div className="supervision-total-breakdown">
                 <span>
                   运营中 <b>{values?.operating ?? "—"}</b>
                 </span>
@@ -71,15 +74,30 @@ export function AssociationMapOverview({
             </article>
           );
         })}
-        <article className="panel">
+        <article className="panel" aria-label="运营商统计">
           <h2>
             运营商<small>（个）</small>
           </h2>
-          <strong>{overview ? number.format(overview.operators) : "—"}</strong>
-          <div className="association-total-breakdown">按筛选场站去重</div>
+          <strong title="企业维度统计，按归属地区及运营商筛选">
+            {count(operators?.total)}
+          </strong>
+          <dl className="supervision-operator-breakdown">
+            <div>
+              <dt>待审核</dt>
+              <dd>{count(operators?.pending_review)}</dd>
+            </div>
+            <div>
+              <dt>运营中</dt>
+              <dd>{count(operators?.operating)}</dd>
+            </div>
+            <div>
+              <dt>审核驳回</dt>
+              <dd>{count(operators?.rejected)}</dd>
+            </div>
+          </dl>
         </article>
       </div>
-      <div className="panel association-connector-strip">
+      <div className="panel supervision-connector-strip">
         <h2>充电枪状态</h2>
         <ConnectorStatusStrip
           values={
@@ -93,7 +111,7 @@ export function AssociationMapOverview({
         />
         <small>最近同步快照</small>
       </div>
-      <p className="association-map-update">
+      <p className="supervision-map-update">
         场站数据最近同步至{" "}
         {overview?.latest_sync_at
           ? clock.format(new Date(overview.latest_sync_at))
@@ -104,7 +122,7 @@ export function AssociationMapOverview({
   );
 }
 
-export function AssociationMapDetail({
+export function SupervisionMapDetail({
   point,
   details,
   loading,
@@ -137,11 +155,11 @@ export function AssociationMapDetail({
   return (
     <section
       ref={detailRef}
-      className="association-map-detail"
+      className="supervision-map-detail"
       aria-label="场站详情"
       tabIndex={-1}
     >
-      <div className="association-map-detail-header">
+      <div className="supervision-map-detail-header">
         <span className="muted">{kind}</span>
         <button className="outline" onClick={onClose}>
           返回场站列表
@@ -149,11 +167,11 @@ export function AssociationMapDetail({
       </div>
       <h3>{point.name}</h3>
       {point.effective_stars !== null && point.effective_stars > 0 && (
-        <p className="association-map-stars">
+        <p className="supervision-map-stars">
           有效星级 {point.effective_stars} 星
         </p>
       )}
-      <dl className="association-map-detail-fields">
+      <dl className="supervision-map-detail-fields">
         <dt>备案编号</dt>
         <dd>
           {details?.facilities.filing_code || (loading ? "读取中" : "未提供")}
@@ -189,7 +207,7 @@ export function AssociationMapDetail({
         </>
       )}
       {(isSwapping || point.station_type === "mixed") && (
-        <dl className="association-map-detail-fields">
+        <dl className="supervision-map-detail-fields">
           <dt>支持电池型号</dt>
           <dd>数据源未提供</dd>
           <dt>电池柜</dt>

@@ -150,6 +150,22 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
     await expect(
       mapOverview.getByRole("heading", { name: "换电站（个）" }),
     ).toBeVisible();
+    const operatorOverview = mapOverview.getByRole("article", {
+      name: "运营商统计",
+    });
+    await expect(
+      operatorOverview.getByRole("heading", { name: "运营商（个）" }),
+    ).toBeVisible();
+    await expect(operatorOverview.getByRole("term")).toHaveText([
+      "待审核",
+      "运营中",
+      "审核驳回",
+    ]);
+    await expect(operatorOverview.getByRole("definition")).toHaveText([
+      /^\d+$/,
+      /^\d+$/,
+      /^\d+$/,
+    ]);
     await expect(
       mapOverview.getByRole("heading", { name: "充电枪状态" }),
     ).toBeVisible();
@@ -206,7 +222,10 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
     await expect(detail).toBeHidden();
     await navigateWorkspace(reg, "可视化一张图");
     await reg.getByLabel("地图场站名称").fill(located[0].name);
-    await reg.getByRole("button", { name: "筛选地图", exact: true }).click();
+    await expect(
+      reg.getByRole("article", { name: "运营商统计" }),
+    ).toBeVisible();
+    await reg.getByRole("button", { name: "查询", exact: true }).click();
     await expect(
       reg.getByRole("button", {
         name: `查看地图场站：${located[0].name}`,

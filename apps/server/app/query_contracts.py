@@ -57,10 +57,18 @@ class MapStationTotals(BaseModel):
     starred: Count | None
 
 
+class MapOperatorTotals(BaseModel):
+    total: Count | None
+    pending_review: Count | None
+    operating: Count
+    rejected: Count | None
+
+
 class MapOverview(BaseModel):
     charging: MapStationTotals
     swapping: MapStationTotals
     operators: Count
+    operator_totals: MapOperatorTotals | None = None
     occupied: Count
     charging_connectors: Count
     available: Count

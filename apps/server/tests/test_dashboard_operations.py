@@ -30,6 +30,7 @@ def data(accounts):
         with SessionLocal.begin() as db:
             own, foreign = [db.get(Station, sid) for sid in sids]
             own.status = "operating"
+            own.station_type = "charging"
             own.district = "scope-" + key
             db.add(Equipment(station_id=own.id, external_id="D", name="Fixture", power_kw=1))
             proof = Registration(
@@ -97,6 +98,23 @@ def test_stock_period_metrics_trailing_months_and_company_proof_are_scoped(data,
             == 1
         )
         assert Decimal(value["current_equipment_power_kw"]) == 1
+        assert Decimal(value["charging_equipment_power_kw"]) == 1
+        assert (
+            own.get(BASE, params={**QUERY, "min_power": 200, "max_power": 100}).status_code == 422
+        )
+        matching = own.get(BASE, params={**QUERY, "status": "operating", "min_power": 100})
+        assert matching.status_code == 200 and matching.json()["current_stations"] == 1
+        excluded = own.get(BASE, params={**QUERY, "district": "regression-no-such-district"})
+        assert excluded.status_code == 200
+        assert excluded.json()["current_stations"] == 0 and excluded.json()["orders"] == []
+        assert value["daily_energy_trend"] is None
+        daily = own.get(BASE, params={**QUERY, "include_daily_trend": True}).json()
+        days = daily["daily_energy_trend"][0]["days"]
+        assert len(days) == 30 and days[-1]["day"] == "2026-11-15"
+        observed = {d["day"]: d["kwh"] for d in days}
+        assert Decimal(observed["2026-11-01"]) == Decimal("0.3")
+        assert Decimal(observed["2026-11-02"]) == 0
+        assert observed["2026-11-03"] is None
         assert value["statuses"] == [{"key": "operating", "count": 1, "share_pct": "100.00"}]
         assert value["approvals"]["approval_rate_pct"] is None
         assert (

@@ -721,6 +721,11 @@ class ContentAttachment(BaseModel):
     frozen: bool = False
 
 
+class NoticeReplySummary(BaseModel):
+    operator_count: int
+    latest_reply_at: str | None
+
+
 class ContentArticle(BaseModel):
     id: int
     kind: Literal["announcement", "news", "contact", "notice", "protocol"]
@@ -737,8 +742,12 @@ class ContentArticle(BaseModel):
     created_at: str
 
 
+class ContentListItem(ContentArticle):
+    notice_replies: NoticeReplySummary | None = None
+
+
 class ContentPage(BaseModel):
-    items: list[ContentArticle]
+    items: list[ContentListItem]
     total: int
     page: int
     page_size: int

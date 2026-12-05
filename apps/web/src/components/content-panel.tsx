@@ -57,7 +57,7 @@ function replyImages(
       .filter((value): value is Node => value !== null),
   };
 }
-type Article = ApiSchemas["ContentArticle"];
+type Article = ApiSchemas["ContentListItem"];
 type Detail = ApiSchemas["ContentDetail"];
 const kinds: Record<string, string> = {
   announcement: "公告",
@@ -983,61 +983,107 @@ export function ContentPanel({
           <table>
             <thead>
               <tr>
-                {["编号", "标题", "类型", "状态", "发布时间", "操作"].map(
-                  (h) => (
-                    <th key={h}>{h}</th>
-                  ),
-                )}
+                {(noticeManagement
+                  ? [
+                      "编号",
+                      "标题",
+                      "推送状态",
+                      "推送时间（北京时间）",
+                      "运营商回复状态",
+                      "最近回复时间（北京时间）",
+                      "操作",
+                    ]
+                  : ["编号", "标题", "类型", "发布状态", "发布时间", "操作"]
+                ).map((title) => (
+                  <th key={title}>{title}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {items.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    {manage &&
-                      a.status === "draft" &&
-                      (canPublish || canDelete) && (
-                        <input
-                          type="checkbox"
-                          aria-label={`选择草稿 ${a.id}`}
-                          checked={selection[a.id] !== undefined}
-                          disabled={
-                            busy ||
-                            showForm ||
-                            (selection[a.id] === undefined &&
-                              Object.keys(selection).length >= 100)
-                          }
-                          onChange={(e) =>
-                            setSelection((current) => {
-                              const next = { ...current };
-                              if (e.target.checked) next[a.id] = a.version;
-                              else delete next[a.id];
-                              return next;
-                            })
-                          }
-                        />
-                      )}
-                    POST-{a.id}
-                  </td>
-                  <td>{a.title}</td>
-                  <td>{kinds[a.kind]}</td>
-                  <td>{statuses[a.status]}</td>
-                  <td>
-                    {a.published_at
-                      ? new Date(a.published_at).toLocaleString("zh-CN")
-                      : "未发布"}
-                  </td>
-                  <td>
-                    <button
-                      className="outline"
-                      disabled={busy || showForm}
-                      onClick={() => run(() => open(a.id))}
-                    >
-                      查看内容
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((a) => {
+                const sent =
+                  a.status === "published" &&
+                  a.published_at &&
+                  new Date(a.published_at).getTime() <= Date.now();
+                return (
+                  <tr key={a.id}>
+                    <td>
+                      {manage &&
+                        a.status === "draft" &&
+                        (canPublish || canDelete) && (
+                          <input
+                            type="checkbox"
+                            aria-label={`选择草稿 ${a.id}`}
+                            checked={selection[a.id] !== undefined}
+                            disabled={
+                              busy ||
+                              showForm ||
+                              (selection[a.id] === undefined &&
+                                Object.keys(selection).length >= 100)
+                            }
+                            onChange={(e) =>
+                              setSelection((current) => {
+                                const next = { ...current };
+                                if (e.target.checked) next[a.id] = a.version;
+                                else delete next[a.id];
+                                return next;
+                              })
+                            }
+                          />
+                        )}
+                      POST-{a.id}
+                    </td>
+                    <td>{a.title}</td>
+                    {!noticeManagement && <td>{kinds[a.kind]}</td>}
+                    <td>
+                      {noticeManagement
+                        ? sent
+                          ? "已推送"
+                          : ["draft", "published"].includes(a.status)
+                            ? "待推送"
+                            : statuses[a.status]
+                        : statuses[a.status]}
+                    </td>
+                    <td>
+                      {a.published_at &&
+                      (!noticeManagement || sent || a.status === "withdrawn")
+                        ? new Date(a.published_at).toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                          })
+                        : "—"}
+                    </td>
+                    {noticeManagement && (
+                      <>
+                        <td>
+                          {a.notice_replies?.operator_count
+                            ? `${a.notice_replies.operator_count} 家已回复`
+                            : sent
+                              ? "未回复"
+                              : "—"}
+                        </td>
+                        <td>
+                          {a.notice_replies?.latest_reply_at
+                            ? new Date(
+                                a.notice_replies.latest_reply_at,
+                              ).toLocaleString("zh-CN", {
+                                timeZone: "Asia/Shanghai",
+                              })
+                            : "—"}
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      <button
+                        className="outline"
+                        disabled={busy || showForm}
+                        onClick={() => run(() => open(a.id))}
+                      >
+                        查看内容
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {!items.length && <p className="empty">暂无可查看内容</p>}

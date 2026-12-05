@@ -12,6 +12,7 @@ from app.models import (
     Equipment,
     RatingApplication,
     RatingStandard,
+    Registration,
     RoleProfile,
     Station,
     User,
@@ -63,7 +64,7 @@ def geo_fixture(accounts):
         equipment = Equipment(station_id=extra[0], external_id="e", name="test", power_kw=240)
         db.add(equipment)
         db.flush()
-        db.add(Connector(equipment_id=equipment.id, external_id="c", status="fault"))
+        db.add(Connector(equipment_id=equipment.id, external_id="c", status="faulted"))
         standard = RatingStandard(code=prefix, version=1, name="test", rules={})
         db.add(standard)
         db.flush()
@@ -258,6 +259,100 @@ def test_map_district_and_rating_capability_are_not_bypassed(accounts, geo_fixtu
             ).json()["total"]
             == 0
         )
+
+
+def test_association_operator_totals_use_enterprise_review_and_district_scope(accounts, staff):
+    _, _, station_ids = accounts
+    names, password = staff
+    key = secrets.token_hex(7)
+    inside, outside = f"内-{key}", f"外-{key}"
+    application_ids = []
+    with SessionLocal.begin() as db:
+        user = db.scalar(select(User).where(User.username == names[1]))
+        user.allowed_districts = [inside]
+        for station_id, district in zip(station_ids, (inside, outside), strict=True):
+            station = db.get(Station, station_id)
+            station.district = district
+            station.status = "operating"
+        operator_id = db.get(Station, station_ids[0]).operator_id
+        for index, (status, district) in enumerate(
+            [
+                ("submitted", inside),
+                ("rejected", inside),
+                ("draft", inside),
+                ("submitted", outside),
+                ("rejected", None),
+            ]
+        ):
+            application = Registration(
+                username=f"geo-app-{key}-{index}",
+                company_name=f"geo-company-{key}-{index}",
+                credit_code=f"{index:04}{key.upper()}",
+                district=district,
+                contacts=[],
+                status=status,
+            )
+            db.add(application)
+            db.flush()
+            application_ids.append(application.id)
+
+    try:
+        with TestClient(app, client=("geo-company-" + key, 1)) as client:
+            assert (
+                client.post(
+                    "/api/v1/auth/login", json={"username": names[1], "password": password}
+                ).status_code
+                == 200
+            )
+            params = {"include_overview": True, "q": "this-is-not-a-station-" + key}
+            response = client.get("/api/v1/map", params=params)
+            assert response.status_code == 200, response.text
+            result = response.json()["overview"]
+            assert result["operators"] == 0
+            assert result["operator_totals"] == {
+                "total": 3,
+                "pending_review": 1,
+                "operating": 1,
+                "rejected": 1,
+            }
+            outside_result = client.get(
+                "/api/v1/map", params={**params, "district": outside}
+            ).json()["overview"]["operator_totals"]
+            assert outside_result == {
+                "total": 0,
+                "pending_review": 0,
+                "operating": 0,
+                "rejected": 0,
+            }
+            selected = client.get(
+                "/api/v1/map", params={**params, "operator_id": operator_id}
+            ).json()["overview"]["operator_totals"]
+            assert selected == {"total": 1, "pending_review": 0, "operating": 1, "rejected": 0}
+            assert client.get(f"/api/v1/registrations/{application_ids[0]}").status_code == 403
+
+            with SessionLocal.begin() as db:
+                profile = RoleProfile(
+                    name="geo-no-statistics-" + key,
+                    base_role="association",
+                    permissions=["stations.read"],
+                )
+                db.add(profile)
+                db.flush()
+                user = db.scalar(select(User).where(User.username == names[1]))
+                user.role_profile_id = profile.id
+                profile_id = profile.id
+            try:
+                result = client.get("/api/v1/map", params=params).json()["overview"]
+                assert result["operator_totals"] is None
+            finally:
+                with SessionLocal.begin() as db:
+                    user = db.scalar(select(User).where(User.username == names[1]))
+                    user.role_profile_id = None
+                    db.flush()
+                    db.execute(delete(RoleProfile).where(RoleProfile.id == profile_id))
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(Registration).where(Registration.id.in_(application_ids)))
 
 
 def test_partial_offline_snapshots_are_not_whole_station_offline(accounts, geo_fixture):

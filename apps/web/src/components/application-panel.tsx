@@ -679,11 +679,13 @@ export function ApplicationPanel({
                 <tr>
                   {[
                     "申请编号",
-                    "场站 / 地址",
+                    role === "operator" ? "场站名称" : "场站 / 地址",
                     "申请类型",
-                    "状态",
+                    role === "operator" ? "申请状态" : "状态",
                     "当前上传材料",
-                    "最近提交时间（北京）",
+                    role === "operator"
+                      ? "提交时间（北京）"
+                      : "最近提交时间（北京）",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -696,12 +698,16 @@ export function ApplicationPanel({
                     <td>APP-{a.id}</td>
                     <td>
                       {a.station_name}
-                      <small className="muted application-station-line">
-                        {a.station_address || "地址未提供"}
-                      </small>
-                      <small className="muted application-station-line">
-                        {a.operator_name}
-                      </small>
+                      {role !== "operator" && (
+                        <>
+                          <small className="muted application-station-line">
+                            {a.station_address || "地址未提供"}
+                          </small>
+                          <small className="muted application-station-line">
+                            {a.operator_name}
+                          </small>
+                        </>
+                      )}
                     </td>
                     <td>{kinds[a.kind]}</td>
                     <td>

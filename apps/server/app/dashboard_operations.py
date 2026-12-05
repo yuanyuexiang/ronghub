@@ -1,19 +1,48 @@
 """Current inventory and independent period observations for the Web workbench."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Date, DateTime, cast, func, select, tuple_
 
 from app.authorization import permissions
 from app.charging_report import OrderStream, Period, window
 from app.decimal_contracts import DecimalText
-from app.models import EnergyRecord, Equipment, Registration, Station, StationApplication
+from app.device_metadata import EquipmentType
+from app.models import (
+    ChargingOrder,
+    EnergyRecord,
+    Equipment,
+    Registration,
+    Station,
+    StationApplication,
+)
 from app.orders import statement
 from app.scopes import station_scope
+
+
+class OperationsFilters(BaseModel):
+    district: str = Field(default="", max_length=50)
+    operator_id: int | None = Field(default=None, ge=1, le=2147483647)
+    status: Literal["", "pending", "access_approved", "accepted", "operating", "decommissioned"] = (
+        ""
+    )
+    equipment_type: EquipmentType | Literal["", "swapping"] = ""
+    min_power: Decimal | None = Field(default=None, ge=0, le=9999999999)
+    max_power: Decimal | None = Field(default=None, ge=0, le=9999999999)
+
+    @model_validator(mode="after")
+    def check_range(self):
+        if (
+            self.min_power is not None
+            and self.max_power is not None
+            and self.min_power > self.max_power
+        ):
+            raise ValueError("最小功率不能大于最大功率")
+        return self
 
 
 class StockGroup(BaseModel):
@@ -41,6 +70,16 @@ class TrendStream(BaseModel):
     months: list[MonthObservation]
 
 
+class DayObservation(BaseModel):
+    day: date
+    kwh: DecimalText | None
+
+
+class DailyTrendStream(BaseModel):
+    source: str
+    days: list[DayObservation]
+
+
 class ApprovalCounts(BaseModel):
     approved: int
     rejected: int
@@ -62,6 +101,7 @@ class OperationsDashboard(BaseModel):
     current_stations: int
     current_equipment: int
     current_equipment_power_kw: DecimalText
+    charging_equipment_power_kw: DecimalText | None = None
     equipment_types: dict[str, int]
     operators_with_stations: int
     approved_company_records: int | None
@@ -74,20 +114,41 @@ class OperationsDashboard(BaseModel):
     trend_start_date: date
     trend_end_date: date
     energy_trend: list[TrendStream] | None
+    daily_energy_trend: list[DailyTrendStream] | None = None
     source_completeness_verified: Literal[False] = False
     notice: str = "场站分布为当前授权台账状态，不反推历史库存或累计接入历史。订单按北京开始时间归属且仅汇总已完成的已知指标；日电量按业务日分来源独立统计，不互相补造，缺观测不填零。最近12个月截至所选日期，首月从月初起，末月可能未结束。企业审核计数只含留存的通过记录，不把旧台账当审核证明。"
 
 
-def report(db, user, period, point):
+def report(db, user, period, point, include_daily_trend=False, filters=None):
     if user.role not in {"regulator", "operator"}:
         raise HTTPException(403, "协会工作台不开放运营业务观测")
     first, last, start, end = window(period, point)
-    stock = station_scope(
+    filters = filters or OperationsFilters()
+    stations = station_scope(
         select(
             Station.id, Station.operator_id, Station.status, Station.station_type, Station.district
         ),
         user,
-    ).subquery()
+    )
+    for key in ("district", "operator_id", "status"):
+        value = getattr(filters, key)
+        if value not in (None, ""):
+            stations = stations.where(getattr(Station, key) == value)
+    if filters.min_power is not None:
+        stations = stations.where(Station.power_kw >= filters.min_power)
+    if filters.max_power is not None:
+        stations = stations.where(Station.power_kw <= filters.max_power)
+    if filters.equipment_type == "swapping":
+        stations = stations.where(Station.station_type.in_(["swapping", "mixed"]))
+    elif filters.equipment_type:
+        stations = stations.where(
+            Station.id.in_(
+                select(Equipment.station_id).where(
+                    Equipment.equipment_type == filters.equipment_type
+                )
+            )
+        )
+    stock = stations.subquery()
     total = db.scalar(select(func.count()).select_from(stock))
     granted = permissions(db, user)
 
@@ -134,7 +195,10 @@ def report(db, user, period, point):
             "start_at": start,
             "end_at": end,
         }
-        base = statement(user, params).subquery()
+        orders = statement(user, params)
+        if any(value not in (None, "") for value in filters.model_dump().values()):
+            orders = orders.where(ChargingOrder.station_id.in_(select(stock.c.id)))
+        base = orders.subquery()
         complete = base.c.status == "completed"
         values = [
             base.c.source,
@@ -168,7 +232,7 @@ def report(db, user, period, point):
     month_index = point.year * 12 + point.month - 1 - 11
     trend_first = date(month_index // 12, month_index % 12 + 1, 1)
     months = [date((month_index + i) // 12, (month_index + i) % 12 + 1, 1) for i in range(12)]
-    energy = trend = None
+    energy = trend = daily_trend = None
     if "statistics.read" in granted:
 
         def observations(begin, finish):
@@ -234,12 +298,39 @@ def report(db, user, period, point):
             )
             for source, values in sources.items()
         ]
-    equipment_stock = db.execute(
-        select(Equipment.equipment_type, func.count(Equipment.id), func.sum(Equipment.power_kw))
-        .where(Equipment.station_id.in_(select(stock.c.id)))
+        if include_daily_trend:
+            begin = point - timedelta(days=29)
+            daily = observations(begin, point)
+            by_source = {}
+            for source, day, kwh in db.execute(
+                select(daily.c.source, daily.c.day, func.sum(daily.c.kwh))
+                .group_by(daily.c.source, daily.c.day)
+                .order_by(daily.c.source, daily.c.day)
+            ):
+                by_source.setdefault(source, {})[day] = str(kwh)
+            days = [begin + timedelta(days=index) for index in range(30)]
+            daily_trend = [
+                DailyTrendStream(
+                    source=source,
+                    days=[DayObservation(day=day, kwh=values.get(day)) for day in days],
+                )
+                for source, values in by_source.items()
+            ]
+    equipment_query = (
+        select(
+            Equipment.equipment_type,
+            func.count(Equipment.id),
+            func.sum(Equipment.power_kw),
+            func.sum(Equipment.power_kw).filter(stock.c.station_type == "charging"),
+        )
+        .join(stock, stock.c.id == Equipment.station_id)
         .group_by(Equipment.equipment_type)
-    ).all()
-    equipment_types = {kind or "unknown": count for kind, count, _ in equipment_stock}
+    )
+    if filters.equipment_type and filters.equipment_type != "swapping":
+        equipment_query = equipment_query.where(Equipment.equipment_type == filters.equipment_type)
+    equipment_stock = db.execute(equipment_query).all()
+    equipment_types = {kind or "unknown": count for kind, count, _, _ in equipment_stock}
+    charging_powers = [charging for _, _, _, charging in equipment_stock if charging is not None]
     return OperationsDashboard(
         period=period,
         period_date=point,
@@ -250,8 +341,9 @@ def report(db, user, period, point):
         current_stations=total,
         current_equipment=sum(equipment_types.values()),
         current_equipment_power_kw=str(
-            sum((power for _, _, power in equipment_stock), Decimal("0.00"))
+            sum((power for _, _, power, _ in equipment_stock), Decimal("0.00"))
         ),
+        charging_equipment_power_kw=str(sum(charging_powers)) if charging_powers else None,
         equipment_types=equipment_types,
         operators_with_stations=db.scalar(select(func.count(func.distinct(stock.c.operator_id)))),
         approved_company_records=db.scalar(
@@ -271,4 +363,5 @@ def report(db, user, period, point):
         trend_start_date=trend_first,
         trend_end_date=point,
         energy_trend=trend,
+        daily_energy_trend=daily_trend,
     )

@@ -115,6 +115,24 @@ export function RatingPanel({
   const canDataSupport = canStatistics && canStations;
   const api = ratingApi(csrf, onChanged);
   const [view, setView] = useBusinessView("applications");
+  const [operatorName, setOperatorName] = useState("");
+  useEffect(() => {
+    if (view !== "create" || role !== "operator") return;
+    const controller = new AbortController();
+    typedApi
+      .GET("/api/v1/operators", {
+        signal: controller.signal,
+        cache: "no-store",
+      })
+      .then(({ data }) => {
+        if (!controller.signal.aborted)
+          setOperatorName(data?.items[0]?.name ?? "");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOperatorName("");
+      });
+    return () => controller.abort();
+  }, [role, view]);
   const queue = useBusinessQueue(
     loadRatingQueue,
     view === "applications.pending"
@@ -608,6 +626,16 @@ export function RatingPanel({
                     </p>
                   </div>
                   <div className="business-form rating-station-selection">
+                    {role === "operator" && (
+                      <label>
+                        运营商名称
+                        <input
+                          readOnly
+                          value={operatorName}
+                          placeholder="暂无企业名称"
+                        />
+                      </label>
+                    )}
                     <StationPicker
                       label="评星场站"
                       value={sid}
