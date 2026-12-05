@@ -75,6 +75,11 @@ export function StationDirectory({
   const canExport = useCapability("stations.export");
   const canCreateApplication = useCapability("applications.create");
   const canReadApplications = useCapability("applications.read");
+  const includeApplicationState =
+    actionMode === "operator" && canReadApplications;
+  const [activeApplications, setActiveApplications] = useState<
+    NonNullable<ApiSchemas["MapStationPage"]["active_applications"]>
+  >({});
   const canCreateRating = useCapability("ratings.create");
   const canReadRatings = useCapability("ratings.read");
   const revision = usePageRefresh();
@@ -111,7 +116,14 @@ export function StationDirectory({
         const { data, error } = await typedApi.GET("/api/v1/map/stations", {
           signal,
           cache: "no-store",
-          params: { query: { ...parameters(applied), page, page_size: 20 } },
+          params: {
+            query: {
+              ...parameters(applied),
+              page,
+              page_size: 20,
+              include_application_state: includeApplicationState || undefined,
+            },
+          },
         });
         if (signal.aborted || sequence !== request.current) return;
         if (!data) throw new Error(apiError(error, "场站列表读取失败"));
@@ -121,6 +133,7 @@ export function StationDirectory({
           return;
         }
         setRows(data.items);
+        setActiveApplications(data.active_applications ?? {});
         setTotal(data.total);
       } catch (e) {
         if (!signal.aborted && sequence === request.current) {
@@ -131,7 +144,7 @@ export function StationDirectory({
         if (!signal.aborted && sequence === request.current) setLoading(false);
       }
     },
-    [applied, page],
+    [applied, page, includeApplicationState],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -299,6 +312,7 @@ export function StationDirectory({
                 "场站种类",
                 "当前星级",
                 "接入与流转状态",
+                "投运核销",
                 "站点运营状态",
                 "场站同步状态",
                 "首次接入时间（来源）",
@@ -309,108 +323,163 @@ export function StationDirectory({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <b>{row.name}</b>
-                  <small className="station-address">{row.address}</small>
-                </td>
-                <td>{row.operator_name}</td>
-                <td>{row.district || "未提供"}</td>
-                <td>{stationTypes[row.station_type] || "未提供"}</td>
-                <td>
-                  {row.effective_stars == null
-                    ? "未评定"
-                    : `${row.effective_stars}星`}
-                </td>
-                <td>
-                  <em
-                    className={row.status === "operating" ? "green" : "amber"}
-                  >
-                    {businessStates[row.status] || row.status}
-                  </em>
-                </td>
-                <td>{siteStates[row.site_state] || "未提供"}</td>
-                <td>{syncStates[row.source_sync_state] || "未提供"}</td>
-                <td>{clock(row.source_first_connected_at)}</td>
-                <td>
-                  <div className="record-row-actions">
-                    <button
-                      className="outline"
-                      aria-label={`查看详情 ${row.name}`}
-                      onClick={() => onOpen(row.id)}
+            {rows.map((row) => {
+              const active = activeApplications[row.id];
+              const changeBlocked =
+                active &&
+                (active.status === "submitted" || active.kind !== "change");
+              const acceptanceBlocked =
+                row.status !== "access_approved" ||
+                (active &&
+                  (active.status === "submitted" ||
+                    active.kind !== "acceptance"));
+              return (
+                <tr key={row.id}>
+                  <td>
+                    <b>{row.name}</b>
+                    <small className="station-address">{row.address}</small>
+                  </td>
+                  <td>{row.operator_name}</td>
+                  <td>{row.district || "未提供"}</td>
+                  <td>{stationTypes[row.station_type] || "未提供"}</td>
+                  <td>
+                    {row.effective_stars == null
+                      ? "未评定"
+                      : `${row.effective_stars}星`}
+                  </td>
+                  <td>
+                    <em
+                      className={row.status === "operating" ? "green" : "amber"}
                     >
-                      查看详情
-                    </button>
-                    {onApplication && actionMode === "operator" && (
-                      <>
-                        {canCreateApplication &&
-                          canReadApplications &&
-                          [
-                            "pending",
-                            "access_approved",
-                            "accepted",
-                            "operating",
-                          ].includes(row.status) && (
-                            <button
-                              type="button"
-                              className="outline"
-                              onClick={() =>
-                                onApplication(
-                                  row.id,
-                                  row.name,
-                                  row.status === "pending"
-                                    ? "access"
-                                    : "change",
-                                )
-                              }
-                            >
-                              {row.status === "pending"
-                                ? "接入申请"
-                                : "接入变更"}
-                            </button>
-                          )}
-                        {canCreateRating &&
-                          canReadRatings &&
-                          ["access_approved", "accepted", "operating"].includes(
-                            row.status,
-                          ) && (
-                            <button
-                              type="button"
-                              className="outline"
-                              onClick={() =>
-                                onApplication(row.id, row.name, "rating")
-                              }
-                            >
-                              星级申报
-                            </button>
-                          )}
-                      </>
-                    )}
-                    {onApplication &&
-                      actionMode !== "operator" &&
-                      (actionMode === "operation"
-                        ? [
-                            ["commission", "投运事项"],
-                            ["decommission", "核销事项"],
-                          ]
-                        : [
-                            ["access", "接入审核"],
-                            ["acceptance", "竣工验收"],
-                          ]
-                      ).map(([kind, label]) => (
-                        <button
-                          key={kind}
-                          className="outline"
-                          onClick={() => onApplication(row.id, row.name, kind)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      {businessStates[row.status] || row.status}
+                    </em>
+                  </td>
+                  <td>
+                    {row.status === "operating"
+                      ? "已投运"
+                      : row.status === "decommissioned"
+                        ? "已核销"
+                        : "—"}
+                  </td>
+                  <td>{siteStates[row.site_state] || "未提供"}</td>
+                  <td>{syncStates[row.source_sync_state] || "未提供"}</td>
+                  <td>{clock(row.source_first_connected_at)}</td>
+                  <td>
+                    <div className="record-row-actions">
+                      <button
+                        className="outline"
+                        aria-label={`查看详情 ${row.name}`}
+                        onClick={() => onOpen(row.id)}
+                      >
+                        查看详情
+                      </button>
+                      {onApplication && actionMode === "operator" && (
+                        <>
+                          {canCreateApplication &&
+                            canReadApplications &&
+                            [
+                              "pending",
+                              "access_approved",
+                              "accepted",
+                              "operating",
+                            ].includes(row.status) && (
+                              <button
+                                type="button"
+                                className="outline"
+                                disabled={
+                                  row.status !== "pending" &&
+                                  Boolean(changeBlocked)
+                                }
+                                title={
+                                  changeBlocked
+                                    ? "该场站已有办理中的申请"
+                                    : undefined
+                                }
+                                onClick={() =>
+                                  onApplication(
+                                    row.id,
+                                    row.name,
+                                    row.status === "pending"
+                                      ? "access"
+                                      : "change",
+                                  )
+                                }
+                              >
+                                {row.status === "pending"
+                                  ? "接入申请"
+                                  : "接入变更"}
+                              </button>
+                            )}
+                          {canCreateApplication &&
+                            canReadApplications &&
+                            [
+                              "access_approved",
+                              "accepted",
+                              "operating",
+                            ].includes(row.status) && (
+                              <button
+                                type="button"
+                                className="outline"
+                                disabled={Boolean(acceptanceBlocked)}
+                                title={
+                                  acceptanceBlocked
+                                    ? "已有办理中的申请或场站已验收"
+                                    : undefined
+                                }
+                                onClick={() =>
+                                  onApplication(row.id, row.name, "acceptance")
+                                }
+                              >
+                                验收申请
+                              </button>
+                            )}
+                          {canCreateRating &&
+                            canReadRatings &&
+                            [
+                              "access_approved",
+                              "accepted",
+                              "operating",
+                            ].includes(row.status) && (
+                              <button
+                                type="button"
+                                className="outline"
+                                onClick={() =>
+                                  onApplication(row.id, row.name, "rating")
+                                }
+                              >
+                                星级申报
+                              </button>
+                            )}
+                        </>
+                      )}
+                      {onApplication &&
+                        actionMode !== "operator" &&
+                        (actionMode === "operation"
+                          ? [
+                              ["commission", "投运"],
+                              ["decommission", "核销"],
+                            ]
+                          : [
+                              ["access", "接入审核"],
+                              ["change", "接入变更"],
+                              ["acceptance", "竣工验收"],
+                            ]
+                        ).map(([kind, label]) => (
+                          <button
+                            key={kind}
+                            className="outline"
+                            onClick={() =>
+                              onApplication(row.id, row.name, kind)
+                            }
+                          >
+                            {label}
+                          </button>
+                        ))}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

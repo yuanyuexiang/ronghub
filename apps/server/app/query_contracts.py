@@ -50,6 +50,26 @@ class MapClusterPoint(BaseModel):
     bounds: tuple[float, float, float, float]
 
 
+class MapStationTotals(BaseModel):
+    total: Count
+    operating: Count
+    pending_review: Count | None
+    starred: Count | None
+
+
+class MapOverview(BaseModel):
+    charging: MapStationTotals
+    swapping: MapStationTotals
+    operators: Count
+    occupied: Count
+    charging_connectors: Count
+    available: Count
+    offline: Count
+    fault: Count
+    observed_connectors: Count
+    latest_sync_at: str | None
+
+
 class MapResponse(BaseModel):
     items: list[Annotated[MapStationPoint | MapClusterPoint, Field(discriminator="kind")]]
     matching: Count
@@ -63,10 +83,17 @@ class MapResponse(BaseModel):
     generated_at: str
     aggregation: str
     runtime_basis: str
+    overview: MapOverview | None = None
+
+
+class ActiveStationApplication(BaseModel):
+    kind: str
+    status: Literal["draft", "submitted", "rejected"]
 
 
 class MapStationPage(BaseModel):
     items: list[MapStation]
+    active_applications: dict[int, ActiveStationApplication] = Field(default_factory=dict)
     total: Count
     page: int
     page_size: int
@@ -81,6 +108,7 @@ class MapClassifications(BaseModel):
 
 class MapOptions(BaseModel):
     classifications: MapClassifications
+    districts: list[str]
 
 
 class EnergyWindow(BaseModel):

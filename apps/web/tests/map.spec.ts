@@ -30,6 +30,7 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
         "app.browser_fixture",
         "create",
         "--located",
+        "--facilities",
         "--count",
         "2",
       ],
@@ -128,14 +129,81 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
       }),
     ).toHaveCount(0);
     await navigateWorkspace(assoc, "场站地图");
+    const mapOverview = assoc.getByRole("region", { name: "场站与运营商概况" });
+    for (const filter of [
+      "归属地区",
+      "归属运营商",
+      "站点类型",
+      "建设场所",
+      "运营状态",
+    ]) {
+      await expect(
+        assoc.getByRole("combobox", { name: filter, exact: true }),
+      ).toBeVisible();
+    }
+    await expect(
+      assoc.getByRole("spinbutton", { name: "最小场站功率" }),
+    ).toBeVisible();
+    await expect(
+      mapOverview.getByRole("heading", { name: "充电站（个）" }),
+    ).toBeVisible();
+    await expect(
+      mapOverview.getByRole("heading", { name: "换电站（个）" }),
+    ).toBeVisible();
+    await expect(
+      mapOverview.getByRole("heading", { name: "充电枪状态" }),
+    ).toBeVisible();
+    await expect(
+      assoc
+        .getByRole("combobox", { name: "运营状态", exact: true })
+        .locator('option[value="rejected"]'),
+    ).toBeDisabled();
+    await assoc.getByRole("button", { name: "隐藏筛选" }).click();
+    await expect(
+      assoc.getByRole("combobox", { name: "归属地区", exact: true }),
+    ).toBeHidden();
+    await assoc.getByRole("button", { name: "展开筛选" }).click();
+    await assoc
+      .getByRole("combobox", { name: "归属地区", exact: true })
+      .selectOption("仓山区");
+    await assoc.getByLabel("归属运营商").fill("不存在的运营商");
+    await expect(
+      assoc.getByRole("button", { name: "查询", exact: true }),
+    ).toBeDisabled();
+    await assoc.getByLabel("归属运营商").fill("");
+    await assoc
+      .getByRole("combobox", { name: "归属地区", exact: true })
+      .selectOption("");
     await assoc.getByLabel("地图场站名称").fill(located[0].name);
-    await assoc.getByRole("button", { name: "筛选地图", exact: true }).click();
+    await assoc.getByRole("button", { name: "查询", exact: true }).click();
     await expect(
       assoc.getByRole("button", {
         name: `查看地图场站：${located[0].name}`,
         exact: true,
       }),
     ).toBeVisible();
+    await assoc
+      .getByRole("region", { name: "场站交互地图" })
+      .getByRole("button", { name: `场站：${located[0].name}`, exact: true })
+      .click();
+    const detail = assoc.getByRole("region", { name: "场站详情", exact: true });
+    await expect(
+      detail.getByRole("heading", { name: located[0].name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByText("DEMO-NOT-OFFICIAL", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByText("终端数量（根）", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByText("当前账号无查看权限", { exact: true }),
+    ).toHaveCount(2);
+    await expect(
+      detail.getByText("演示场站联系人", { exact: true }),
+    ).toHaveCount(0);
+    await assoc.getByRole("button", { name: "返回场站列表" }).click();
+    await expect(detail).toBeHidden();
     await navigateWorkspace(reg, "可视化一张图");
     await reg.getByLabel("地图场站名称").fill(located[0].name);
     await reg.getByRole("button", { name: "筛选地图", exact: true }).click();
@@ -158,6 +226,12 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
       path: "test-results/regulator-map-tablet.png",
       fullPage: true,
     });
+    await assoc.setViewportSize({ width: 390, height: 900 });
+    expect(
+      await assoc.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
     await assoc.screenshot({
       path: "test-results/association-map.png",
       fullPage: true,

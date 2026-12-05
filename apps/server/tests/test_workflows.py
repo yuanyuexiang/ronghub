@@ -60,3 +60,17 @@ def test_foreign_station_and_duplicate_application(accounts):
         act(db, user, app.id, "submit", 1, "")
         act(db, user, app.id, "withdraw", 2, "撤回演示申请")
         assert app.status == "withdrawn"
+
+
+def test_filing_change_keeps_the_station_name(accounts):
+    names, _, stations = accounts
+    with SessionLocal.begin() as db:
+        operator = db.scalar(select(User).where(User.username == names[0]))
+        station = db.get(Station, stations[0])
+        station.status = "access_approved"
+        with pytest.raises(HTTPException, match="备案变更不支持修改场站名称") as error:
+            create(db, operator, station.id, "change", {"name": "新名称"})
+        assert error.value.status_code == 422
+        draft = create(db, operator, station.id, "change", {"address": "新地址"})
+        assert draft.payload == {"address": "新地址"}
+        assert station.name != "新名称"

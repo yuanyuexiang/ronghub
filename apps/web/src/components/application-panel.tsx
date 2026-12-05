@@ -114,6 +114,9 @@ export function ApplicationPanel({
   const materialsHeading = useRef<HTMLDivElement>(null);
   const materialsChanged = useRef(false);
   const stationEntryHandled = useRef(false);
+  const operationEntry = useRef<{ stationId: string; kind: string } | null>(
+    null,
+  );
   const [applicationView, setApplicationView] = useBusinessView("all");
   const canSource = useCapability("stations.read");
   const stationWorkflow = role === "regulator" && canSource;
@@ -235,6 +238,15 @@ export function ApplicationPanel({
       }
       setRows(data.items);
       setTotal(data.total);
+      const operation = operationEntry.current;
+      if (
+        operation?.stationId === target.station_id &&
+        operation.kind === target.kind
+      ) {
+        operationEntry.current = null;
+        const pending = data.items.find((row) => row.status === "submitted");
+        if (pending) void open(pending.id);
+      }
       if (initialStation && !stationEntryHandled.current) {
         stationEntryHandled.current = true;
         if (target.station_id === String(initialStation.id)) {
@@ -396,6 +408,10 @@ export function ApplicationPanel({
                 station_id: String(station_id),
                 kind,
               };
+              operationEntry.current =
+                operation && (kind === "commission" || kind === "decommission")
+                  ? { stationId: String(station_id), kind }
+                  : null;
               setFocusedStationName(name);
               setDraft(next);
               setQuery(next);
@@ -414,7 +430,13 @@ export function ApplicationPanel({
         {creating && (
           <div className="record-detail">
             <div className="panel-title">
-              <h2>{kind === "change" ? "新增场站变更申请" : "新增接入申请"}</h2>
+              <h2>
+                {kind === "change"
+                  ? "新增场站变更申请"
+                  : kind === "acceptance"
+                    ? "新增竣工验收申请"
+                    : "新增接入申请"}
+              </h2>
               <button
                 type="button"
                 className="outline"
@@ -911,8 +933,12 @@ export function ApplicationPanel({
                   <p>{text(detail.payload.note, "无申请说明")}</p>
                   {detail.kind === "change" && (
                     <p>
-                      拟变更名称：{text(detail.payload.name, "未填写")}
-                      <br />
+                      {detail.payload.name ? (
+                        <>
+                          历史拟变更名称：{text(detail.payload.name, "未填写")}
+                          <br />
+                        </>
+                      ) : null}
                       拟变更地址：{text(detail.payload.address, "未填写")}
                     </p>
                   )}

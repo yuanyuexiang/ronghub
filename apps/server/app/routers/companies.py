@@ -174,7 +174,14 @@ def energy_ranks(db, user, rank_date, company_ids):
     return results
 
 
+CompanyState = Literal["", "pending", "rejected", "approved", "disabled"]
 STATES = {"pending": "submitted", "rejected": "rejected"}
+STATE_LABELS = {
+    "pending": "待审核",
+    "rejected": "已驳回",
+    "approved": "已通过",
+    "disabled": "已停用",
+}
 
 
 def latest_changes(db, company_ids):
@@ -235,17 +242,8 @@ def registration_rows(db, ids):
     }
 
 
-@router.get("", response_model=CompanyList)
-def listing(
-    user: SnapshotActor,
-    db: SnapshotDB,
-    q: str = Query("", max_length=150),
-    credit_code: str = Query("", max_length=18),
-    enabled: bool | None = None,
-    state: Literal["", "pending", "rejected", "approved", "disabled"] = "",
-    rank_date: date | None = None,
-    page: int = Query(1, ge=1, le=2147483647),
-):
+def catalogue(db, user, q, credit_code, enabled, state):
+    scoped(select(Operator.id), user)  # Check the role even when only registrations were requested.
     if state in {"approved", "disabled"}:
         enabled = state == "approved"
     global_regulator = user.role == "regulator" and districts(user) is None
@@ -259,11 +257,7 @@ def listing(
                 Operator.id.label("sort_id"),
             )
         )
-    if (
-        global_regulator
-        and enabled is None
-        and "registrations.read" in permissions(db, user)
-    ):
+    if global_regulator and enabled is None and "registrations.read" in permissions(db, user):
         wanted = [STATES[state]] if state in STATES else list(STATES.values())
         reg = select(
             literal("registration").label("kind"),
@@ -277,17 +271,19 @@ def listing(
             reg = reg.where(Registration.credit_code == credit_code.strip().upper())
         parts.append(reg)
     if not parts:
-        return {"items": [], "total": 0}
-    merged = (union_all(*parts) if len(parts) > 1 else parts[0]).subquery()
-    page_rows = db.execute(
-        select(merged.c.kind, merged.c.ref)
-        .order_by(merged.c.grp, merged.c.sort_id)
-        .offset((page - 1) * 20)
-        .limit(20)
-    ).all()
+        return None
+    return (union_all(*parts) if len(parts) > 1 else parts[0]).subquery()
+
+
+def catalogue_items(db, user, page_rows, rank_date):
+    global_regulator = user.role == "regulator" and districts(user) is None
     company_ids = [ref for kind, ref in page_rows if kind == "company"]
-    companies = {op.id: op for op in db.scalars(select(Operator).where(Operator.id.in_(company_ids)))}
-    registrations = registration_rows(db, [ref for kind, ref in page_rows if kind == "registration"])
+    companies = {
+        op.id: op for op in db.scalars(select(Operator).where(Operator.id.in_(company_ids)))
+    }
+    registrations = registration_rows(
+        db, [ref for kind, ref in page_rows if kind == "registration"]
+    )
     enrollment = enrolled_accounts(db, company_ids) if global_regulator else {}
     changes = latest_changes(db, company_ids)
     rankings = energy_ranks(db, user, rank_date, company_ids) if rank_date is not None else {}
@@ -329,7 +325,33 @@ def listing(
                 "equipment_count": counts.get(op.id, (0, 0))[1],
             }
         )
-    return {"items": items, "total": db.scalar(select(func.count()).select_from(merged))}
+    return items
+
+
+@router.get("", response_model=CompanyList)
+def listing(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    q: str = Query("", max_length=150),
+    credit_code: str = Query("", max_length=18),
+    enabled: bool | None = None,
+    state: CompanyState = "",
+    rank_date: date | None = None,
+    page: int = Query(1, ge=1, le=2147483647),
+):
+    merged = catalogue(db, user, q, credit_code, enabled, state)
+    if merged is None:
+        return {"items": [], "total": 0}
+    page_rows = db.execute(
+        select(merged.c.kind, merged.c.ref)
+        .order_by(merged.c.grp, merged.c.sort_id)
+        .offset((page - 1) * 20)
+        .limit(20)
+    ).all()
+    return {
+        "items": catalogue_items(db, user, page_rows, rank_date),
+        "total": db.scalar(select(func.count()).select_from(merged)),
+    }
 
 
 @router.get("/export", response_class=Response, responses=CSV)
@@ -339,27 +361,81 @@ def export(
     q: str = Query("", max_length=150),
     credit_code: str = Query("", max_length=18),
     enabled: bool | None = None,
+    state: CompanyState = "",
+    rank_date: date | None = None,
 ):
-    stmt = filtered(user, q, credit_code, enabled)
-    rows = list(db.scalars(stmt.order_by(Operator.id).limit(EXPORT_LIMIT + 1)))
+    selected = catalogue(db, user, q, credit_code, enabled, state)
+    rows = (
+        db.execute(
+            select(selected.c.kind, selected.c.ref)
+            .order_by(selected.c.grp, selected.c.sort_id)
+            .limit(EXPORT_LIMIT + 1)
+        ).all()
+        if selected is not None
+        else []
+    )
     if len(rows) > EXPORT_LIMIT:
         raise HTTPException(422, "单次最多导出10000条，请缩小查询范围；未截断导出")
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["企业名称", "信用代码", "账号状态", "注册地址", "客服电话"])
-    for op in rows:
+    if user.role == "regulator":
         writer.writerow(
             [
-                csv_cell(v)
-                for v in [
-                    op.name,
-                    op.credit_code or "尚未补充",
-                    "正常" if op.enabled else "停用",
-                    op.registration_address,
-                    op.service_phone,
-                ]
+                "企业名称",
+                "统一社会信用代码",
+                "接入场站数量",
+                "接入设备数量",
+                "电量排名",
+                "企业状态",
+                "管理员账号",
+                "入驻时间",
+                "修改人",
+                "修改时间",
             ]
         )
+        for item in catalogue_items(db, user, rows, rank_date):
+            rank = " / ".join(
+                f"{entry['source']}：第{entry['rank']}名（{entry['kwh']}度）"
+                for entry in item["energy_ranks"]
+            )
+            writer.writerow(
+                [
+                    csv_cell(value)
+                    for value in (
+                        item["name"],
+                        item["credit_code"],
+                        item["station_count"],
+                        item["equipment_count"],
+                        rank,
+                        STATE_LABELS[item["state"]],
+                        item["admin_username"],
+                        item["enrolled_at"],
+                        item["modified_by"],
+                        item["modified_at"],
+                    )
+                ]
+            )
+    else:
+        # Existing operator exports keep the company's own profile columns.
+        writer.writerow(["企业名称", "信用代码", "账号状态", "注册地址", "客服电话"])
+        companies = {
+            op.id: op
+            for op in db.scalars(select(Operator).where(Operator.id.in_([ref for _, ref in rows])))
+        }
+        for _, ref in rows:
+            op = companies[ref]
+            writer.writerow(
+                [
+                    csv_cell(value)
+                    for value in (
+                        op.name,
+                        op.credit_code or "尚未补充",
+                        "正常" if op.enabled else "停用",
+                        op.registration_address,
+                        op.service_phone,
+                    )
+                ]
+            )
     db.add(
         Audit(
             user_id=user.id,

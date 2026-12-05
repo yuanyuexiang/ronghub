@@ -92,7 +92,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
       .evaluateAll((fields) =>
         fields.map((field) => field.getBoundingClientRect().width),
       );
-    expect(fieldWidths).toHaveLength(5);
+    expect(fieldWidths).toHaveLength(8);
     expect(Math.max(...fieldWidths) - Math.min(...fieldWidths)).toBeLessThan(1);
     await reg.screenshot({
       path: "../../.backups/20261201-parity-accounts-390.png",

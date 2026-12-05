@@ -185,15 +185,28 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
   // Prototype a5f7lKByn: figure cards, access figures, messages, ranking and map card.
   const workbench = page.getByLabel("运营商接入汇总", { exact: true });
   await expect(workbench).toBeVisible();
-  for (const section of ["场站概览", "电桩概览", "累计统计", "接入概览", "待办与消息"])
+  for (const section of [
+    "场站概览",
+    "电桩概览",
+    "累计统计",
+    "接入概览",
+    "待办与消息",
+  ])
     await expect(page.getByLabel(section, { exact: true })).toBeVisible();
-  await expect(page.getByLabel("电桩概览", { exact: true })).toContainText("直流");
+  await expect(page.getByLabel("电桩概览", { exact: true })).toContainText(
+    "直流",
+  );
   await page
     .getByRole("button", { name: /^查看地图场站：/ })
     .first()
     .click();
   const card = page.getByRole("dialog", { name: /场站信息$/ });
-  for (const block of ["场站信息", "运营信息", "设备运行情况"])
+  for (const block of [
+    "场站信息",
+    "运营信息",
+    "今日电量（度）",
+    "设备运行情况",
+  ])
     await expect(card.getByRole("heading", { name: block })).toBeVisible();
   await expect(card).toContainText("终端状态");
   await card.getByRole("button", { name: "更多详情", exact: true }).click();

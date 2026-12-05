@@ -120,9 +120,7 @@ def test_failed_response_projection_cannot_commit_application_station_history_or
     before = None
     proof = b"%PDF-1.4\nApplication transaction evidence"
     if stage != "create":
-        record = create(
-            case, kind, {"note": "Original", "name": "Changed name", "address": "Changed address"}
-        )
+        record = create(case, kind, {"note": "Original", "address": "Changed address"})
         response = owner.post(
             f"/api/v1/applications/{record['id']}/attachments",
             headers=case["headers"][0],
@@ -221,7 +219,8 @@ def test_failed_response_projection_cannot_commit_application_station_history_or
     assert retried.status_code == (201 if stage == "create" else 200), retried.text
     if stage == "change_approve":
         with SessionLocal() as db:
-            assert db.get(Station, case["sid"]).name == "Changed name"
+            station = db.get(Station, case["sid"])
+            assert station.address == "Changed address"
 
 
 def test_material_delete_response_failure_keeps_database_and_file(case, monkeypatch):

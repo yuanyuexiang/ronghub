@@ -56,6 +56,8 @@ def create(db, user, station_id, kind, payload):
     from app.application_evidence import normalize_payload
 
     payload = normalize_payload(payload)
+    if kind == "change" and payload.pop("name", None):
+        raise HTTPException(422, "备案变更不支持修改场站名称")
     application = StationApplication(
         station_id=station_id,
         operator_id=user.operator_id,
@@ -101,6 +103,8 @@ def act(db, user, application_id, action, version, comment, review_token=None):
         if action == "withdraw" and a.status not in {"draft", "submitted", "rejected"}:
             raise HTTPException(409, "当前状态不能撤回")
         if action == "submit":
+            if a.kind == "change" and a.payload.get("name"):
+                raise HTTPException(422, "备案变更不支持修改场站名称，请重新保存申请")
             from app.application_evidence import capture
 
             submitted_at = capture(db, user, a, review_token)

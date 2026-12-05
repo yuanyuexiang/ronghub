@@ -110,9 +110,18 @@ export function OperatorWorkbench({
               label="已接入场站（座）"
               value={number(data?.stations.accessed)}
             />
-            <Figure label="星级站点（座）" value={number(data?.stations.starred)} />
-            <Figure label="充电站（座）" value={number(data?.stations.charging)} />
-            <Figure label="换电站（座）" value={number(data?.stations.swapping)} />
+            <Figure
+              label="星级站点（座）"
+              value={number(data?.stations.starred)}
+            />
+            <Figure
+              label="充电站（座）"
+              value={number(data?.stations.charging)}
+            />
+            <Figure
+              label="换电站（座）"
+              value={number(data?.stations.swapping)}
+            />
           </div>
         </section>
         <section className="panel workbench-card" aria-label="电桩概览">
@@ -195,6 +204,7 @@ export function OperatorWorkbench({
       </div>
       {stationId !== null && (
         <StationCard
+          key={stationId}
           id={stationId}
           onClose={() => setStationId(null)}
           onMore={() => {
@@ -210,9 +220,23 @@ export function OperatorWorkbench({
   );
 }
 
+const onlineConnectorStates = new Set([
+  "available",
+  "charging",
+  "occupied",
+  "reserved",
+]);
+const beijingDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 const stationKinds: Record<string, string> = {
   charging: "充电站",
   swapping: "换电站",
+  mixed: "充换电混合站",
 };
 
 function StationCard({
@@ -224,12 +248,17 @@ function StationCard({
   onClose: () => void;
   onMore: () => void;
 }) {
+  const canStats = useCapability("statistics.read");
+  const [todayEnergy, setTodayEnergy] = useState<
+    ApiSchemas["StationEnergySource"][] | null
+  >(null);
+  const [energyError, setEnergyError] = useState("");
   const [station, setStation] = useState<ApiSchemas["StationDetail"] | null>(
     null,
   );
-  const [equipment, setEquipment] = useState<ApiSchemas["EquipmentItem"][]>(
-    [],
-  );
+  const [equipment, setEquipment] = useState<
+    ApiSchemas["EquipmentItem"][] | null
+  >(null);
   const [labels, setLabels] = useState<
     Partial<ApiSchemas["MapClassifications"]>
   >({});
@@ -237,6 +266,29 @@ function StationCard({
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
+    if (canStats) {
+      const today = beijingDay.format(new Date());
+      void typedApi
+        .GET("/api/v1/stations/{station_id}/energy-history", {
+          params: {
+            path: { station_id: id },
+            query: { start_date: today, end_date: today },
+          },
+          signal,
+          cache: "no-store",
+        })
+        .then(({ data, error }) => {
+          if (signal.aborted) return;
+          if (!data) throw Error(apiError(error, "今日电量读取失败"));
+          setTodayEnergy(data.streams.filter((source) => source.kwh !== null));
+        })
+        .catch((error) => {
+          if (!signal.aborted)
+            setEnergyError(
+              error instanceof Error ? error.message : "今日电量读取失败",
+            );
+        });
+    }
     Promise.all([
       typedApi.GET("/api/v1/stations/{station_id}", {
         params: {
@@ -255,21 +307,32 @@ function StationCard({
     ])
       .then(([detail, devices, options]) => {
         if (signal.aborted) return;
-        if (!detail.data) throw new Error(apiError(detail.error, "场站读取失败"));
+        if (!detail.data)
+          throw new Error(apiError(detail.error, "场站读取失败"));
         setStation(detail.data);
-        setEquipment(devices.data?.items ?? []);
+        setEquipment(devices.data?.items ?? null);
         setLabels(options.data?.classifications ?? {});
       })
       .catch((e) => {
         if (!signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [id]);
+  }, [id, canStats]);
   const facilities = station?.facilities;
   const snapshot = station?.connector_snapshot;
-  const online = equipment.filter((e) =>
-    e.connectors.some((c) => c.status !== "offline"),
-  ).length;
+  const online =
+    equipment?.filter((device) =>
+      device.connectors.some((connector) =>
+        onlineConnectorStates.has(connector.status),
+      ),
+    ).length ?? 0;
+  const offline =
+    equipment?.filter(
+      (device) =>
+        device.connectors.length > 0 &&
+        device.connectors.every((connector) => connector.status === "offline"),
+    ).length ?? 0;
+  const unknown = (equipment?.length ?? 0) - online - offline;
   const rows: [string, [string, string | number | null | undefined][]][] = [
     [
       "场站信息",
@@ -305,7 +368,11 @@ function StationCard({
       >
         <header>
           <h3>{station?.name ?? "正在读取场站…"}</h3>
-          <button className="icon-button" aria-label="关闭场站信息" onClick={onClose}>
+          <button
+            className="icon-button"
+            aria-label="关闭场站信息"
+            onClick={onClose}
+          >
             <X aria-hidden />
           </button>
         </header>
@@ -321,29 +388,63 @@ function StationCard({
               {fields.map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd>{value === null || value === undefined || value === "" ? "未提供" : value}</dd>
+                  <dd>
+                    {value === null || value === undefined || value === ""
+                      ? "未提供"
+                      : value}
+                  </dd>
                 </div>
               ))}
             </dl>
           </div>
         ))}
+        {canStats && (
+          <div className="station-card-block">
+            <h4>今日电量（度）</h4>
+            {energyError ? (
+              <p className="error" role="alert">
+                {energyError}
+              </p>
+            ) : todayEnergy === null ? (
+              <p className="muted" role="status">
+                正在读取今日电量…
+              </p>
+            ) : todayEnergy.length ? (
+              <dl>
+                {todayEnergy.map((item) => (
+                  <div key={item.source}>
+                    <dt>{item.source}</dt>
+                    <dd>
+                      {item.kwh?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")} 度
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="muted">今日暂无电量观测</p>
+            )}
+          </div>
+        )}
         <div className="station-card-block">
           <h4>设备运行情况</h4>
           <div className="station-card-status">
             <div>
               <h5>电桩状态</h5>
-              <div className="station-card-terminals piles">
-                <StatusFigure tone="charging" value={online} label="在线" />
-                <StatusFigure
-                  tone="offline"
-                  value={equipment.length - online}
-                  label="离线"
-                />
-              </div>
+              {equipment?.length ? (
+                <div className="station-card-terminals piles">
+                  <StatusFigure tone="charging" value={online} label="在线" />
+                  <StatusFigure tone="offline" value={offline} label="离线" />
+                  {unknown > 0 && (
+                    <StatusFigure tone="other" value={unknown} label="未知" />
+                  )}
+                </div>
+              ) : (
+                <p className="muted">暂无电桩状态快照</p>
+              )}
             </div>
             <div>
               <h5>终端状态</h5>
-              {snapshot ? (
+              {snapshot && snapshot.observed_count > 0 ? (
                 <div className="station-card-terminals">
                   {(
                     [
@@ -368,6 +469,12 @@ function StationCard({
               )}
             </div>
           </div>
+          {snapshot && snapshot.observed_count > 0 && (
+            <p className="muted">
+              最近同步快照覆盖 {snapshot.observed_count} 个接口，台账{" "}
+              {snapshot.inventory_count} 个。
+            </p>
+          )}
         </div>
         <div className="station-card-actions">
           <button className="outline" onClick={onMore} disabled={!station}>

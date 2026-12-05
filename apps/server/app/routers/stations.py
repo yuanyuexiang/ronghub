@@ -7,7 +7,7 @@ from app.authorization import permissions
 from app.config import settings
 from app.contracts import DashboardSummary, EquipmentList, OperatorList, StationDetail, StationPage
 from app.dependencies import SnapshotActor, scope
-from app.models import Connector, Equipment, Station, StationApplication
+from app.models import Connector, Equipment, Operator, Station, StationApplication
 from app.reporting import SnapshotDB
 from app.scopes import company_scope
 
@@ -94,6 +94,11 @@ def station(
         "connector_snapshot": connector_snapshot(db, s) if include_connector_snapshot else None,
         "facilities": public(s),
         "contact_accessible": can_contact,
+        "operator_service_phone": db.scalar(
+            select(Operator.service_phone).where(Operator.id == s.operator_id)
+        )
+        if include_connector_snapshot and can_contact
+        else None,
         "contact": {"name": s.station_contact_name, "phone": s.station_contact_phone}
         if can_contact
         else None,

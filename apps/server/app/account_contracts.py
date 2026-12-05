@@ -20,10 +20,16 @@ class PermissionCatalogEntry(BaseModel):
     name: StrictStr
 
 
+class RoleCatalogItem(RoleProfileResponse):
+    modified_by: str | None = None
+    modified_at: str | None = None
+    linked_companies: dict[int, str] = Field(default_factory=dict)
+
+
 class RoleCatalogResponse(BaseModel):
     catalog: list[PermissionCatalogEntry]
     base_roles: dict[Role, list[StrictStr]]
-    items: list[RoleProfileResponse]
+    items: list[RoleCatalogItem]
 
 
 class RoleOptionsResponse(BaseModel):
@@ -43,6 +49,14 @@ class ManagedAccountResponse(BaseModel):
     permissions: list[StrictStr]
 
 
+class ManagedAccountItem(ManagedAccountResponse):
+    display_name: str | None = None
+    masked_phone: str | None = None
+    review_state: Literal["approved", "no_record"]
+    modified_by: str | None = None
+    modified_at: str | None = None
+
+
 class ManagedAccountList(BaseModel):
-    items: list[ManagedAccountResponse]
+    items: list[ManagedAccountItem]
     total: int = Field(ge=0)

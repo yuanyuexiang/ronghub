@@ -337,7 +337,9 @@ export default function Home() {
             <p>
               <Link href="/staff-register">申请监管 / 协会工作人员账号</Link>
             </p>
-            <span>还没有账号？<Link href="/register">申请注册运营商账号</Link></span>
+            <span>
+              还没有账号？<Link href="/register">申请注册运营商账号</Link>
+            </span>
             <p>
               <Link href="/portal">查看公开资讯公告</Link>
             </p>
@@ -831,7 +833,7 @@ export default function Home() {
                     />
                   </div>
                 ) : ["全域地图", "场站地图"].includes(tab) ? (
-                  <StationMapPanel />
+                  <StationMapPanel associationOverview={me.role === "association" && tab === "场站地图"} />
                 ) : tab === "运行状态" ? (
                   me.role === "regulator" && workspaceView !== "history" ? (
                     <MonitoringWorkspace />
@@ -858,6 +860,17 @@ export default function Home() {
                     username={me.username}
                     currentProfileId={me.role_profile_id}
                     permissions={me.permissions}
+                    onOpenPendingAccounts={
+                      menu.includes("人员账号申请")
+                        ? () => {
+                            navigateWorkspace({
+                              label: "人员账号待审",
+                              tab: "人员账号申请",
+                              view: "pending",
+                            });
+                          }
+                        : undefined
+                    }
                     registerLeaveGuard={registerLeaveGuard}
                   />
                 ) : ["企业台账", "企业资料"].includes(tab) ? (

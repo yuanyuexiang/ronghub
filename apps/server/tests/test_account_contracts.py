@@ -121,6 +121,11 @@ def test_invalid_management_response_rolls_back_grants_accounts_audit_and_revoca
             "version",
             "allowed_districts",
             "permissions",
+            "display_name",
+            "masked_phone",
+            "review_state",
+            "modified_at",
+            "modified_by",
         }
         assert owner.get("/api/v1/accounts/options").status_code == 403
     finally:

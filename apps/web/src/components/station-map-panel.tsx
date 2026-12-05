@@ -1,4 +1,9 @@
 "use client";
+import {
+  AssociationMapDetail,
+  AssociationMapOverview,
+} from "./association-map-overview";
+import "./association-map.css";
 import { StationObservations } from "./station-observations";
 import { DeviceInventory } from "./device-inventory";
 import { usePageRefresh } from "./page-refresh";
@@ -30,6 +35,7 @@ const empty = {
   station_type: "",
   status: "",
   runtime_state: "",
+  operation_state: "",
   min_power: "",
   max_power: "",
   stars: "",
@@ -51,9 +57,11 @@ async function read<T>(
 }
 export function StationMapPanel({
   compact = false,
+  associationOverview = false,
   onStationOpen,
 }: {
   compact?: boolean;
+  associationOverview?: boolean;
   // When set, a chosen station is handed to the caller instead of the inline summary.
   onStationOpen?: (stationId: number) => void;
 } = {}) {
@@ -61,6 +69,13 @@ export function StationMapPanel({
   const [classifications, setClassifications] = useState<
     Partial<ApiSchemas["MapClassifications"]>
   >({});
+  const canReadApplications = useCapability("applications.read");
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [operatorSearch, setOperatorSearch] = useState("");
+  const [filtersVisible, setFiltersVisible] = useState(true);
+  const [detail, setDetail] = useState<ApiSchemas["StationDetail"] | null>(
+    null,
+  );
   const canRating = useCapability("ratings.read");
   const canExport = useCapability("stations.export");
   const [exportQuery, setExportQuery] = useState<ExportQuery | null>(null);
@@ -92,12 +107,12 @@ export function StationMapPanel({
   const summaryRef = useRef<HTMLElement>(null);
   const mapSectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (selected)
+    if (selected && !associationOverview)
       summaryRef.current?.scrollIntoView({
         block: "start",
         behavior: "smooth",
       });
-  }, [selected?.id]);
+  }, [selected?.id, associationOverview]);
   const sequence = useRef(0),
     selectedSequence = useRef(0);
   const onViewport = useCallback((next: Viewport) => {
@@ -112,7 +127,10 @@ export function StationMapPanel({
   );
   useEffect(() => {
     read(typedApi.GET("/api/v1/map/options", { cache: "no-store" }))
-      .then((data) => setClassifications(data.classifications))
+      .then((data) => {
+        setClassifications(data.classifications);
+        setDistricts(data.districts);
+      })
       .catch((e) => setError(e.message));
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible")
@@ -146,7 +164,12 @@ export function StationMapPanel({
     Promise.all([
       read<MapResponse>(
         typedApi.GET("/api/v1/map", {
-          params: { query },
+          params: {
+            query: {
+              ...query,
+              include_overview: associationOverview || undefined,
+            },
+          },
           cache: "no-store",
           signal: controller.signal,
         }),
@@ -180,7 +203,15 @@ export function StationMapPanel({
         if (id === sequence.current) setLoading(false);
       });
     return () => controller.abort();
-  }, [filters, view, page, location, refresh, pageRefreshRevision]);
+  }, [
+    filters,
+    view,
+    page,
+    location,
+    refresh,
+    pageRefreshRevision,
+    associationOverview,
+  ]);
   async function exportList() {
     if (!exportQuery || loading || exportController.current) return;
     const controller = new AbortController();
@@ -238,6 +269,7 @@ export function StationMapPanel({
     }
     const id = ++selectedSequence.current;
     setSelected(point);
+    setDetail(null);
     setDetailLoading(true);
     setError("");
     if (!point.unplottable_reason)
@@ -249,12 +281,18 @@ export function StationMapPanel({
     try {
       const station = await read(
         typedApi.GET("/api/v1/stations/{station_id}", {
-          params: { path: { station_id: point.id } },
+          params: {
+            path: { station_id: point.id },
+            query: {
+              include_connector_snapshot: associationOverview || undefined,
+            },
+          },
           cache: "no-store",
         }),
       );
       if (id === selectedSequence.current) {
         setSelected({ ...point, ...station });
+        if (associationOverview) setDetail(station);
       }
     } catch (e) {
       if (id === selectedSequence.current)
@@ -263,6 +301,180 @@ export function StationMapPanel({
       if (id === selectedSequence.current) setDetailLoading(false);
     }
   }
+  function searchMap() {
+    if (operatorSearch && !draft.operator_id) return;
+    selectedSequence.current++;
+    setSelected(null);
+    setPage(1);
+    setFilters({ ...draft });
+  }
+  function resetFilters() {
+    setDraft(empty);
+    setFilters(empty);
+    setOperatorSearch("");
+    setPage(1);
+    selectedSequence.current++;
+    setSelected(null);
+  }
+  function updateFilter(key: keyof typeof empty, value: string) {
+    setDraft((previous) => ({ ...previous, [key]: value }));
+  }
+
+  const associationFilters = associationOverview && (
+    <section
+      className="panel association-map-filter-panel"
+      aria-label="地图查询条件"
+    >
+      <form
+        className="business-form association-map-filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          searchMap();
+        }}
+      >
+        <div className="association-map-filter-fields" hidden={!filtersVisible}>
+          <label>
+            归属地区
+            <select
+              value={draft.district}
+              onChange={(e) => updateFilter("district", e.target.value)}
+            >
+              <option value="">福州市 · 全部授权地区</option>
+              <optgroup label="福州市">
+                {districts.map((district) => (
+                  <option key={district}>{district}</option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <label>
+            归属运营商
+            <input
+              list="association-map-operators"
+              value={operatorSearch}
+              placeholder="搜索运营商名称"
+              autoComplete="off"
+              maxLength={150}
+              onChange={(e) => {
+                const value = e.target.value;
+                setOperatorSearch(value);
+                const operator = operators.find((row) => row.name === value);
+                updateFilter(
+                  "operator_id",
+                  operator ? String(operator.id) : "",
+                );
+              }}
+            />
+            <datalist id="association-map-operators">
+              {operators.map((operator) => (
+                <option key={operator.id} value={operator.name} />
+              ))}
+            </datalist>
+          </label>
+          {(
+            [
+              ["usage_type", "站点类型"],
+              ["construction_site", "建设场所"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <select
+                value={draft[key]}
+                onChange={(e) => updateFilter(key, e.target.value)}
+              >
+                <option value="">全部</option>
+                {Object.entries(classifications[key] ?? {}).map(
+                  ([value, title]) => (
+                    <option key={value} value={value}>
+                      {title}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          ))}
+          <label>
+            运营状态
+            <select
+              value={draft.operation_state}
+              onChange={(e) => updateFilter("operation_state", e.target.value)}
+            >
+              <option value="">全部</option>
+              <option value="operating">运营中</option>
+              <option value="constructing">建设中</option>
+              <option value="pending_review" disabled={!canReadApplications}>
+                待审核
+              </option>
+              <option value="rejected" disabled={!canReadApplications}>
+                审核驳回
+              </option>
+            </select>
+          </label>
+          <fieldset className="association-map-power">
+            <legend>场站功率（kW）</legend>
+            <input
+              type="number"
+              min={0}
+              max={9999999999}
+              step="0.01"
+              aria-label="最小场站功率"
+              value={draft.min_power}
+              onChange={(e) => updateFilter("min_power", e.target.value)}
+            />
+            <span>至</span>
+            <input
+              type="number"
+              min={0}
+              max={9999999999}
+              step="0.01"
+              aria-label="最大场站功率"
+              value={draft.max_power}
+              onChange={(e) => updateFilter("max_power", e.target.value)}
+            />
+          </fieldset>
+          <label>
+            场站名称
+            <input
+              aria-label="地图场站名称"
+              value={draft.q}
+              maxLength={150}
+              onChange={(e) => updateFilter("q", e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="association-map-actions">
+          <button
+            className="outline"
+            type="button"
+            aria-expanded={filtersVisible}
+            onClick={() => setFiltersVisible((visible) => !visible)}
+          >
+            {filtersVisible ? "隐藏筛选" : "展开筛选"}
+          </button>
+          <button
+            className="primary"
+            disabled={loading || Boolean(operatorSearch && !draft.operator_id)}
+          >
+            查询
+          </button>
+          <button className="outline" type="button" onClick={resetFilters}>
+            重置
+          </button>
+          {operatorSearch && !draft.operator_id && (
+            <small role="status">请从列表选择归属运营商</small>
+          )}
+          {loading && <small role="status">正在更新…</small>}
+        </div>
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+
   const filterPanel = (
     <FilterContainer
       className={compact ? "map-filter-panel" : "panel map-filter-panel"}
@@ -277,10 +489,7 @@ export function StationMapPanel({
         className="business-form map-filter-form"
         onSubmit={(e) => {
           e.preventDefault();
-          selectedSequence.current++;
-          setSelected(null);
-          setPage(1);
-          setFilters({ ...draft });
+          searchMap();
         }}
       >
         <label>
@@ -424,17 +633,7 @@ export function StationMapPanel({
           <button className="primary" disabled={loading}>
             筛选地图
           </button>
-          <button
-            className="outline"
-            type="button"
-            onClick={() => {
-              setDraft(empty);
-              setFilters(empty);
-              setPage(1);
-              selectedSequence.current++;
-              setSelected(null);
-            }}
-          >
+          <button className="outline" type="button" onClick={resetFilters}>
             重置筛选
           </button>
         </div>
@@ -447,8 +646,16 @@ export function StationMapPanel({
     </FilterContainer>
   );
   return (
-    <div className="business-stack map-page">
-      {!compact && filterPanel}
+    <div
+      className={`business-stack map-page${associationOverview ? " association-map" : ""}`}
+    >
+      {associationOverview ? associationFilters : !compact && filterPanel}
+      {associationOverview && (
+        <AssociationMapOverview
+          overview={data?.overview}
+          canReadApplications={canReadApplications}
+        />
+      )}
       <section className="panel map-canvas-panel" ref={mapSectionRef}>
         <div className="panel-title">
           <div>
@@ -467,31 +674,33 @@ export function StationMapPanel({
           </button>
         </div>
         {compact && filterPanel}
-        <div className="map-summary">
-          {!compact && (
-            <div className="map-counts" aria-label="地图查询概况">
-              <span>
-                筛选场站 <b>{data?.matching ?? "—"}</b>
-              </span>
-              <span>
-                可定位 <b>{data?.mappable ?? "—"}</b>
-              </span>
-              <span>
-                当前视窗 <b>{data?.in_view ?? "—"}</b>
-              </span>
-            </div>
-          )}
-          <button
-            className="outline"
-            onClick={() => {
-              setLocation("unlocated");
-              setPage(1);
-            }}
-          >
-            待定位 / 待适配 {data?.unplottable ?? "—"}
-          </button>
-          {loading && <small role="status">正在更新…</small>}
-        </div>
+        {!associationOverview && (
+          <div className="map-summary">
+            {!compact && (
+              <div className="map-counts" aria-label="地图查询概况">
+                <span>
+                  筛选场站 <b>{data?.matching ?? "—"}</b>
+                </span>
+                <span>
+                  可定位 <b>{data?.mappable ?? "—"}</b>
+                </span>
+                <span>
+                  当前视窗 <b>{data?.in_view ?? "—"}</b>
+                </span>
+              </div>
+            )}
+            <button
+              className="outline"
+              onClick={() => {
+                setLocation("unlocated");
+                setPage(1);
+              }}
+            >
+              待定位 / 待适配 {data?.unplottable ?? "—"}
+            </button>
+            {loading && <small role="status">正在更新…</small>}
+          </div>
+        )}
         {data?.truncated && (
           <p className="demo">
             当前视窗聚合过多，请放大；分页列表仍提供完整查询结果。
@@ -508,102 +717,120 @@ export function StationMapPanel({
               reset={reset}
               onTileError={onTileError}
             />
-            <div className="map-legend">
-              {Object.entries(runtimeStates).map(([k, v]) => (
-                <span key={k}>
-                  <i className={`map-dot state-${k}`} />
-                  {v}
-                </span>
-              ))}
-              <small>聚合数字表示站点数；同坐标点可用列表选择。</small>
-            </div>
+            {!associationOverview && (
+              <div className="map-legend">
+                {Object.entries(runtimeStates).map(([k, v]) => (
+                  <span key={k}>
+                    <i className={`map-dot state-${k}`} />
+                    {v}
+                  </span>
+                ))}
+                <small>聚合数字表示站点数；同坐标点可用列表选择。</small>
+              </div>
+            )}
           </div>
           <div
             role="complementary"
             className="map-station-list"
             aria-label="地图场站列表"
           >
-            <label>
-              列表范围
-              <select
-                aria-label="地图列表范围"
-                value={location}
-                onChange={(e) => {
-                  setLocation(e.target.value);
-                  setPage(1);
+            {associationOverview && selected ? (
+              <AssociationMapDetail
+                point={selected}
+                details={detail}
+                loading={detailLoading}
+                onClose={() => {
+                  selectedSequence.current++;
+                  setSelected(null);
                 }}
-              >
-                <option value="view">当前视窗</option>
-                <option value="all">全部筛选结果</option>
-                <option value="unlocated">待定位 / 待适配</option>
-              </select>
-            </label>
-            <p className="muted">
-              共 {total} 个场站 · 第 {page} 页
-            </p>
-            {canExport && (
-              <div className="map-export">
-                <button
-                  className="outline"
-                  disabled={loading || exportBusy || !exportQuery}
-                  onClick={exportList}
-                >
-                  {exportBusy ? "正在导出…" : "导出当前范围 CSV"}
-                </button>
-                <small>按已查询条件及列表范围导出全部结果，最多10000条。</small>
-                {exportError && (
-                  <p className="error" role="alert">
-                    {exportError}
-                  </p>
+              />
+            ) : (
+              <>
+                <label>
+                  {associationOverview ? "场站列表" : "列表范围"}
+                  <select
+                    aria-label="地图列表范围"
+                    value={location}
+                    onChange={(e) => {
+                      setLocation(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="view">当前视窗</option>
+                    <option value="all">全部筛选结果</option>
+                    <option value="unlocated">待定位 / 待适配</option>
+                  </select>
+                </label>
+                <p className="muted">
+                  共 {total} 个场站 · 第 {page} 页
+                </p>
+                {canExport && (
+                  <div className="map-export">
+                    <button
+                      className="outline"
+                      disabled={loading || exportBusy || !exportQuery}
+                      onClick={exportList}
+                    >
+                      {exportBusy ? "正在导出…" : "导出当前范围 CSV"}
+                    </button>
+                    <small>
+                      按已查询条件及列表范围导出全部结果，最多10000条。
+                    </small>
+                    {exportError && (
+                      <p className="error" role="alert">
+                        {exportError}
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
+                {rows.map((point) => (
+                  <button
+                    className={`map-station-row ${selected?.id === point.id ? "selected" : ""}`}
+                    key={point.id}
+                    onClick={() => open(point)}
+                    aria-label={`查看地图场站：${point.name}`}
+                  >
+                    <b>{point.name}</b>
+                    <small>
+                      {point.operator_name} · {point.district}
+                    </small>
+                    <span>
+                      {businessStates[point.status]} ·{" "}
+                      {runtimeStates[point.runtime_state]}
+                    </span>
+                    <small>
+                      {point.unplottable_reason
+                        ? locationReasons[point.unplottable_reason]
+                        : point.location_is_demo
+                          ? "演示坐标"
+                          : "来源坐标"}{" "}
+                      · {point.power_kw}kW
+                    </small>
+                  </button>
+                ))}
+                {!rows.length && !loading && (
+                  <p className="empty">当前范围没有场站</p>
+                )}
+                <div className="action-row">
+                  <button
+                    className="outline"
+                    aria-label="地图列表上一页"
+                    disabled={page <= 1 || loading}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    上一页
+                  </button>
+                  <button
+                    className="outline"
+                    aria-label="地图列表下一页"
+                    disabled={page * 20 >= total || loading}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    下一页
+                  </button>
+                </div>
+              </>
             )}
-            {rows.map((point) => (
-              <button
-                className={`map-station-row ${selected?.id === point.id ? "selected" : ""}`}
-                key={point.id}
-                onClick={() => open(point)}
-                aria-label={`查看地图场站：${point.name}`}
-              >
-                <b>{point.name}</b>
-                <small>
-                  {point.operator_name} · {point.district}
-                </small>
-                <span>
-                  {businessStates[point.status]} ·{" "}
-                  {runtimeStates[point.runtime_state]}
-                </span>
-                <small>
-                  {point.unplottable_reason
-                    ? locationReasons[point.unplottable_reason]
-                    : point.location_is_demo
-                      ? "演示坐标"
-                      : "来源坐标"}{" "}
-                  · {point.power_kw}kW
-                </small>
-              </button>
-            ))}
-            {!rows.length && !loading && (
-              <p className="empty">当前范围没有场站</p>
-            )}
-            <div className="action-row">
-              <button
-                className="outline"
-                aria-label="地图列表上一页"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                上一页
-              </button>
-              <button
-                className="outline"
-                aria-label="地图列表下一页"
-                disabled={page * 20 >= total || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                下一页
-              </button>
-            </div>
           </div>
         </div>
         <p className="map-data-note">
@@ -622,7 +849,7 @@ export function StationMapPanel({
           )}
         </p>
       </section>
-      {selected && (
+      {selected && !associationOverview && (
         <section className="panel" ref={summaryRef}>
           <div className="panel-title">
             <div>

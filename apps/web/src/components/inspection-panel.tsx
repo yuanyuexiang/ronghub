@@ -386,11 +386,16 @@ export function InspectionPanel({
               <select
                 aria-label="巡检筛选状态"
                 value={queue.draft.status}
-                onChange={(e) =>
-                  queue.setDraft({ ...queue.draft, status: e.target.value })
-                }
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next === "pending_publish") setView("plans");
+                  else queue.setDraft({ ...queue.draft, status: next });
+                }}
               >
                 <option value="">全部状态</option>
+                {role === "regulator" && canAssign && (
+                  <option value="pending_publish">待发布</option>
+                )}
                 {Object.entries(states).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
@@ -541,7 +546,8 @@ export function InspectionPanel({
                     "办理状态",
                     "反馈状态",
                     "创建时间（北京时间）",
-                    "最近反馈 / 填报执行时间（北京时间）",
+                    "执行时间（北京时间）",
+                    "最近反馈时间（北京时间）",
                     "操作",
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -591,26 +597,24 @@ export function InspectionPanel({
                       })}
                     </td>
                     <td>
-                      <span>
-                        反馈：
-                        {t.last_reply_submitted_at
-                          ? new Date(t.last_reply_submitted_at).toLocaleString(
-                              "zh-CN",
-                              { timeZone: "Asia/Shanghai" },
-                            )
-                          : "未留存"}
-                      </span>
-                      <br />
-                      <small>
-                        填报：
-                        {t.last_reported_performed_at
-                          ? new Date(
-                              t.last_reported_performed_at,
-                            ).toLocaleString("zh-CN", {
+                      {t.last_reported_performed_at
+                        ? new Date(t.last_reported_performed_at).toLocaleString(
+                            "zh-CN",
+                            {
                               timeZone: "Asia/Shanghai",
-                            })
-                          : "未留存"}
-                      </small>
+                            },
+                          )
+                        : "未留存"}
+                    </td>
+                    <td>
+                      {t.last_reply_submitted_at
+                        ? new Date(t.last_reply_submitted_at).toLocaleString(
+                            "zh-CN",
+                            {
+                              timeZone: "Asia/Shanghai",
+                            },
+                          )
+                        : "未留存"}
                     </td>
                     <td>
                       <button

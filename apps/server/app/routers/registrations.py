@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app import enrollment, sms
-from app.authorization import permissions, require
+from app.authorization import BASE, permissions, require
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor, passwords
 from app.enrollment_contracts import (
@@ -81,6 +81,7 @@ def options(user: SnapshotActor, db: SnapshotDB, response: Response):
     require(db, user, "registrations.review")
     own = permissions(db, user)
     return {
+        "default_role_allowed": BASE["operator"].issubset(own),
         "items": [
             {"id": p.id, "name": p.name, "version": p.version}
             for p in db.scalars(
@@ -89,7 +90,7 @@ def options(user: SnapshotActor, db: SnapshotDB, response: Response):
                 .order_by(RoleProfile.id)
             )
             if set(p.permissions).issubset(own)
-        ]
+        ],
     }
 
 
@@ -143,6 +144,10 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
                 raise HTTPException(409, "所选权限角色已更新，请刷新后再审核")
             validate_grant(db, user, p.base_role, p.permissions)
             granted = {"profile_id": p.id, "version": p.version, "permissions": p.permissions}
+        else:
+            if not BASE["operator"].issubset(permissions(db, user)):
+                raise HTTPException(403, "当前岗位无权下发默认运营商权限，请选择可下发角色")
+            granted = {"profile_id": None, "permissions": sorted(BASE["operator"])}
         if enrollment.phone_taken(db, r.username, r.id):
             raise HTTPException(409, "联系人手机号已被其他账号使用，请驳回并请企业更换手机号")
         initial_password = secrets.token_urlsafe(12)

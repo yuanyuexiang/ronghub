@@ -132,6 +132,32 @@ test("regulator process and both station result workspaces show actual events, p
       expect(r.status()).toBe(200);
       record = await r.json();
     }
+    const reassessment = await op.request.post("/api/v1/ratings/applications", {
+      headers: { "x-csrf-token": opMe.csrf_token },
+      data: {
+        station_id: fixture.station_id,
+        standard_id: standard.id,
+        kind: "reassessment",
+        parent_id: record.id,
+        parent_version: record.version,
+        scores: { service: "95", safety: "95" },
+        evidence_note: "现场复评",
+      },
+    });
+    expect(reassessment.status()).toBe(201);
+    const reassessmentDraft = await reassessment.json();
+    const submittedReassessment = await op.request.post(
+      `/api/v1/ratings/applications/${reassessmentDraft.id}/actions`,
+      {
+        headers: { "x-csrf-token": opMe.csrf_token },
+        data: {
+          action: "submit",
+          version: reassessmentDraft.version,
+          comment: "提交复评",
+        },
+      },
+    );
+    expect(submittedReassessment.status()).toBe(200);
     await navigateWorkspace(reg, "评审过程查看");
     await reg
       .getByLabel("评审过程场站企业", { exact: true })
@@ -185,7 +211,22 @@ test("regulator process and both station result workspaces show actual events, p
       if (page === assoc) {
         await expect(card).toContainText("当前岗位不可查看");
         await card.getByRole("button", { name: "升降级", exact: true }).click();
-        await expect(page.getByText(/现有升降级采用复评流程/)).toBeVisible();
+        const reassessments = page.getByRole("region", {
+          name: "当前场站升降级",
+        });
+        const row = reassessments.getByRole("row").filter({
+          hasText: `RATE-${reassessmentDraft.id}`,
+        });
+        await expect(row).toContainText("待评审");
+        await row.getByRole("button", { name: "查看复评申请" }).click();
+        await expect(
+          page.getByRole("heading", {
+            name: new RegExp(`^RATE-${reassessmentDraft.id} ·`),
+          }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "关闭评价详情", exact: true })
+          .click();
         await card
           .getByRole("button", { name: "摘牌办理", exact: true })
           .click();
@@ -462,6 +503,17 @@ test("operator submits the material form directly and finds the same application
     await login(page, "operator_a");
     await navigateWorkspace(page, "申报材料填报");
     await pickStation(page, "评星场站", fixture);
+    const { items } = await (
+      await page.request.get("/api/v1/ratings/standards")
+    ).json();
+    const standard = items.find(
+      (item: { code: string; version: number }) =>
+        item.code === "DEMO-RATING" && item.version === 1,
+    );
+    expect(standard).toBeDefined();
+    await page
+      .getByLabel("评星标准", { exact: true })
+      .selectOption(String(standard.id));
     await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
       name: "direct-site-plan.zip",
       mimeType: "application/zip",

@@ -2,6 +2,12 @@
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
+import {
+  loadRatingQueue,
+  QueuePagination,
+  submissionTime,
+  useBusinessQueue,
+} from "./business-queue";
 import { usePageRefresh } from "./page-refresh";
 import { StationPicker } from "./station-picker";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
@@ -236,9 +242,12 @@ export function RatingStationResults({
                 </div>
               </article>
               {help && (
-                <p className="progress-readonly-note">
-                  现有升降级采用复评流程：运营商发起复评，协会复核后公示新结果。已公示历史不会被直接改分；可在评定档案追溯原结果。
-                </p>
+                <StationReassessments
+                  key={station.id}
+                  stationId={station.id}
+                  busy={busy}
+                  onOpen={onOpen}
+                />
               )}
               <section className="rating-result-history">
                 <h3>每日运营数据</h3>
@@ -271,6 +280,85 @@ export function RatingStationResults({
           busy={busy}
         />
       </details>
+    </section>
+  );
+}
+
+const reassessmentStates: Record<string, string> = {
+  draft: "草稿",
+  submitted: "待评审",
+  reviewed: "待公示",
+  published: "已公示",
+  rejected: "已驳回",
+  withdrawn: "已撤回",
+  delisted: "已摘牌",
+};
+
+function StationReassessments({
+  stationId,
+  onOpen,
+  busy,
+}: {
+  stationId: number;
+  onOpen: (id: number) => void;
+  busy: boolean;
+}) {
+  const queue = useBusinessQueue(loadRatingQueue, {
+    station_id: String(stationId),
+    kind: "reassessment",
+  });
+  return (
+    <section className="rating-result-history" aria-label="当前场站升降级">
+      <h3>升降级办理</h3>
+      <p className="muted">运营商提交复评申请，协会评审并公示新结果。</p>
+      {queue.loading && (
+        <p role="status" className="empty">
+          正在读取复评申请…
+        </p>
+      )}
+      {queue.error && (
+        <p role="alert" className="error">
+          {queue.error}
+        </p>
+      )}
+      {!queue.loading && !queue.error && !queue.rows.length && (
+        <p className="empty">该场站暂无复评申请</p>
+      )}
+      {queue.rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="aligned-records">
+            <thead>
+              <tr>
+                <th>申报编号</th>
+                <th>提交时间（北京）</th>
+                <th>办理状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queue.rows.map((row) => (
+                <tr key={row.id}>
+                  <td>RATE-{row.id}</td>
+                  <td>{submissionTime(row.last_submitted_at)}</td>
+                  <td>{reassessmentStates[row.status] ?? row.status}</td>
+                  <td>
+                    <button
+                      className="outline"
+                      disabled={busy}
+                      onClick={() => onOpen(row.id)}
+                    >
+                      查看复评申请
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {queue.total > 20 && (
+        <QueuePagination queue={queue} label="复评" busy={busy} />
+      )}
     </section>
   );
 }

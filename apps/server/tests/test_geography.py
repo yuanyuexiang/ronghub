@@ -154,6 +154,23 @@ def test_map_clustering_scope_location_gaps_and_combined_filters(accounts, staff
         assert starred["items"][0]["missing_connector_snapshots"] == 2
         outside = owner.get("/api/v1/map", params={**params, "west": 118, "east": 118.1}).json()
         assert outside["in_view"] == 0 and outside["matching"] == 4
+        assert outside["overview"] is None
+        response = owner.get(
+            "/api/v1/map",
+            params={**params, "west": 118, "east": 118.1, "include_overview": True},
+        )
+        assert response.status_code == 200, response.text
+        overview = response.json()["overview"]
+        assert overview["charging"] == {
+            "total": 1,
+            "operating": 1,
+            "pending_review": 0,
+            "starred": 1,
+        }
+        assert overview["swapping"]["total"] == 1
+        assert overview["operators"] == 1
+        assert overview["fault"] == overview["observed_connectors"] == 1
+        assert overview["latest_sync_at"] is not None
         assert owner.get("/api/v1/map?west=120&east=119").status_code == 422
         assert owner.get("/api/v1/map?min_power=200&max_power=100").status_code == 422
         assert owner.get("/api/v1/map?limit=501").status_code == 422
@@ -225,6 +242,15 @@ def test_map_district_and_rating_capability_are_not_bypassed(accounts, geo_fixtu
         assert data["matching"] == 1 and data["in_view"] == 1
         assert data["items"][0]["effective_stars"] is None
         assert client.get("/api/v1/map", params={"q": prefix, "stars": 3}).status_code == 403
+        assert client.get("/api/v1/map/options").json()["districts"] == ["鼓楼区"]
+        overview = client.get("/api/v1/map", params={"q": prefix, "include_overview": True}).json()[
+            "overview"
+        ]
+        assert overview["charging"]["total"] == 1
+        assert overview["charging"]["starred"] is None
+        assert overview["charging"]["pending_review"] is None
+        assert overview["swapping"]["total"] == 0
+        assert client.get("/api/v1/map", params={"operation_state": "rejected"}).status_code == 403
         assert (
             client.get(
                 "/api/v1/map/stations",

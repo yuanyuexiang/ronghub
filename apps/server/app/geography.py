@@ -1,14 +1,24 @@
 """Scoped station map with bounded geographic-grid aggregation and honest unknown states."""
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import Integer, and_, case, cast, func, null, select
 
 from app.authorization import permissions
-from app.models import Connector, Equipment, Operator, RatingApplication, Station, now
+from app.models import (
+    Connector,
+    Equipment,
+    Operator,
+    RatingApplication,
+    Station,
+    StationApplication,
+    now,
+)
 from app.rating_results import local_day
 from app.scopes import station_scope
 
-RUNTIME = {"available", "charging", "occupied", "offline", "fault", "unknown"}
+CONNECTOR_STATES = ("occupied", "charging", "available", "offline", "fault")
+RUNTIME = {*CONNECTOR_STATES, "unknown"}
+OPERATION_STATES = {"operating", "constructing", "pending_review", "rejected"}
 
 
 def mappable():
@@ -19,14 +29,14 @@ def mappable():
     )
 
 
-def query(db, user, filters):
+def query(db, user, filters, include_overview=False):
     counts = (
         select(
             Equipment.station_id.label("station_id"),
             func.count(Connector.id).label("observed"),
             *[
                 func.sum(case((Connector.status == state, 1), else_=0)).label(state)
-                for state in RUNTIME - {"unknown"}
+                for state in CONNECTOR_STATES
             ],
         )
         .join(Connector, Connector.equipment_id == Equipment.id)
@@ -59,7 +69,48 @@ def query(db, user, filters):
         .join(Operator, Operator.id == Station.operator_id)
         .outerjoin(counts, counts.c.station_id == Station.id)
     )
-    can_rating = "ratings.read" in permissions(db, user)
+    capabilities = permissions(db, user)
+    can_review = "applications.read" in capabilities
+    operation_state = filters.get("operation_state")
+    if operation_state in {"pending_review", "rejected"} and not can_review:
+        raise HTTPException(403, "当前账号无权查看场站接入审核状态")
+    if include_overview or operation_state:
+        states = [
+            (Station.status == "operating", "operating"),
+            (Station.site_state == "constructing", "constructing"),
+        ]
+        if can_review:
+            latest_access_status = (
+                select(StationApplication.status)
+                .where(
+                    StationApplication.station_id == Station.id,
+                    StationApplication.operator_id == Station.operator_id,
+                    StationApplication.kind == "access",
+                )
+                .order_by(StationApplication.id.desc())
+                .limit(1)
+                .scalar_subquery()
+            )
+            states[1:1] = [
+                (
+                    and_(Station.status == "pending", latest_access_status == "submitted"),
+                    "pending_review",
+                ),
+                (
+                    and_(Station.status == "pending", latest_access_status == "rejected"),
+                    "rejected",
+                ),
+            ]
+        operation = case(*states, else_=None)
+        if operation_state:
+            stmt = stmt.where(operation == operation_state)
+        if include_overview:
+            stmt = stmt.add_columns(
+                operation.label("operation_state"),
+                *(func.coalesce(counts.c[state], 0).label(state) for state in CONNECTOR_STATES),
+            )
+
+    can_rating = "ratings.read" in capabilities
     if filters.get("stars") is not None and not can_rating:
         raise HTTPException(403, "当前账号无权按星级筛选")
     if can_rating:
@@ -105,7 +156,7 @@ def query(db, user, filters):
         )
         stmt = stmt.outerjoin(rating, rating.c.station_id == Station.id)
     else:
-        stars = case((Station.id.is_(None), None), else_=None)
+        stars = cast(null(), Integer)
     stmt = stmt.add_columns(stars.label("effective_stars"))
     if filters.get("q"):
         literal = filters["q"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -200,8 +251,63 @@ def output(row):
     }
 
 
-def points(db, user, filters, bounds, zoom, limit):
-    base = query(db, user, filters)
+def overview(db, user, base):
+    matches = base.with_only_columns(
+        Station.station_type,
+        Station.operator_id,
+        Station.synced_at,
+        *(
+            base.selected_columns[key]
+            for key in (
+                "operation_state",
+                "effective_stars",
+                "observed_connectors",
+                *CONNECTOR_STATES,
+            )
+        ),
+    ).subquery()
+    metric_columns = [
+        func.count(func.distinct(matches.c.operator_id)).label("operators"),
+        func.max(matches.c.synced_at).label("latest_sync_at"),
+        func.coalesce(func.sum(matches.c.observed_connectors), 0).label("observed_connectors"),
+        *(func.coalesce(func.sum(matches.c[state]), 0).label(state) for state in CONNECTOR_STATES),
+    ]
+    for kind in ("charging", "swapping"):
+        category = matches.c.station_type.in_([kind, "mixed"])
+        metric_columns.extend(
+            func.count().filter(category, condition).label(f"{kind}_{key}")
+            for key, condition in {
+                "total": True,
+                "operating": matches.c.operation_state == "operating",
+                "pending_review": matches.c.operation_state == "pending_review",
+                "starred": matches.c.effective_stars > 0,
+            }.items()
+        )
+    result = dict(db.execute(select(*metric_columns)).mappings().one())
+    capabilities = permissions(db, user)
+    response = {
+        "operators": result["operators"],
+        "latest_sync_at": result["latest_sync_at"].isoformat()
+        if result["latest_sync_at"]
+        else None,
+        "observed_connectors": result["observed_connectors"],
+        **{state: result[state] for state in CONNECTOR_STATES if state != "charging"},
+        "charging_connectors": result["charging"],
+    }
+    for kind in ("charging", "swapping"):
+        response[kind] = {
+            "total": result[f"{kind}_total"],
+            "operating": result[f"{kind}_operating"],
+            "pending_review": result[f"{kind}_pending_review"]
+            if "applications.read" in capabilities
+            else None,
+            "starred": result[f"{kind}_starred"] if "ratings.read" in capabilities else None,
+        }
+    return response
+
+
+def points(db, user, filters, bounds, zoom, limit, include_overview=False):
+    base = query(db, user, filters, include_overview)
     view = in_view(base, bounds)
     coords = view.with_only_columns(Station.id, Station.longitude, Station.latitude).subquery()
     # Geographic cells, explicitly not pixel-distance or administrative boundaries.
@@ -265,4 +371,5 @@ def points(db, user, filters, bounds, zoom, limit):
         "generated_at": now().isoformat(),
         "aggregation": "固定经纬度网格，非行政区域；放大查看单站或使用分页列表",
         "runtime_basis": "最近同步枪口状态快照，非实时监控；缺少快照不推断离线",
+        "overview": overview(db, user, base) if include_overview else None,
     }

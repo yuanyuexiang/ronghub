@@ -12,8 +12,16 @@ import { accountApi } from "../lib/account-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useEffect, useState, useRef } from "react";
 import { useCapability, useGlobalScope, useDistrictScope } from "./permissions";
-type Profile = ApiSchemas["RoleProfileResponse"];
-type Account = ApiSchemas["ManagedAccountResponse"];
+type Profile = ApiSchemas["RoleProfileResponse"] &
+  Partial<ApiSchemas["RoleCatalogItem"]>;
+type Account = ApiSchemas["ManagedAccountItem"];
+const clock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+const reviewStates = { approved: "审核通过", no_record: "无审核记录" } as const;
+const emptyRoleFilters = { q: "", type: "", operator: "" };
 const permissionModules: Record<string, string> = {
   stations: "场站",
   applications: "接入申请",
@@ -45,18 +53,42 @@ const emptyAccountFilters = {
   enabled: "",
   profile: "",
   operator: "",
+  name: "",
+  phone: "",
+  review: "",
 };
+function accountQuery(
+  filters: typeof emptyAccountFilters,
+): NonNullable<
+  import("@ronghub/api-schema").paths["/api/v1/accounts"]["get"]["parameters"]["query"]
+> {
+  return {
+    q: filters.q || undefined,
+    role: baseRoles.find(([key]) => key === filters.role)?.[0],
+    enabled: filters.enabled ? filters.enabled === "on" : undefined,
+    role_profile_id: filters.profile ? Number(filters.profile) : undefined,
+    operator_id: filters.operator ? Number(filters.operator) : undefined,
+    display_name: filters.name || undefined,
+    phone: filters.phone || undefined,
+    review_state:
+      filters.review === "approved" || filters.review === "no_record"
+        ? filters.review
+        : undefined,
+  };
+}
 export function AuthorizationPanel({
   csrf,
   username,
   currentProfileId,
   permissions,
+  onOpenPendingAccounts,
   registerLeaveGuard,
 }: {
   csrf: string;
   username: string;
   currentProfileId: number | null;
   permissions: string[];
+  onOpenPendingAccounts?: () => void;
   registerLeaveGuard?: LeaveGuardRegistrar;
 }) {
   const globalScope = useGlobalScope();
@@ -73,7 +105,7 @@ export function AuthorizationPanel({
     [page, setPage] = useState(1),
     [total, setTotal] = useState(0),
     [accountFilters, setAccountFilters] = useState(emptyAccountFilters),
-    [roleDraft, setRoleDraft] = useState({ q: "", type: "" }),
+    [roleDraft, setRoleDraft] = useState(emptyRoleFilters),
     [roleFilters, setRoleFilters] = useState(roleDraft),
     [profile, setProfile] = useState<Profile | null>(null),
     [showRole, setShowRole] = useState(false),
@@ -122,7 +154,9 @@ export function AuthorizationPanel({
   const visibleRoles = profiles.filter(
     (item) =>
       (!roleFilters.type || item.base_role === roleFilters.type) &&
-      item.name.toLowerCase().includes(roleFilters.q.trim().toLowerCase()),
+      item.name.toLowerCase().includes(roleFilters.q.trim().toLowerCase()) &&
+      (!roleFilters.operator ||
+        item.linked_companies?.[roleFilters.operator] !== undefined),
   );
   const loadSequence = useRef(0);
   async function load() {
@@ -137,13 +171,7 @@ export function AuthorizationPanel({
       if (canAccounts) {
         const filters = appliedListQuery.current;
         const result = await api.list({
-          q: filters.q || undefined,
-          role: baseRoles.find(([key]) => key === filters.role)?.[0],
-          enabled: filters.enabled ? filters.enabled === "on" : undefined,
-          role_profile_id: filters.profile
-            ? Number(filters.profile)
-            : undefined,
-          operator_id: filters.operator ? Number(filters.operator) : undefined,
+          ...accountQuery(filters),
           page,
         });
         if (generation !== loadSequence.current) return;
@@ -407,6 +435,25 @@ export function AuthorizationPanel({
                   ))}
                 </select>
               </label>
+              {canAccounts && (
+                <label>
+                  归属企业
+                  <select
+                    aria-label="角色归属企业"
+                    value={roleDraft.operator}
+                    onChange={(e) =>
+                      setRoleDraft({ ...roleDraft, operator: e.target.value })
+                    }
+                  >
+                    <option value="">全部企业</option>
+                    {operators.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="action-row">
                 <button type="submit" className="primary">
                   查询角色
@@ -415,7 +462,7 @@ export function AuthorizationPanel({
                   type="button"
                   className="outline"
                   onClick={() => {
-                    const clear = { q: "", type: "" };
+                    const clear = emptyRoleFilters;
                     setRoleDraft(clear);
                     setRoleFilters(clear);
                   }}
@@ -430,9 +477,12 @@ export function AuthorizationPanel({
               <thead>
                 <tr>
                   <th>角色名称</th>
-                  <th>基础身份</th>
+                  <th>角色类型</th>
+                  {canAccounts && <th>归属企业</th>}
                   <th>权限</th>
                   <th>版本</th>
+                  <th>修改人</th>
+                  <th>修改时间</th>
                   <th>操作</th>
                 </tr>
               </thead>
@@ -441,6 +491,12 @@ export function AuthorizationPanel({
                   <tr key={p.id}>
                     <td>{p.name}</td>
                     <td>{roleNames[p.base_role]}</td>
+                    {canAccounts && (
+                      <td>
+                        {Object.values(p.linked_companies ?? {}).join("、") ||
+                          "—"}
+                      </td>
+                    )}
                     <td className="permission-description">
                       {p.permissions
                         .map(
@@ -449,6 +505,12 @@ export function AuthorizationPanel({
                         .join("、")}
                     </td>
                     <td>V{p.version}</td>
+                    <td>{p.modified_by ?? "—"}</td>
+                    <td>
+                      {p.modified_at
+                        ? clock.format(new Date(p.modified_at))
+                        : "—"}
+                    </td>
                     <td>
                       <div className="action-row">
                         <button
@@ -499,6 +561,33 @@ export function AuthorizationPanel({
             <div className="panel-title">
               <h2>账号管理</h2>
               <div className="action-row view-heading-actions">
+                {onOpenPendingAccounts && (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (canLeave()) onOpenPendingAccounts();
+                    }}
+                  >
+                    查看待审核账号
+                  </button>
+                )}
+                {!listLoading && (
+                  <a
+                    className="outline export-link"
+                    href={
+                      "/api/v1/accounts/export?" +
+                      new URLSearchParams(
+                        Object.entries(accountQuery(appliedListQuery.current))
+                          .filter(([, value]) => value !== undefined)
+                          .map(([key, value]) => [key, String(value)]),
+                      )
+                    }
+                  >
+                    导出账号CSV
+                  </a>
+                )}
                 <button
                   className="primary"
                   disabled={busy}
@@ -533,6 +622,57 @@ export function AuthorizationPanel({
                     setAccountFilters({ ...accountFilters, q: e.target.value })
                   }
                 />
+              </label>
+              <label>
+                姓名
+                <input
+                  aria-label="账号姓名"
+                  value={accountFilters.name}
+                  maxLength={100}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      name: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                手机号
+                <input
+                  aria-label="账号手机号"
+                  value={accountFilters.phone}
+                  maxLength={11}
+                  inputMode="numeric"
+                  pattern="[0-9]{11}"
+                  placeholder="输入完整手机号"
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      phone: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                审核状态
+                <select
+                  aria-label="账号审核状态"
+                  value={accountFilters.review}
+                  onChange={(e) =>
+                    setAccountFilters({
+                      ...accountFilters,
+                      review: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">全部</option>
+                  {Object.entries(reviewStates).map(([value, name]) => (
+                    <option key={value} value={value}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 账号类型
@@ -752,9 +892,14 @@ export function AuthorizationPanel({
                 <tr>
                   {[
                     "账号",
-                    "基础身份",
-                    "所属企业",
-                    "权限角色",
+                    "姓名",
+                    "手机号",
+                    "账号类型",
+                    "归属企业",
+                    "关联角色",
+                    "审核状态",
+                    "修改时间",
+                    "修改人",
                     "状态",
                     "操作",
                   ].map((h) => (
@@ -766,6 +911,8 @@ export function AuthorizationPanel({
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td>{u.username}</td>
+                    <td>{u.display_name || "—"}</td>
+                    <td>{u.masked_phone || "—"}</td>
                     <td>{roleNames[u.role]}</td>
                     <td>
                       {u.operator_id == null
@@ -778,6 +925,13 @@ export function AuthorizationPanel({
                       {profiles.find((p) => p.id === u.role_profile_id)?.name ||
                         (u.role_profile_id ? "受限角色" : "基础身份默认")}
                     </td>
+                    <td>{reviewStates[u.review_state]}</td>
+                    <td>
+                      {u.modified_at
+                        ? clock.format(new Date(u.modified_at))
+                        : "—"}
+                    </td>
+                    <td>{u.modified_by ?? "—"}</td>
                     <td>
                       {u.enabled ? "启用" : "停用"}
                       {u.must_change_password && (

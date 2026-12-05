@@ -98,10 +98,14 @@ export function CompanyPanel({
     state: "",
     rank_date: canRank ? rankDate : "",
   });
+  const [exportQuery, setExportQuery] = useState<
+    typeof appliedListQuery.current | null
+  >(null);
   async function load() {
     const sequence = ++loadSequence.current;
+    const selected = appliedListQuery.current;
     try {
-      const { state, rank_date, ...params } = appliedListQuery.current;
+      const { state, rank_date, ...params } = selected;
       const d = await api.list({
         ...params,
         page,
@@ -111,6 +115,7 @@ export function CompanyPanel({
       if (sequence !== loadSequence.current) return;
       setItems(d.items);
       setTotal(d.total);
+      setExportQuery(selected);
     } catch (error) {
       if (sequence === loadSequence.current) throw error;
     }
@@ -161,24 +166,16 @@ export function CompanyPanel({
                 </p>
               )}
             </div>
-            {canExport && (
+            {canExport && exportQuery && (
               <a
                 className="outline export-link"
                 title="按已查询的企业条件导出，最多 10,000 家"
                 href={
                   "/api/v1/companies/export?" +
                   new URLSearchParams(
-                    Object.entries({
-                      q: appliedListQuery.current.q,
-                      credit_code: appliedListQuery.current.credit_code,
-                      // The export covers companies only; applications have no CSV row.
-                      enabled:
-                        appliedListQuery.current.state === "approved"
-                          ? "true"
-                          : appliedListQuery.current.state === "disabled"
-                            ? "false"
-                            : "",
-                    }).filter(([, value]) => value !== ""),
+                    Object.entries(exportQuery).filter(
+                      ([, value]) => value !== "",
+                    ),
                   )
                 }
               >
@@ -246,11 +243,7 @@ export function CompanyPanel({
               </label>
             )}
             <div className="action-row company-filter-actions">
-              <button
-                className="primary"
-                aria-label="查询企业"
-                disabled={busy}
-              >
+              <button className="primary" aria-label="查询企业" disabled={busy}>
                 查询
               </button>
               <button
@@ -311,7 +304,9 @@ export function CompanyPanel({
                     <tr key={`${c.kind}-${c.id}`}>
                       <td>{c.name}</td>
                       <td>{c.credit_code || "尚未补充"}</td>
-                      <td>{registration ? "—" : (c.station_count ?? "未统计")}</td>
+                      <td>
+                        {registration ? "—" : (c.station_count ?? "未统计")}
+                      </td>
                       <td>
                         {registration ? "—" : (c.equipment_count ?? "未统计")}
                       </td>
@@ -351,7 +346,9 @@ export function CompanyPanel({
                           </td>
                         </>
                       )}
-                      <td>{c.modified_by || (registration ? "申请人" : "—")}</td>
+                      <td>
+                        {c.modified_by || (registration ? "申请人" : "—")}
+                      </td>
                       <td>
                         {c.modified_at
                           ? clock.format(new Date(c.modified_at))
@@ -375,7 +372,9 @@ export function CompanyPanel({
                               className="outline"
                               disabled={busy || registration}
                               title={
-                                registration ? "审核通过后才可停用或恢复" : undefined
+                                registration
+                                  ? "审核通过后才可停用或恢复"
+                                  : undefined
                               }
                               onClick={() =>
                                 run(async () => {

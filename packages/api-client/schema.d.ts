@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Accounts */
+        get: operations["export_accounts_api_v1_accounts_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/options": {
         parameters: {
             query?: never;
@@ -3659,6 +3676,16 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ActiveStationApplication */
+        ActiveStationApplication: {
+            /** Kind */
+            kind: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "rejected";
+        };
         /** AggregateTimeSlotReport */
         AggregateTimeSlotReport: {
             /** District */
@@ -6438,10 +6465,49 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** ManagedAccountItem */
+        ManagedAccountItem: {
+            /** Allowed Districts */
+            allowed_districts: string[] | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Masked Phone */
+            masked_phone?: string | null;
+            /** Modified At */
+            modified_at?: string | null;
+            /** Modified By */
+            modified_by?: string | null;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Operator Id */
+            operator_id: number | null;
+            /** Permissions */
+            permissions: string[];
+            /**
+             * Review State
+             * @enum {string}
+             */
+            review_state: "approved" | "no_record";
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "regulator" | "association" | "operator";
+            /** Role Profile Id */
+            role_profile_id: number | null;
+            /** Username */
+            username: string;
+            /** Version */
+            version: number;
+        };
         /** ManagedAccountList */
         ManagedAccountList: {
             /** Items */
-            items: components["schemas"]["ManagedAccountResponse"][];
+            items: components["schemas"]["ManagedAccountItem"][];
             /** Total */
             total: number;
         };
@@ -6516,6 +6582,29 @@ export interface components {
         /** MapOptions */
         MapOptions: {
             classifications: components["schemas"]["MapClassifications"];
+            /** Districts */
+            districts: string[];
+        };
+        /** MapOverview */
+        MapOverview: {
+            /** Available */
+            available: number;
+            charging: components["schemas"]["MapStationTotals"];
+            /** Charging Connectors */
+            charging_connectors: number;
+            /** Fault */
+            fault: number;
+            /** Latest Sync At */
+            latest_sync_at: string | null;
+            /** Observed Connectors */
+            observed_connectors: number;
+            /** Occupied */
+            occupied: number;
+            /** Offline */
+            offline: number;
+            /** Operators */
+            operators: number;
+            swapping: components["schemas"]["MapStationTotals"];
         };
         /** MapResponse */
         MapResponse: {
@@ -6538,6 +6627,7 @@ export interface components {
             mappable: number;
             /** Matching */
             matching: number;
+            overview?: components["schemas"]["MapOverview"] | null;
             /** Runtime Basis */
             runtime_basis: string;
             /** Truncated */
@@ -6602,6 +6692,10 @@ export interface components {
         };
         /** MapStationPage */
         MapStationPage: {
+            /** Active Applications */
+            active_applications?: {
+                [key: string]: components["schemas"]["ActiveStationApplication"];
+            };
             /** Items */
             items: components["schemas"]["MapStation"][];
             /** Page */
@@ -6668,6 +6762,17 @@ export interface components {
             unplottable_reason: string | null;
             /** Usage Type */
             usage_type: string;
+        };
+        /** MapStationTotals */
+        MapStationTotals: {
+            /** Operating */
+            operating: number;
+            /** Pending Review */
+            pending_review: number | null;
+            /** Starred */
+            starred: number | null;
+            /** Total */
+            total: number;
         };
         /** Member */
         Member: {
@@ -8730,6 +8835,8 @@ export interface components {
         };
         /** RegistrationOptions */
         RegistrationOptions: {
+            /** Default Role Allowed */
+            default_role_allowed: boolean;
             /** Items */
             items: components["schemas"]["RegistrationRoleOption"][];
         };
@@ -8948,6 +9055,30 @@ export interface components {
              */
             type: "paragraph" | "heading" | "text" | "hardBreak" | "bulletList" | "orderedList" | "listItem" | "blockquote" | "codeBlock" | "horizontalRule" | "table" | "tableRow" | "tableCell" | "tableHeader" | "privateImage";
         };
+        /** RoleCatalogItem */
+        RoleCatalogItem: {
+            /**
+             * Base Role
+             * @enum {string}
+             */
+            base_role: "regulator" | "association" | "operator";
+            /** Id */
+            id: number;
+            /** Linked Companies */
+            linked_companies?: {
+                [key: string]: string;
+            };
+            /** Modified At */
+            modified_at?: string | null;
+            /** Modified By */
+            modified_by?: string | null;
+            /** Name */
+            name: string;
+            /** Permissions */
+            permissions: string[];
+            /** Version */
+            version: number;
+        };
         /** RoleCatalogResponse */
         RoleCatalogResponse: {
             /** Base Roles */
@@ -8957,7 +9088,7 @@ export interface components {
             /** Catalog */
             catalog: components["schemas"]["PermissionCatalogEntry"][];
             /** Items */
-            items: components["schemas"]["RoleProfileResponse"][];
+            items: components["schemas"]["RoleCatalogItem"][];
         };
         /** RoleOptionsResponse */
         RoleOptionsResponse: {
@@ -9827,6 +9958,8 @@ export interface components {
             name: string;
             /** Operator Id */
             operator_id: number;
+            /** Operator Service Phone */
+            operator_service_phone?: string | null;
             /** Power Kw */
             power_kw: string;
             /** Site State */
@@ -9916,7 +10049,7 @@ export interface components {
             /** Charging */
             charging: number;
             /** Starred */
-            starred: number;
+            starred: number | null;
             /** Swapping */
             swapping: number;
         };
@@ -11101,6 +11234,9 @@ export interface operations {
                 enabled?: boolean | null;
                 role_profile_id?: number | null;
                 operator_id?: number | null;
+                display_name?: string;
+                phone?: string;
+                review_state?: "" | "approved" | "no_record";
             };
             header?: never;
             path?: never;
@@ -11195,6 +11331,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedAccountResponse"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_accounts_api_v1_accounts_export_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                role?: ("regulator" | "association" | "operator") | null;
+                enabled?: boolean | null;
+                role_profile_id?: number | null;
+                operator_id?: number | null;
+                display_name?: string;
+                phone?: string;
+                review_state?: "" | "approved" | "no_record";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Login required or invalid credentials */
@@ -16835,6 +17056,8 @@ export interface operations {
                 q?: string;
                 credit_code?: string;
                 enabled?: boolean | null;
+                state?: "" | "pending" | "rejected" | "approved" | "disabled";
+                rank_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -20966,6 +21189,7 @@ export interface operations {
             query?: {
                 zoom?: number;
                 limit?: number;
+                include_overview?: boolean;
                 q?: string;
                 district?: string;
                 operator_id?: number | null;
@@ -20976,6 +21200,7 @@ export interface operations {
                 site_state?: string;
                 source_sync_state?: string;
                 runtime_state?: string;
+                operation_state?: string;
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;
@@ -21071,6 +21296,7 @@ export interface operations {
                 site_state?: string;
                 source_sync_state?: string;
                 runtime_state?: string;
+                operation_state?: string;
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;
@@ -21234,6 +21460,7 @@ export interface operations {
                 location?: string;
                 page?: number;
                 page_size?: number;
+                include_application_state?: boolean;
                 q?: string;
                 district?: string;
                 operator_id?: number | null;
@@ -21244,6 +21471,7 @@ export interface operations {
                 site_state?: string;
                 source_sync_state?: string;
                 runtime_state?: string;
+                operation_state?: string;
                 min_power?: number | string | null;
                 max_power?: number | string | null;
                 stars?: number | null;

@@ -1,8 +1,14 @@
-from fastapi import APIRouter, HTTPException, Query
+import csv
+import io
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
+from app import sms
 from app.account_contracts import (
     ManagedAccountList,
     ManagedAccountResponse,
@@ -14,8 +20,17 @@ from app.account_contracts import (
 from app.authorization import BASE, LABELS, normalize_grants, permissions, require
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor, passwords
-from app.models import Audit, Operator, RoleProfile, User
+from app.models import (
+    Audit,
+    Operator,
+    Registration,
+    RoleProfile,
+    StaffApplication,
+    User,
+    VerifiedPhone,
+)
 from app.reporting import SnapshotDB
+from app.routers.statistics import csv_cell, csv_response
 from app.scopes import accounts_scope, company_scope, districts, require_global, validate_delegation
 from app.sessions import revoke_users
 
@@ -160,17 +175,61 @@ def audit(db, user, action, oid, before, after):
     )
 
 
+def last_changes(db, ids, actions):
+    if not ids:
+        return {}
+    latest = (
+        select(Audit.object_id, func.max(Audit.id).label("audit_id"))
+        .where(Audit.object_id.in_(ids), Audit.action.in_(actions))
+        .group_by(Audit.object_id)
+        .subquery()
+    )
+    return {
+        oid: {"modified_at": changed.isoformat(), "modified_by": username}
+        for oid, changed, username in db.execute(
+            select(latest.c.object_id, Audit.created_at, User.username)
+            .join(Audit, Audit.id == latest.c.audit_id)
+            .join(User, User.id == Audit.user_id)
+        )
+    }
+
+
 @router.get("/api/v1/roles", response_model=RoleCatalogResponse)
 def roles(user: SnapshotActor, db: SnapshotDB):
     admin(user)
     own = permissions(db, user)
+    profiles = [
+        p
+        for p in db.scalars(select(RoleProfile).order_by(RoleProfile.id))
+        if set(p.permissions).issubset(own)
+    ]
+    ids = [p.id for p in profiles]
+    changes = (
+        last_changes(db, ids, ["role.create", "role.update"]) if districts(user) is None else {}
+    )
+    companies = {}
+    if "accounts.manage" in own and ids:
+        stmt = accounts_scope(
+            select(User.role_profile_id, Operator.id, Operator.name)
+            .select_from(User)
+            .join(Operator, Operator.id == User.operator_id)
+            .where(User.role_profile_id.in_(ids))
+            .distinct()
+            .order_by(Operator.id),
+            user,
+        )
+        for pid, oid, name in db.execute(stmt):
+            companies.setdefault(pid, {})[oid] = name
     return {
         "catalog": [{"code": k, "name": v} for k, v in LABELS.items() if k in own],
         "base_roles": {k: sorted(v.intersection(own)) for k, v in BASE.items()},
         "items": [
-            profile_output(p)
-            for p in db.scalars(select(RoleProfile).order_by(RoleProfile.id))
-            if set(p.permissions).issubset(own)
+            {
+                **profile_output(p),
+                **changes.get(p.id, {}),
+                "linked_companies": companies.get(p.id, {}),
+            }
+            for p in profiles
         ],
     }
 
@@ -245,36 +304,166 @@ def account_output(db, u):
     }
 
 
+class AccountFilters(BaseModel):
+    q: Annotated[str, Query(max_length=100)] = ""
+    role: Role | None = None
+    enabled: bool | None = None
+    role_profile_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
+    operator_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
+    display_name: Annotated[str, Query(max_length=100)] = ""
+    phone: Annotated[str, Query(pattern=r"^([0-9]{11})?$")] = ""
+    review_state: Literal["", "approved", "no_record"] = ""
+
+
+AccountsFilter = Annotated[AccountFilters, Depends()]
+
+
+def account_statement(user, filters: AccountFilters):
+    admin(user)
+    staff = aliased(StaffApplication)
+    staff_id = (
+        select(func.max(staff.id))
+        .where(staff.user_id == User.id, staff.status == "approved")
+        .correlate(User)
+        .scalar_subquery()
+    )
+    registration = aliased(Registration)
+    registration_id = (
+        select(func.max(registration.id))
+        .where(registration.user_id == User.id, registration.status == "approved")
+        .correlate(User)
+        .scalar_subquery()
+    )
+    name_value = func.coalesce(
+        StaffApplication.applicant_name, Registration.contacts[0]["name"].as_string()
+    )
+    phone_value = func.coalesce(
+        VerifiedPhone.phone,
+        StaffApplication.contact_phone,
+        Registration.contacts[0]["phone"].as_string(),
+    )
+    reviewed = func.coalesce(StaffApplication.id, Registration.id).is_not(None)
+    stmt = accounts_scope(
+        select(User, name_value, phone_value, reviewed)
+        .select_from(User)
+        .join_from(User, StaffApplication, StaffApplication.id == staff_id, isouter=True)
+        .join_from(User, Registration, Registration.id == registration_id, isouter=True)
+        .join_from(User, VerifiedPhone, VerifiedPhone.user_id == User.id, isouter=True),
+        user,
+    )
+    if filters.display_name.strip():
+        stmt = stmt.where(name_value.icontains(filters.display_name.strip(), autoescape=True))
+    if filters.phone:
+        stmt = stmt.where(phone_value == filters.phone)
+    if filters.review_state:
+        stmt = stmt.where(reviewed if filters.review_state == "approved" else ~reviewed)
+    if filters.q.strip():
+        stmt = stmt.where(User.username.icontains(filters.q.strip(), autoescape=True))
+    for column, value in (
+        (User.role, filters.role),
+        (User.enabled, filters.enabled),
+        (User.role_profile_id, filters.role_profile_id),
+        (User.operator_id, filters.operator_id),
+    ):
+        if value is not None:
+            stmt = stmt.where(column == value)
+    return stmt
+
+
 @router.get("/api/v1/accounts", response_model=ManagedAccountList)
 def accounts(
     user: SnapshotActor,
     db: SnapshotDB,
+    filters: AccountsFilter,
     page: int = Query(1, ge=1, le=2147483647),
-    q: str = Query("", max_length=100),
-    role: Role | None = None,
-    enabled: bool | None = None,
-    role_profile_id: int | None = Query(None, ge=1, le=2147483647),
-    operator_id: int | None = Query(None, ge=1, le=2147483647),
 ):
-    admin(user)
-    stmt = accounts_scope(select(User), user)
-    if q.strip():
-        stmt = stmt.where(User.username.icontains(q.strip(), autoescape=True))
-    for column, value in (
-        (User.role, role),
-        (User.enabled, enabled),
-        (User.role_profile_id, role_profile_id),
-        (User.operator_id, operator_id),
-    ):
-        if value is not None:
-            stmt = stmt.where(column == value)
+    stmt = account_statement(user, filters)
+    rows = db.execute(stmt.order_by(User.id).offset((page - 1) * 20).limit(20)).all()
+    changes = last_changes(db, [u.id for u, _, _, _ in rows], ["account.create", "account.update"])
     return {
         "items": [
-            account_output(db, u)
-            for u in db.scalars(stmt.order_by(User.id).offset((page - 1) * 20).limit(20))
+            {
+                **account_output(db, u),
+                "display_name": name,
+                "masked_phone": sms.mask(number) if number else None,
+                "review_state": "approved" if has_review else "no_record",
+                **changes.get(u.id, {}),
+            }
+            for u, name, number, has_review in rows
         ],
         "total": db.scalar(select(func.count()).select_from(stmt.subquery())),
     }
+
+
+@router.get(
+    "/api/v1/accounts/export",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+def export_accounts(user: SnapshotActor, db: SnapshotDB, filters: AccountsFilter):
+    stmt = account_statement(user, filters)
+    rows = db.execute(stmt.order_by(User.id).limit(10001)).all()
+    if len(rows) > 10000:
+        raise HTTPException(422, "账号超过10000条，请缩小查询范围")
+    changes = last_changes(db, [u.id for u, _, _, _ in rows], ["account.create", "account.update"])
+    role_names = {"regulator": "监管", "association": "协会", "operator": "运营商"}
+    own_grants = permissions(db, user)
+    company_names = dict(
+        db.execute(
+            select(Operator.id, Operator.name).where(
+                Operator.id.in_({u.operator_id for u, _, _, _ in rows})
+            )
+        ).all()
+    )
+    profiles = {
+        p.id: p.name
+        for p in db.scalars(
+            select(RoleProfile).where(
+                RoleProfile.id.in_({u.role_profile_id for u, _, _, _ in rows})
+            )
+        )
+        if set(p.permissions).issubset(own_grants)
+    }
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "账号",
+            "姓名",
+            "手机号",
+            "账号类型",
+            "归属企业",
+            "关联角色",
+            "审核状态",
+            "修改时间（带时区）",
+            "修改人",
+            "状态",
+        ]
+    )
+    for u, name, number, reviewed in rows:
+        change = changes.get(u.id, {})
+        writer.writerow(
+            [
+                csv_cell(value)
+                for value in (
+                    u.username,
+                    name,
+                    sms.mask(number) if number else None,
+                    role_names[u.role],
+                    company_names.get(u.operator_id),
+                    profiles.get(u.role_profile_id, "受限角色")
+                    if u.role_profile_id
+                    else "基础身份默认",
+                    "审核通过" if reviewed else "无审核记录",
+                    change.get("modified_at"),
+                    change.get("modified_by"),
+                    "启用" if u.enabled else "停用",
+                )
+            ]
+        )
+    db.add(Audit(user_id=user.id, action="account.export", detail={"rows": len(rows)}))
+    db.commit()
+    return csv_response(buffer.getvalue(), "ronghub-accounts.csv")
 
 
 @router.get("/api/v1/accounts/options", response_model=RoleOptionsResponse)

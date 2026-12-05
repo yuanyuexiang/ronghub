@@ -1,5 +1,7 @@
 """Operator registration per prototype HfCrDIMuhD and review per yjngJl3g-/fPUpVY2BW."""
 
+import csv
+import io
 import secrets
 
 import pytest
@@ -17,6 +19,7 @@ from app.models import (
     Registration,
     RegistrationAction,
     RegistrationAttachment,
+    RoleProfile,
     User,
 )
 
@@ -38,9 +41,7 @@ def registrations(staff, tmp_path, monkeypatch):
     codes, phones = [], []
     applicant = TestClient(app, client=("operator-register-" + secrets.token_hex(6), 1))
     reviewer = TestClient(app, client=("operator-review-" + secrets.token_hex(6), 1))
-    auth = reviewer.post(
-        "/api/v1/auth/login", json={"username": staff[0][0], "password": staff[1]}
-    )
+    auth = reviewer.post("/api/v1/auth/login", json={"username": staff[0][0], "password": staff[1]})
     assert auth.status_code == 200
 
     def submit(code=None, contact=None, files=None, **overrides):
@@ -85,7 +86,9 @@ def registrations(staff, tmp_path, monkeypatch):
         users = [r.user_id for r in rows if r.user_id]
         users += list(db.scalars(select(User.id).where(User.username.in_(phones))))
         companies = [r.operator_id for r in rows if r.operator_id]
-        db.execute(delete(RegistrationAttachment).where(RegistrationAttachment.registration_id.in_(rids)))
+        db.execute(
+            delete(RegistrationAttachment).where(RegistrationAttachment.registration_id.in_(rids))
+        )
         db.execute(delete(RegistrationAction).where(RegistrationAction.registration_id.in_(rids)))
         db.execute(
             delete(Audit).where(Audit.action.like("registration.%"), Audit.object_id.in_(rids))
@@ -132,7 +135,11 @@ def test_single_submission_creates_pending_application_without_account(registrat
         ({"contact_phone": "12345"}, None, 422),
         ({"credit_code": "short"}, None, 422),
         ({}, [], 422),
-        ({}, [("business_license", ("大.pdf", PDF + b"0" * (10 * 1024 * 1024), "application/pdf"))], 413),
+        (
+            {},
+            [("business_license", ("大.pdf", PDF + b"0" * (10 * 1024 * 1024), "application/pdf"))],
+            413,
+        ),
     ],
 )
 def test_submission_validation(registrations, overrides, files, status):
@@ -152,7 +159,11 @@ def test_credit_code_and_phone_rules(registrations):
     lookup = registrations["applicant"].get(
         "/api/v1/auth/operator-registration/lookup", params={"credit_code": code.lower()}
     )
-    assert lookup.json() == {"state": "pending", "message": "当前已有申请，等待审核", "prefill": None}
+    assert lookup.json() == {
+        "state": "pending",
+        "message": "当前已有申请，等待审核",
+        "prefill": None,
+    }
     taken = registrations["submit"](contact=contact)
     assert taken.status_code == 409 and taken.json()["detail"] == "该手机号已存在，请更换"
     fresh = registrations["applicant"].get(
@@ -170,9 +181,11 @@ def test_rejection_prefills_enterprise_facts_and_resubmission_keeps_history(regi
     assert rejected.json()["status"] == "rejected"
     assert rejected.json()["sms_status"] == "demo_not_sent"
     assert rejected.json()["initial_password"] is None
-    lookup = registrations["applicant"].get(
-        "/api/v1/auth/operator-registration/lookup", params={"credit_code": code}
-    ).json()
+    lookup = (
+        registrations["applicant"]
+        .get("/api/v1/auth/operator-registration/lookup", params={"credit_code": code})
+        .json()
+    )
     assert lookup["state"] == "rejected"
     assert lookup["prefill"] == {
         "company_name": "注册企业-" + code[-8:],
@@ -196,7 +209,17 @@ def test_approval_issues_phone_account_with_forced_password_change(registrations
     code, contact = credit_code(), phone()
     rid = registrations["submit"](code=code, contact=contact).json()["id"]
     pending = registrations["reviewer"].get("/api/v1/companies", params={"state": "pending"})
-    assert any(i["kind"] == "registration" and i["id"] == rid for i in pending.json()["items"])
+    item = next(
+        i for i in pending.json()["items"] if i["kind"] == "registration" and i["id"] == rid
+    )
+    exported = registrations["reviewer"].get(
+        "/api/v1/companies/export", params={"state": "pending", "credit_code": code}
+    )
+    rows = list(csv.DictReader(io.StringIO(exported.content.decode("utf-8-sig"))))
+    assert len(rows) == 1
+    assert rows[0]["企业名称"] == item["name"]
+    assert rows[0]["企业状态"] == "待审核"
+    assert rows[0]["统一社会信用代码"] == code
     approved = registrations["review"](rid, "approve")
     assert approved.status_code == 200, approved.text
     result = approved.json()
@@ -212,7 +235,11 @@ def test_approval_issues_phone_account_with_forced_password_change(registrations
             None,
         )
         assert initial not in str(
-            db.scalar(select(Audit.detail).where(Audit.action == "registration.approve", Audit.object_id == rid))
+            db.scalar(
+                select(Audit.detail).where(
+                    Audit.action == "registration.approve", Audit.object_id == rid
+                )
+            )
         )
     with TestClient(app, client=("operator-first-login-" + secrets.token_hex(6), 1)) as owner:
         login = owner.post("/api/v1/auth/login", json={"username": contact, "password": initial})
@@ -223,6 +250,48 @@ def test_approval_issues_phone_account_with_forced_password_change(registrations
     listed = registrations["reviewer"].get("/api/v1/companies", params={"state": "approved"})
     company = next(i for i in listed.json()["items"] if i["id"] == result["operator_id"])
     assert company["kind"] == "company" and company["admin_username"] == contact
+    filters = {"display_name": "测试联系人", "phone": contact, "review_state": "approved"}
+    accounts = registrations["reviewer"].get("/api/v1/accounts", params=filters)
+    assert accounts.status_code == 200, accounts.text
+    assert accounts.json()["total"] == 1
+    item = accounts.json()["items"][0]
+    assert item["id"] == result["user_id"] and item["review_state"] == "approved"
+    assert item["masked_phone"] == contact[:3] + "****" + contact[-4:]
+    export = registrations["reviewer"].get("/api/v1/accounts/export", params=filters)
+    assert export.status_code == 200, export.text
+    exported_accounts = list(csv.DictReader(io.StringIO(export.content.decode("utf-8-sig"))))
+    assert len(exported_accounts) == 1
+    assert exported_accounts[0]["姓名"] == "测试联系人"
+    assert exported_accounts[0]["手机号"] == item["masked_phone"]
+
+
+def test_registration_default_role_requires_grant_authority(registrations, staff):
+    rid = registrations["submit"]().json()["id"]
+    with SessionLocal.begin() as db:
+        reviewer = db.scalar(select(User).where(User.username == staff[0][0]))
+        limited = RoleProfile(
+            name="review-only-" + secrets.token_hex(6),
+            base_role="regulator",
+            permissions=["stations.read", "registrations.read", "registrations.review"],
+        )
+        db.add(limited)
+        db.flush()
+        reviewer.role_profile_id = limited.id
+        reviewer_id, profile_id = reviewer.id, limited.id
+    try:
+        options = registrations["reviewer"].get("/api/v1/registrations/options")
+        assert options.status_code == 200
+        assert options.json()["default_role_allowed"] is False
+        assert registrations["review"](rid, "approve").status_code == 403
+        assert (
+            registrations["reviewer"].get(f"/api/v1/registrations/{rid}").json()["status"]
+            == "submitted"
+        )
+    finally:
+        with SessionLocal.begin() as db:
+            db.get(User, reviewer_id).role_profile_id = None
+            db.flush()
+            db.delete(db.get(RoleProfile, profile_id))
 
 
 def test_approval_rolls_back_when_phone_was_taken_meanwhile(registrations, accounts):
@@ -230,8 +299,14 @@ def test_approval_rolls_back_when_phone_was_taken_meanwhile(registrations, accou
     rid = registrations["submit"](contact=contact).json()["id"]
     with SessionLocal.begin() as db:
         owner = db.scalar(select(User).where(User.username == accounts[0][0]))
-        db.add(User(username=contact, password_hash=owner.password_hash, role="operator",
-                    operator_id=owner.operator_id))
+        db.add(
+            User(
+                username=contact,
+                password_hash=owner.password_hash,
+                role="operator",
+                operator_id=owner.operator_id,
+            )
+        )
     conflict = registrations["review"](rid, "approve")
     assert conflict.status_code == 409
     with SessionLocal() as db:

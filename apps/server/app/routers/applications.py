@@ -312,8 +312,8 @@ def edit_application(
     elif "contact" in before_payload:
         a.payload["contact"] = previous_contact
     if a.kind == "change":
-        if body.name is not None:
-            a.payload["name"] = body.name.strip()
+        if body.name and body.name.strip():
+            raise HTTPException(422, "备案变更不支持修改场站名称")
         if body.address is not None:
             a.payload["address"] = body.address.strip()
     a.version += 1

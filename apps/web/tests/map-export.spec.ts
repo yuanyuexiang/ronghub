@@ -99,7 +99,7 @@ test("map download uses applied list scope, handles rejection inline and preserv
     await association.getByLabel("地图列表范围").selectOption("unlocated");
     await association.getByLabel("地图场站名称").fill(station.name);
     await association
-      .getByRole("button", { name: "筛选地图", exact: true })
+      .getByRole("button", { name: "查询", exact: true })
       .click();
     await expect(
       association.getByRole("button", {

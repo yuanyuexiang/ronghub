@@ -45,6 +45,7 @@ export function RegistrationReview({
   const [profiles, setProfiles] = useState<
     ApiSchemas["RegistrationRoleOption"][]
   >([]);
+  const [defaultRoleAllowed, setDefaultRoleAllowed] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [action, setAction] = useState<"approve" | "reject">("approve");
   const [comment, setComment] = useState("");
@@ -66,8 +67,11 @@ export function RegistrationReview({
     if (canReview)
       typedApi
         .GET("/api/v1/registrations/options", { cache: "no-store" })
-        .then(({ data }) => setProfiles(data?.items ?? []));
-  }, [id]);
+        .then(({ data }) => {
+          setProfiles(data?.items ?? []);
+          setDefaultRoleAllowed(data?.default_role_allowed === true);
+        });
+  }, [id, canReview]);
 
   async function review() {
     if (!detail) return;
@@ -76,6 +80,10 @@ export function RegistrationReview({
       return;
     }
     const chosen = profiles.find((p) => String(p.id) === profile);
+    if (action === "approve" && !chosen && !defaultRoleAllowed) {
+      setError("请选择当前岗位可下发的运营商角色");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -202,6 +210,8 @@ export function RegistrationReview({
               <dd>{detail.contact_name || "未填写"}</dd>
               <dt>联系人手机</dt>
               <dd>{detail.contact_phone || "未填写"}</dd>
+              <dt>联系人邮箱</dt>
+              <dd>{detail.contacts?.[0]?.email || "未留存"}</dd>
             </dl>
           </section>
           <section className="registration-block">
@@ -209,7 +219,9 @@ export function RegistrationReview({
             <dl>
               {["business_license", "other"].map((kind) => (
                 <div className="registration-files" key={kind}>
-                  <dt>{kind === "business_license" ? "营业执照" : "其他材料"}</dt>
+                  <dt>
+                    {kind === "business_license" ? "营业执照" : "其他材料"}
+                  </dt>
                   <dd>
                     {materials(kind).length ? (
                       materials(kind).map((m) => (
@@ -218,7 +230,10 @@ export function RegistrationReview({
                           <span>
                             {m.filename}
                             {m.kind ? null : (
-                              <small> · {registrationMaterialLabel(m.kind)}</small>
+                              <small>
+                                {" "}
+                                · {registrationMaterialLabel(m.kind)}
+                              </small>
                             )}
                           </span>
                           <a
@@ -298,23 +313,28 @@ export function RegistrationReview({
                 onChange={(e) => setComment(e.target.value)}
               />
             </label>
-            {action === "approve" && profiles.length > 0 && (
-              <label>
-                分配角色
-                <select
-                  aria-label="分配权限角色"
-                  value={profile}
-                  onChange={(e) => setProfile(e.target.value)}
-                >
-                  <option value="">运营商基础权限（默认）</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
+            {action === "approve" &&
+              (profiles.length > 0 || !defaultRoleAllowed) && (
+                <label>
+                  分配角色
+                  <select
+                    aria-label="分配权限角色"
+                    value={profile}
+                    onChange={(e) => setProfile(e.target.value)}
+                  >
+                    <option value="">
+                      {defaultRoleAllowed
+                        ? "运营商基础权限（默认）"
+                        : "请选择授权角色"}
                     </option>
-                  ))}
-                </select>
-              </label>
-            )}
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -329,7 +349,13 @@ export function RegistrationReview({
               >
                 取消
               </button>
-              <button className="primary" disabled={busy}>
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  (action === "approve" && !defaultRoleAllowed && !profile)
+                }
+              >
                 {busy ? "正在保存…" : "保存"}
               </button>
             </div>

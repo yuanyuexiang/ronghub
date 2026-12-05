@@ -78,6 +78,7 @@ class StationDetail(BaseModel):
     source_first_reported_at: str | None
     facilities: StationFacilities
     contact_accessible: bool
+    operator_service_phone: str | None = None
     contact: StationContact | None
     source: str
     external_id: str

@@ -36,11 +36,6 @@ export function DraftEditor({
         ? application.payload.note
         : "",
     ),
-    [name, setName] = useState(
-      typeof application.payload.name === "string"
-        ? application.payload.name
-        : "",
-    ),
     [address, setAddress] = useState(
       typeof application.payload.address === "string"
         ? application.payload.address
@@ -51,10 +46,6 @@ export function DraftEditor({
   const originalNote =
     typeof application.payload.note === "string"
       ? application.payload.note
-      : "";
-  const originalName =
-    typeof application.payload.name === "string"
-      ? application.payload.name
       : "";
   const originalAddress =
     typeof application.payload.address === "string"
@@ -70,7 +61,6 @@ export function DraftEditor({
       : "";
   const dirty =
     note !== originalNote ||
-    name !== originalName ||
     address !== originalAddress ||
     contactName !== originalContactName ||
     contactPhone !== originalContactPhone;
@@ -94,7 +84,6 @@ export function DraftEditor({
             note,
             contact_name: contactName || null,
             contact_phone: contactPhone || null,
-            name: application.kind === "change" ? name : null,
             address: application.kind === "change" ? address : null,
           },
         },
@@ -144,12 +133,11 @@ export function DraftEditor({
       {application.kind === "change" && (
         <>
           <label>
-            拟变更场站名称
+            场站名称
             <input
-              disabled={busy || parentBusy}
-              value={name}
-              maxLength={150}
-              onChange={(e) => setName(e.target.value)}
+              aria-label="备案场站名称"
+              value={application.station_name}
+              readOnly
             />
           </label>
           <label>

@@ -2,15 +2,18 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import select
 
 from app import geography
 from app.authorization import require
-from app.dependencies import Actor, SnapshotActor
+from app.dependencies import SnapshotActor
+from app.enrollment import DISTRICTS
 from app.location import TYPES
 from app.map_export import csv_response
-from app.models import Audit
+from app.models import Audit, StationApplication
 from app.query_contracts import MapOptions, MapResponse, MapStationPage
 from app.reporting import SnapshotDB
+from app.scopes import station_scope
 from app.station_metadata import OPTIONS
 
 router = APIRouter(prefix="/api/v1/map", tags=["map"])
@@ -27,6 +30,7 @@ def filters(
     site_state: str = "",
     source_sync_state: str = "",
     runtime_state: str = "",
+    operation_state: str = "",
     min_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     max_power: Annotated[Decimal | None, Query(ge=0, le=9999999999)] = None,
     stars: int | None = Query(None, ge=0, le=5),
@@ -43,6 +47,8 @@ def filters(
         raise HTTPException(422, "不支持的场站类型")
     if runtime_state and runtime_state not in geography.RUNTIME:
         raise HTTPException(422, "不支持的运行快照状态")
+    if operation_state and operation_state not in geography.OPERATION_STATES:
+        raise HTTPException(422, "不支持的运营状态")
     if status and status not in {
         "pending",
         "access_approved",
@@ -60,6 +66,7 @@ def filters(
         "station_type": station_type,
         "status": status,
         "runtime_state": runtime_state,
+        "operation_state": operation_state,
         "usage_type": usage_type,
         "construction_site": construction_site,
         "site_state": site_state,
@@ -94,9 +101,10 @@ def points(
     bounds: Bounds,
     zoom: int = Query(11, ge=1, le=19),
     limit: int = Query(500, ge=1, le=500),
+    include_overview: bool = False,
 ):
     response.headers["Cache-Control"] = "no-store"
-    return geography.points(db, user, filters, bounds, zoom, limit)
+    return geography.points(db, user, filters, bounds, zoom, limit, include_overview)
 
 
 @router.get("/stations", response_model=MapStationPage)
@@ -109,17 +117,33 @@ def stations(
     location: str = "view",
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
+    include_application_state: bool = False,
 ):
     response.headers["Cache-Control"] = "no-store"
     stmt = geography.list_query(db, user, filters, bounds, location)
     total = geography.count(db, stmt)
-    return {
-        "items": [
-            geography.output(row)
-            for row in db.execute(
-                stmt.order_by(geography.Station.id).offset((page - 1) * page_size).limit(page_size)
+    rows = db.execute(
+        stmt.order_by(geography.Station.id).offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    items = [geography.output(row) for row in rows]
+    active = {}
+    if include_application_state and user.role == "operator":
+        require(db, user, "applications.read")
+        for sid, kind, status in db.execute(
+            select(
+                StationApplication.station_id, StationApplication.kind, StationApplication.status
             )
-        ],
+            .where(
+                StationApplication.station_id.in_([item["id"] for item in items]),
+                StationApplication.operator_id == user.operator_id,
+                StationApplication.status.in_(["draft", "submitted", "rejected"]),
+            )
+            .order_by(StationApplication.id.desc())
+        ):
+            active.setdefault(sid, {"kind": kind, "status": status})
+    return {
+        "items": items,
+        "active_applications": active,
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -131,7 +155,9 @@ def stations(
     response_class=Response,
     responses={200: {"content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}}}},
 )
-def export(user: SnapshotActor, db: SnapshotDB, filters: Filters, bounds: Bounds, location: str = "view"):
+def export(
+    user: SnapshotActor, db: SnapshotDB, filters: Filters, bounds: Bounds, location: str = "view"
+):
     require(db, user, "stations.read")
     stmt = geography.list_query(db, user, filters, bounds, location)
     rows = db.execute(stmt.order_by(geography.Station.id).limit(10001)).all()
@@ -157,6 +183,14 @@ def export(user: SnapshotActor, db: SnapshotDB, filters: Filters, bounds: Bounds
 
 
 @router.get("/options", response_model=MapOptions)
-def options(user: Actor, response: Response):
+def options(user: SnapshotActor, db: SnapshotDB, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return {"classifications": OPTIONS}
+    existing = db.scalars(station_scope(select(geography.Station.district).distinct(), user))
+    allowed = user.allowed_districts
+    districts = list(
+        dict.fromkeys([*(DISTRICTS if allowed is None else allowed), *sorted(existing)])
+    )
+    return {
+        "classifications": OPTIONS,
+        "districts": [district for district in districts if district],
+    }

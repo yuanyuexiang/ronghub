@@ -55,6 +55,7 @@ class RegistrationRoleOption(BaseModel):
 
 
 class RegistrationOptions(BaseModel):
+    default_role_allowed: bool
     items: list[RegistrationRoleOption]
 
 
