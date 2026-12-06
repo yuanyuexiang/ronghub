@@ -3528,6 +3528,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subsidy/claims/{claim_id}/devices/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subsidy Devices Export
+         * @description Prototype qaQiDwHx3u 导出: the reviewed per-device summary (补贴审核记录).
+         */
+        get: operations["subsidy_devices_export_api_v1_subsidy_claims__claim_id__devices_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subsidy/device-days": {
         parameters: {
             query?: never;
@@ -8962,6 +8982,8 @@ export interface components {
             /** Created At */
             created_at: string;
             current_station_result: components["schemas"]["StationRatingResult"] | null;
+            /** District */
+            district: string;
             /** Effective Stars */
             effective_stars: number | null;
             /** Evidence Note */
@@ -8996,6 +9018,8 @@ export interface components {
             station_id: number;
             /** Station Name */
             station_name: string;
+            /** Station Type */
+            station_type: string;
             /** Status */
             status: string;
             /** Valid Until */
@@ -10880,12 +10904,16 @@ export interface components {
         };
         /** SubsidyAnnualStation */
         SubsidyAnnualStation: {
+            /** Connector Count */
+            connector_count: number;
             /** District */
             district: string;
             /** Equipment Count */
             equipment_count: number;
             /** Equipment Power Kw */
             equipment_power_kw: string | null;
+            /** External Id */
+            external_id: string;
             /** Id */
             id: number;
             /** Name */
@@ -30906,6 +30934,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimDeviceSummaryList"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    subsidy_devices_export_api_v1_subsidy_claims__claim_id__devices_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Login required or invalid credentials */

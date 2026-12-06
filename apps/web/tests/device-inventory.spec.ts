@@ -30,9 +30,9 @@ async function open(page: Page, name: string) {
   const panel = page
     .getByRole("dialog")
     .getByLabel("场站设备明细", { exact: true });
-  await expect(
-    panel.getByText("第1页 · 共23个设备", { exact: true }),
-  ).toBeVisible();
+  await expect(panel.getByLabel("场站设备分页", { exact: true })).toContainText(
+    "共 23 条",
+  );
   return panel;
 }
 test("source device profiles and connector pages retain unknowns, independent search drafts and three-role scope", async ({
@@ -67,7 +67,9 @@ test("source device profiles and connector pages retain unknowns, independent se
     const dialog = owner.getByRole("dialog");
     await expect(dialog.getByLabel("场站基本资料")).toContainText("私人共享桩");
     await expect(dialog.getByLabel("场站基本资料")).toContainText("加油加气站");
-    await expect(panel).toContainText("23 个设备、24 个终端");
+    const stats = panel.getByLabel("场站统计", { exact: true });
+    await expect(stats).toContainText("23电桩数量");
+    await expect(stats).toContainText("24终端数量");
     const first = panel.getByLabel("设备 device-00", { exact: true });
     await expect(first).toContainText("V2G设备");
     await expect(first).toContainText("DEMO-V2G");
@@ -81,11 +83,7 @@ test("source device profiles and connector pages retain unknowns, independent se
     await expect(panel.getByLabel("检索场站设备", { exact: true })).toHaveValue(
       "not-applied",
     );
-    const input = first.getByLabel(/^检索终端 /);
-    await input.fill("terminal-22");
-    await first.getByRole("button", { name: "查询终端", exact: true }).click();
-    await expect(first).toContainText("第1页 · 匹配1个终端");
-    await expect(first.locator("tbody tr")).toHaveCount(1);
+    await expect(first.locator("tbody tr").first()).toContainText("terminal-20");
     await dialog.screenshot({
       path: "test-results/device-inventory-desktop.png",
     });
@@ -103,11 +101,16 @@ test("source device profiles and connector pages retain unknowns, independent se
     await panel
       .getByRole("button", { name: "场站设备下一页", exact: true })
       .click();
-    await expect(panel).toContainText("第2页 · 共23个设备");
+    const devicePages = panel.getByLabel("场站设备分页", { exact: true });
+    await expect(
+      devicePages.getByRole("button", { name: "第2页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await panel
       .getByRole("button", { name: "场站设备下一页", exact: true })
       .click();
-    await expect(panel).toContainText("第3页 · 共23个设备");
+    await expect(
+      devicePages.getByRole("button", { name: "第3页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(
       panel.getByLabel("设备 device-22", { exact: true }),
     ).toBeVisible();
@@ -117,22 +120,22 @@ test("source device profiles and connector pages retain unknowns, independent se
       .getByLabel("筛选设备终端状态", { exact: true })
       .selectOption("charging");
     await panel.getByRole("button", { name: "查询设备", exact: true }).click();
-    await expect(panel).toContainText("第1页 · 共1个设备");
+    await expect(devicePages).toContainText("共 1 条");
     const last = panel.getByLabel("设备 device-22", { exact: true });
     await last
-      .getByRole("button", { name: "展开资料与终端", exact: true })
+      .getByRole("button", { name: "更多", exact: true })
       .click();
     await expect(last).toContainText("来源未提供");
     await expect(last).toContainText("充电中");
     await panel
       .getByRole("button", { name: "重置设备查询", exact: true })
       .click();
-    await expect(panel).toContainText("第1页 · 共23个设备");
+    await expect(devicePages).toContainText("共 23 条");
     await panel
       .getByLabel("筛选设备类型", { exact: true })
       .selectOption("unknown");
     await panel.getByRole("button", { name: "查询设备", exact: true }).click();
-    await expect(panel).toContainText("第1页 · 共21个设备");
+    await expect(devicePages).toContainText("共 21 条");
     await expect(
       panel.getByLabel("设备 device-01", { exact: true }),
     ).toContainText("类型未提供");

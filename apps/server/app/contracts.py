@@ -241,6 +241,8 @@ class StationRatingResult(BaseModel):
 class RatingQueueItem(BaseModel):
     last_submitted_at: str | None
     station_code: str
+    station_type: str
+    district: str
     current_station_result: StationRatingResult | None
     id: int
     station_id: int

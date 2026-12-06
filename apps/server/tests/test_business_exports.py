@@ -155,7 +155,18 @@ def test_rating_export_uses_real_transition_not_parent_or_current_value(
     assert record["current_station_result"]["result_state"] == "delisted"
     assert record["current_station_result"]["effective_stars"] == 0
     assert record["station_code"]
+    with SessionLocal() as db:
+        station = db.get(Station, record["station_id"])
+        assert (record["station_type"], record["district"]) == (
+            station.station_type,
+            station.district,
+        )
     assert other.get(path, params=pending_query).json()["items"] == []
+    # The owning operator sees its own station's current result as well.
+    owner_client = login(accounts[0][0], accounts[1])
+    owned = owner_client.get(path, params=pending_query).json()["items"][0]
+    assert owned["current_station_result"]["result_state"] == "delisted"
+    owner_client.close()
     pending_export = rows(client.get(path + "/export", params=pending_query))[0]
     assert pending_export["场站当前有效星级"] == "0"
     assert pending_export["来源场站编号"] == record["station_code"]

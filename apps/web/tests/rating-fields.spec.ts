@@ -141,6 +141,8 @@ test("indicator configuration versions preserve effective dates, frozen platform
     expect(
       original.rule_snapshot.evaluation_context.fields.equipment_count,
     ).toBe("1");
+    // Prototype W4G8qida2M keeps scoring evidence in the folded record.
+    await op.getByText("评分依据与办理记录", { exact: true }).click();
     await expect(
       op.getByText(
         /服务材料 · 字段专家\/材料评分原值 · 原值 95 → 优秀 · 得分 100/,

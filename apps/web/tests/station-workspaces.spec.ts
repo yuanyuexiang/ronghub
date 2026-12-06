@@ -123,7 +123,9 @@ test("station summary and directory remain distinct, export applied filters, and
     });
     await detail.getByRole("button", { name: "设备信息", exact: true }).click();
     const equipment = detail.getByLabel("场站设备明细", { exact: true });
-    await expect(equipment).toContainText("共24个设备");
+    await expect(
+      equipment.getByLabel("场站设备分页", { exact: true }),
+    ).toContainText("共 24 条");
     await equipment
       .getByLabel("检索场站设备", { exact: true })
       .fill("未查询的设备草稿");

@@ -88,10 +88,10 @@ test("annual multi-station form preserves drafts and recovers a lost success res
       .click();
     for (const item of items)
       await panel
-        .getByRole("button", { name: `选择年度场站 ${item.name}`, exact: true })
-        .click();
+        .getByRole("checkbox", { name: `选择年度场站 ${item.name}`, exact: true })
+        .check();
     await expect(
-      panel.getByText("已选 2 / 20 座", { exact: true }),
+      panel.getByText("已选择 2 座场站", { exact: true }),
     ).toBeVisible();
     await panel
       .getByLabel("年度申请说明", { exact: true })
@@ -106,7 +106,7 @@ test("annual multi-station form preserves drafts and recovers a lost success res
       "本年度多场站申报说明",
     );
     await expect(
-      panel.getByText("已选 2 / 20 座", { exact: true }),
+      panel.getByText("已选择 2 座场站", { exact: true }),
     ).toBeVisible();
     const requests: string[] = [];
     await page.route("**/api/v1/subsidy/annual-batches", async (route) => {
@@ -155,9 +155,9 @@ test("annual multi-station form preserves drafts and recovers a lost success res
     expect(requests).toHaveLength(2);
     expect(requests[0]).toBeTruthy();
     expect(requests[0]).toBe(requests[1]);
-    await expect(panel.getByRole("status")).toContainText(
-      "年度申请已核对原回执",
-    );
+    await expect(
+      panel.getByRole("status").filter({ hasText: "年度申请已" }),
+    ).toContainText("年度申请已核对原回执");
     expect(replay.receipt.items).toHaveLength(2);
     for (const claim of replay.receipt.items) {
       const detail = await (
@@ -212,25 +212,25 @@ test("annual station selection persists across pages, caps at twenty and removes
       .click();
     for (const item of items.slice(0, 10))
       await panel
-        .getByRole("button", { name: `选择年度场站 ${item.name}`, exact: true })
-        .click();
+        .getByRole("checkbox", { name: `选择年度场站 ${item.name}`, exact: true })
+        .check();
     await panel
       .getByRole("button", { name: "年度场站下一页", exact: true })
       .click();
     for (const item of items.slice(10, 20))
       await panel
-        .getByRole("button", { name: `选择年度场站 ${item.name}`, exact: true })
-        .click();
+        .getByRole("checkbox", { name: `选择年度场站 ${item.name}`, exact: true })
+        .check();
     await panel
       .getByRole("button", { name: "年度场站下一页", exact: true })
       .click();
-    const last = panel.getByRole("button", {
+    const last = panel.getByRole("checkbox", {
       name: `选择年度场站 ${items[20].name}`,
       exact: true,
     });
     await expect(last).toBeDisabled();
     await expect(
-      panel.getByText("已选 20 / 20 座", { exact: true }),
+      panel.getByText("已选择 20 座场站", { exact: true }),
     ).toBeVisible();
     await panel
       .getByRole("button", {
@@ -239,7 +239,7 @@ test("annual station selection persists across pages, caps at twenty and removes
       })
       .click();
     await expect(last).toBeEnabled();
-    await last.click();
+    await last.check();
     await panel
       .getByRole("button", { name: "全部移除年度场站", exact: true })
       .click();

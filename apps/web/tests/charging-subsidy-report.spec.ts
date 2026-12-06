@@ -51,9 +51,9 @@ test("combined report keeps source identities, all-query totals and real Excel d
       .getByRole("button", { name: "查询综合报表", exact: true })
       .click();
     const summary = own.getByLabel("综合全查询汇总", { exact: true });
-    await expect(summary).toContainText("已完成 25 / 观测 25 单");
-    await expect(summary).toContainText("296.16 元");
-    await expect(summary).toContainText("消费 1");
+    // Prototype rm7ZdpzM5Z indicator cards: 充电业务 / 运营补贴.
+    await expect(summary.getByLabel("充电次数（次）", { exact: true })).toContainText("25");
+    await expect(summary.getByLabel("汇算补贴（元）", { exact: true })).toBeVisible();
     await expect(section).toContainText("2026-11-01 至 2026-11-30");
     await own
       .getByRole("group", { name: "综合汇总维度", exact: true })
@@ -65,11 +65,14 @@ test("combined report keeps source identities, all-query totals and real Excel d
         exact: true,
       }),
     ).toBeVisible();
-    await expect(section).toContainText("综合第1页 · 共26个对象");
+    const pages = section.getByRole("navigation", { name: "分页", exact: true });
+    await expect(pages).toContainText("共 26 条");
     await own.getByRole("button", { name: "综合下一页", exact: true }).click();
-    await expect(section).toContainText("综合第2页 · 共26个对象");
+    await expect(
+      pages.getByRole("button", { name: "第2页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(section.locator("tbody tr")).toHaveCount(6);
-    await expect(summary).toContainText("已完成 25 / 观测 25 单");
+    await expect(summary.getByLabel("充电次数（次）", { exact: true })).toContainText("25");
     await own
       .getByLabel("综合场站名称", { exact: true })
       .fill("unapplied-combined-name");
@@ -88,7 +91,9 @@ test("combined report keeps source identities, all-query totals and real Excel d
     copyFileSync(path!, "test-results/charging-subsidy-sample.xlsx");
     await navigateWorkspace(own, /^(观测电量分析|充电量统计)$/);
     await navigateWorkspace(own, "充电与补贴报表");
-    await expect(section).toContainText("综合第2页 · 共26个对象");
+    await expect(
+      pages.getByRole("button", { name: "第2页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(own.getByLabel("综合场站名称", { exact: true })).toHaveValue(
       "unapplied-combined-name",
     );

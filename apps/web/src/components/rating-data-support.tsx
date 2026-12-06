@@ -1,4 +1,5 @@
 "use client";
+import type React from "react";
 
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -73,7 +74,15 @@ export function RatingDataSupport({
   );
 }
 
-function StationSupportProfile({ stationId }: { stationId: number }) {
+export function StationSupportProfile({
+  stationId,
+  aside,
+  label = "评价支撑场站概况",
+}: {
+  stationId: number;
+  aside?: React.ReactNode;
+  label?: string;
+}) {
   const [profile, setProfile] = useState<ApiSchemas["StationDetail"] | null>(
       null,
     ),
@@ -116,7 +125,8 @@ function StationSupportProfile({ stationId }: { stationId: number }) {
     return () => c.abort();
   }, [stationId, revision]);
   return (
-    <section aria-label="评价支撑场站概况" className="rating-station-card">
+    <section aria-label={label} className={`rating-station-card${aside ? " with-aside" : ""}`}>
+      {aside && <div className="rating-station-aside">{aside}</div>}
       {error && (
         <p role="alert" className="error">
           {error}

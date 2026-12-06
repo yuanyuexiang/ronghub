@@ -20,7 +20,14 @@ from app.authorization import authorize_business_write, require
 from app.business_contracts import SubsidyAnnualResult, SubsidyAnnualStations
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import Audit, Equipment, Station, SubsidyAnnualBatch, SubsidyAttachment
+from app.models import (
+    Audit,
+    Connector,
+    Equipment,
+    Station,
+    SubsidyAnnualBatch,
+    SubsidyAttachment,
+)
 from app.reporting import SnapshotDB
 from app.scopes import station_scope
 from app.storage import store_upload
@@ -79,9 +86,24 @@ def stations(
     if user.role != "operator":
         raise HTTPException(403, "仅所属运营商可选择申报场站")
     totals = equipment_totals()
+    connectors = (
+        select(
+            Equipment.station_id.label("station_id"),
+            func.count(Connector.id).label("connector_count"),
+        )
+        .join(Connector, Connector.equipment_id == Equipment.id)
+        .group_by(Equipment.station_id)
+        .subquery()
+    )
     stmt = station_scope(
-        select(Station, totals.c.equipment_count, totals.c.equipment_power_kw)
+        select(
+            Station,
+            totals.c.equipment_count,
+            totals.c.equipment_power_kw,
+            connectors.c.connector_count,
+        )
         .outerjoin(totals, totals.c.station_id == Station.id)
+        .outerjoin(connectors, connectors.c.station_id == Station.id)
         .where(Station.status.in_(RECORDED)),
         user,
     )
@@ -92,7 +114,7 @@ def stations(
     count = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(stmt.order_by(Station.id).offset((page - 1) * page_size).limit(page_size))
     items = []
-    for station, terminals, power in rows:
+    for station, terminals, power, connector_count in rows:
         reason = (
             "无终端，不可选择"
             if not terminals
@@ -103,10 +125,12 @@ def stations(
         items.append(
             {
                 "id": station.id,
+                "external_id": station.external_id,
                 "name": station.name,
                 "district": station.district,
                 "status": station.status,
                 "equipment_count": terminals or 0,
+                "connector_count": connector_count or 0,
                 "equipment_power_kw": str(power) if power is not None else None,
                 "selectable": reason is None,
                 "unavailable_reason": reason,

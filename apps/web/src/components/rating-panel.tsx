@@ -19,7 +19,6 @@ import {
 import { ratingApi } from "../lib/business-api";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
-import { StationPicker } from "./station-picker";
 import { useEffect, useState } from "react";
 import { RatingPublications, resultStates } from "./rating-publications";
 import {
@@ -31,6 +30,9 @@ import { RatingProcess } from "./rating-process";
 import { RatingDataSupport } from "./rating-data-support";
 import { RatingIntakeMaterials } from "./rating-intake-materials";
 import { RatingMaterials } from "./rating-materials";
+import { RatingDeclaration } from "./rating-declaration";
+import { StationSelect } from "./station-select";
+import { stationTypes } from "./station-map-types";
 import type { RatingStandardFocus } from "./rating-standard-form";
 import { RatingStandardWorkbench } from "./rating-standard-workbench";
 type Standard = ApiSchemas["RatingStandardResponse"];
@@ -47,6 +49,25 @@ function participates(
 ) {
   return rules.indicator_status_version !== 1 || indicator.enabled === true;
 }
+// Prototype 0G1suFD-Q 申请状态 from the enterprise's side.
+const operatorStatuses: Record<string, string> = {
+  draft: "待提交",
+  submitted: "审核中",
+  reviewed: "审核中",
+  published: "已评星",
+  rejected: "已驳回",
+  withdrawn: "已撤回",
+  delisted: "已摘牌",
+  superseded: "已替代",
+};
+const operatorTone: Record<string, string> = {
+  draft: "blue",
+  published: "green",
+  rejected: "red",
+  withdrawn: "muted",
+  delisted: "muted",
+  superseded: "muted",
+};
 const statuses: Record<string, string> = {
   draft: "草稿",
   submitted: "待评审",
@@ -74,24 +95,6 @@ const kinds: Record<string, string> = {
   reassessment: "复评 / 升降级",
   appeal: "异议申诉",
 };
-function reviewStars(row: ApiSchemas["RatingQueueItem"], operator: boolean) {
-  const stars = row.calculation.stars;
-  if (!operator) {
-    if (stars == null) return "未定级";
-    return ["draft", "submitted", "rejected", "withdrawn"].includes(row.status)
-      ? `${stars} 星（建议）`
-      : `${stars} 星`;
-  }
-  if (row.status === "superseded")
-    return `原评定${stars ?? "待核实"}星 · 已替代`;
-  if (row.status !== "published" && row.status !== "delisted")
-    return stars == null ? "待核实" : `${stars}星（建议）`;
-  if (row.effective_stars == null) return "有效星级待确认";
-  return row.result_state === "valid"
-    ? `有效${row.effective_stars}星`
-    : `${resultStates[row.result_state]} · 当前${row.effective_stars}星`;
-}
-
 function stationStars(current: ApiSchemas["StationRatingResult"] | null) {
   if (!current) return "暂无公示结果";
   if (current.effective_stars) return `${current.effective_stars} 星`;
@@ -360,7 +363,8 @@ export function RatingPanel({
     });
   }
   async function act(action: string) {
-    if (!detail) return;
+    if (!detail) return false;
+    let ok = false;
     await run(async () => {
       await api.action(detail.id, {
         action,
@@ -378,7 +382,9 @@ export function RatingPanel({
       const a = await api.detail(detail.id);
       showDetail(a);
       setComment("");
+      ok = true;
     });
+    return ok;
   }
   const editable =
     !!detail &&
@@ -428,7 +434,308 @@ export function RatingPanel({
       setContinuationNote("");
     }
   }
+  const submissionInfo = detail && (
+    <section
+      className="rating-submission-info"
+      aria-label="星级申报信息"
+      data-testid="rating-submission-info"
+    >
+      <h3>申报信息</h3>
+      <dl>
+        <div>
+          <dt>场站（当前名称）</dt>
+          <dd>{detail.station_name}</dd>
+        </div>
+        <div>
+          <dt>运营商（当前名称）</dt>
+          <dd>{detail.operator_name}</dd>
+        </div>
+        <div>
+          <dt>审核状态</dt>
+          <dd>{statuses[detail.status] ?? detail.status}</dd>
+        </div>
+        <div>
+          <dt>最近提交账号（当前账号名）</dt>
+          <dd>
+            {detail.last_submission
+              ? `${detail.last_submission.current_account_username ?? "当前账号名称不可用"} · #${detail.last_submission.actor_id}`
+              : "无提交账号记录"}
+          </dd>
+        </div>
+        <div>
+          <dt>最近提交时间（北京时间）</dt>
+          <dd>
+            {submissionTime(
+              detail.last_submission?.submitted_at ?? null,
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>记录版本</dt>
+          <dd>V{detail.version}</dd>
+        </div>
+      </dl>
+      <p className="muted">
+        场站、企业和账号显示当前名称；提交信息取最近一次实际提交记录，实名与历史名称未确认。
+      </p>
+    </section>
+  );
+  const calculationNotes = detail && (
+    <>
+      {detail.rule_snapshot.configuration_version === 2 && (
+        <p className="inline-note">
+          下列人工输入为字段原值（0–100），并非映射后的指标得分。平台字段不可人工覆盖；各档位与得分见上方计算依据。
+        </p>
+      )}
+      {detail.rule_snapshot.evaluation_context && (
+        <p className="inline-note">
+          创建时冻结台账观测：
+          {submissionTime(
+            detail.rule_snapshot.evaluation_context.captured_at,
+          )}
+          （北京时间） ；客户源完整性未验证，不能当作历史运行率。
+        </p>
+      )}
+      {detail.calculation.details
+        ?.filter((row) => row.field_name)
+        .map((row) =>
+          row.enabled === false ? (
+            <p className="rating-score-evidence" key={row.code}>
+              {row.name} · 已停用 · {row.exclusion_reason} ·
+              不记零分或缺失
+            </p>
+          ) : (
+            <p className="rating-score-evidence" key={row.code}>
+              {row.name} · 字段
+              {ratingFieldNames[row.field_name ?? ""] ??
+                "历史字段未留存"}{" "}
+              · 原值 {row.raw_value ?? "缺失"} →{" "}
+              {row.band_label ?? row.missing_reason ?? "未匹配"} ·
+              得分 {row.score ?? "未知"} · 生效{" "}
+              {row.effective_from ?? "未知"}
+              {row.enabled === true && (
+                <>
+                  {" "}
+                  · 启用权重之和{row.normalization_weight} ·
+                  最终权重约
+                  {Number(row.effective_weight_percent).toFixed(4)}%
+                </>
+              )}
+            </p>
+          ),
+        )}
+      {!detail.rule_snapshot.indicators && (
+        <p className="inline-note">
+          历史指标快照未留存，不使用当前标准补写评分依据。
+        </p>
+      )}
+    </>
+  );
+  const indicatorGroups = detail && (
+    <>
+    {(detail.rule_snapshot.categories?.length
+      ? detail.rule_snapshot.categories
+      : [{ code: "legacy", name: "未分组指标", weight: null }]
+    ).map((category) => (
+      <fieldset
+        className="rating-indicator-group"
+        key={category.code}
+      >
+        <legend>
+          {category.name}
+          {category.weight !== null &&
+            ` · 分类权重 ${category.weight}`}
+        </legend>
+        {category.code !== "legacy" && (
+          <p className="muted">
+            分类得分：
+            {detail.calculation.categories?.find(
+              (row) => row.code === category.code,
+            )?.score ?? "未提供分类得分"}
+          </p>
+        )}
+        {detail.rule_snapshot.indicators
+          ?.filter(
+            (i) =>
+              participates(detail.rule_snapshot, i) &&
+              (i.category ?? "legacy") === category.code,
+          )
+          .map((i) => (
+            <label className="score-field" key={i.code}>
+              {i.name}（权重{i.weight} / 满分{i.max_score}）
+              {editable && i.source !== "runtime" ? (
+                <input
+                  disabled={busy || materialBusy}
+                  aria-label={`${editable ? "修改自评" : "复核"}-${i.code}`}
+                  type="number"
+                  min={0}
+                  max={
+                    detail.rule_snapshot.configuration_version === 2
+                      ? 100
+                      : i.max_score
+                  }
+                  step="0.01"
+                  value={reviewScores[i.code] ?? ""}
+                  onChange={(e) =>
+                    setReviewScores({
+                      ...reviewScores,
+                      [i.code]: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                <b>
+                  {detail.rule_snapshot.configuration_version ===
+                    2 && i.source === "runtime"
+                    ? (detail.calculation.details?.find(
+                        (row) => row.code === i.code,
+                      )?.raw_value ?? "缺失")
+                    : (detail.current_scores?.[i.code] ?? "缺失")}
+                </b>
+              )}
+            </label>
+          ))}
+      </fieldset>
+    ))}
+    </>
+  );
+  const saveEdits = detail && (
+    <>
+    {editable && (
+      <>
+        {dirty && (
+          <p className="inline-note">
+            自评有未保存修改，请先保存再上传或提交。
+          </p>
+        )}
+        <button
+          className="outline"
+          disabled={busy || materialBusy || !dirty}
+          onClick={() =>
+            run(async () => {
+              await api.edit(detail.id, {
+                version: detail.version,
+                evidence_note: editNote,
+                scores: Object.fromEntries(
+                  Object.entries(reviewScores).filter(
+                    ([, v]) => v !== "",
+                  ),
+                ),
+              });
+              showDetail(await api.detail(detail.id));
+              await load();
+            })
+          }
+        >
+          保存申报修改
+        </button>
+      </>
+    )}
+    </>
+  );
+  const continuation = detail && (
+    <>
+    {canCreate &&
+      role === "operator" &&
+      ["published", "delisted"].includes(detail.status) && (
+        <section className="materials">
+          <h3>复评与异议申诉</h3>
+          <p className="muted">
+            原结果保留至新结果公示。申诉沿用原标准；复评可选择新版本。时限及正式流程待确认。
+          </p>
+          <label>
+            申请理由
+            <textarea
+              aria-label="复评申诉理由"
+              maxLength={2000}
+              value={continuationNote}
+              disabled={busy}
+              onChange={(e) => setContinuationNote(e.target.value)}
+            />
+          </label>
+          <label>
+            复评标准
+            <select
+              aria-label="复评标准"
+              value={continuationStandard}
+              onChange={(e) =>
+                setContinuationStandard(e.target.value)
+              }
+            >
+              {standards.map((s) => (
+                <option
+                  key={s.id}
+                  value={s.id}
+                  disabled={
+                    !s.enabled ||
+                    s.activation_state === "scheduled" ||
+                    !s.rules.indicators?.length ||
+                    !s.rules.thresholds?.length
+                  }
+                >
+                  {s.name} V{s.version}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="action-row">
+            {[
+              "appeal",
+              detail.result_state === "expired"
+                ? "renewal"
+                : "reassessment",
+            ].map((kind) => (
+              <button
+                key={kind}
+                className="outline"
+                disabled={
+                  busy || materialBusy || !continuationNote.trim()
+                }
+                onClick={() =>
+                  run(async () => {
+                    const created = await api.create({
+                      station_id: detail.station_id,
+                      standard_id:
+                        kind === "appeal"
+                          ? detail.standard_id
+                          : Number(continuationStandard),
+                      kind,
+                      parent_id: detail.id,
+                      parent_version: detail.version,
+                      scores: detail.current_scores,
+                      evidence_note: continuationNote,
+                    });
+                    await load();
+                    queue.reset();
+                    showDetail(await api.detail(created.id));
+                  })
+                }
+              >
+                {kind === "appeal"
+                  ? "创建异议申诉草稿"
+                  : "创建复评草稿"}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+  const ratingTimeline = detail?.history?.map((h, i) => (
+    <article className="timeline" key={i}>
+      <b>{actions[h.action] || h.action}</b>
+      <p>{h.comment || "无补充说明"}</p>
+      <small>{submissionTime(h.created_at)}（北京时间）</small>
+    </article>
+  ));
   const selected = standards.find((s) => String(s.id) === standardId);
+  const usableStandards = standards.filter(
+    (s) =>
+      s.enabled &&
+      s.activation_state !== "scheduled" &&
+      Boolean(s.rules.indicators?.length) &&
+      Boolean(s.rules.thresholds?.length),
+  );
   return (
     <section className="business-stack rating-workspace" ref={workspaceRef}>
       {error && (
@@ -479,14 +786,41 @@ export function RatingPanel({
                   : "星级评价标准"}
             </h2>
             {view === "create" && role === "operator" && (
-              <button
-                type="button"
-                className="outline"
-                disabled={busy || materialBusy}
-                onClick={() => setView("applications")}
-              >
-                返回评定进度
-              </button>
+              <div className="action-row view-heading-actions">
+                <button
+                  type="button"
+                  className="outline"
+                  aria-label="返回评定进度"
+                  disabled={busy || materialBusy}
+                  onClick={() => setView("applications")}
+                >
+                  返回
+                </button>
+                {canCreate && (
+                  <button
+                    type="submit"
+                    form="rating-intake-form"
+                    value="draft"
+                    className={canSubmit && intakeReceipt === null ? "outline" : "primary"}
+                    aria-label={intakeReceipt !== null ? "继续已保存草稿" : "保存评星草稿"}
+                    disabled={intakeReceipt !== null ? busy || materialBusy : intakeBlocked}
+                  >
+                    {intakeReceipt !== null ? "继续已保存草稿" : "暂存草稿"}
+                  </button>
+                )}
+                {canCreate && canSubmit && intakeReceipt === null && (
+                  <button
+                    type="submit"
+                    form="rating-intake-form"
+                    value="submit"
+                    className="primary"
+                    aria-label="提交申报审核"
+                    disabled={intakeBlocked}
+                  >
+                    提交
+                  </button>
+                )}
+              </div>
             )}
             {view === "standards" && showBuilder && (
               <button
@@ -529,6 +863,7 @@ export function RatingPanel({
           <div className="record-pane" hidden={view !== "create"}>
             {canCreate && role === "operator" && (
               <form
+                id="rating-intake-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const submitter = (e.nativeEvent as SubmitEvent).submitter;
@@ -549,30 +884,32 @@ export function RatingPanel({
                 >
                   <div className="rating-intake-heading">
                     <h3>申报场站</h3>
-                    <p>
-                      选择场站和评价标准，上传材料后即可提交审核，也可先保存草稿。
-                    </p>
                   </div>
-                  <div className="business-form rating-station-selection">
+                  <div className="rating-station-selection">
                     {role === "operator" && (
-                      <label>
-                        运营商名称
-                        <input
-                          readOnly
-                          value={operatorName}
-                          placeholder="暂无企业名称"
-                        />
-                      </label>
+                      <div className="rating-intake-fact">
+                        <span>运营商名称</span>
+                        <strong>{operatorName || "暂无企业名称"}</strong>
+                      </div>
                     )}
-                    <StationPicker
+                    <StationSelect
                       label="评星场站"
                       value={sid}
                       onChange={setSid}
                       initialOption={initialStation}
                       status="access_approved,accepted,operating"
                     />
+                    {usableStandards.length === 1 && (
+                      <p className="muted rating-standard-note">
+                        按现行评价标准「{usableStandards[0].name} V{usableStandards[0].version}」评定
+                      </p>
+                    )}
+                    {!usableStandards.length && (
+                      <p className="error rating-standard-note">暂无可用的评价标准，请联系协会</p>
+                    )}
+                    {usableStandards.length > 1 && (
                     <label>
-                      评价标准
+                      <span>评价标准</span>
                       <select
                         aria-label="评星标准"
                         value={standardId}
@@ -597,6 +934,7 @@ export function RatingPanel({
                         ))}
                       </select>
                     </label>
+                    )}
                   </div>
                   {canMaterials && (
                     <RatingIntakeMaterials
@@ -659,34 +997,6 @@ export function RatingPanel({
                     </div>
                   </details>
                 </fieldset>
-                <div className="rating-intake-submit">
-                  <button
-                    type="submit"
-                    value="draft"
-                    className={
-                      canSubmit && intakeReceipt === null
-                        ? "outline"
-                        : "primary"
-                    }
-                    disabled={
-                      intakeReceipt !== null
-                        ? busy || materialBusy
-                        : intakeBlocked
-                    }
-                  >
-                    {intakeReceipt !== null ? "继续已保存草稿" : "保存评星草稿"}
-                  </button>
-                  {canSubmit && intakeReceipt === null && (
-                    <button
-                      type="submit"
-                      value="submit"
-                      className="primary"
-                      disabled={intakeBlocked}
-                    >
-                      提交申报审核
-                    </button>
-                  )}
-                </div>
               </form>
             )}
           </div>
@@ -773,16 +1083,6 @@ export function RatingPanel({
               >
                 刷新评价
               </button>
-              {role === "operator" && view === "applications" && canCreate && (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || materialBusy}
-                  onClick={() => setView("create")}
-                >
-                  新增星级申报
-                </button>
-              )}
             </div>
           </div>
           <QueueFilters
@@ -790,8 +1090,8 @@ export function RatingPanel({
             label="星级"
             statuses={statuses}
             kinds={kinds}
-            submittedLabel="申报时间"
-            statusLabel="评星状态"
+            submittedLabel={role === "operator" ? "提交时间" : "申报时间"}
+            statusLabel={role === "operator" ? "申请状态" : "评星状态"}
             stationSelection={
               role === "operator" && view === "applications" && canStations
                 ? "评定进度场站"
@@ -804,7 +1104,19 @@ export function RatingPanel({
             module="ratings"
             query={queue.query}
             busy={queue.loading || busy}
-          />
+          >
+            {role === "operator" && view === "applications" && canCreate && (
+              <button
+                type="button"
+                className="primary"
+                aria-label="新增星级申报"
+                disabled={busy || materialBusy}
+                onClick={() => setView("create")}
+              >
+                新增
+              </button>
+            )}
+          </BusinessExports>
           <div className="table-wrap">
             <table
               className={
@@ -818,13 +1130,14 @@ export function RatingPanel({
                   {[
                     ...(role === "operator"
                       ? [
-                          "申报编号",
-                          "类型",
-                          "场站 / 企业",
-                          "最近提交（北京时间）",
-                          "评审分数",
-                          "星级",
-                          "状态 / 有效期",
+                          "申请编号",
+                          "场站名称",
+                          "场站种类",
+                          "运营商",
+                          "所属区域",
+                          "申请状态",
+                          "当前星级",
+                          "提交时间",
                         ]
                       : [
                           "申报编号",
@@ -918,74 +1231,40 @@ export function RatingPanel({
                     </tr>
                   ) : (
                   <tr key={a.id}>
-                    <td>RATE-{a.id}</td>
-                    <td>{kinds[a.kind]}</td>
-                    {role === "operator" ? (
-                      <td>
-                        {a.station_name}
-                        <br />
-                        <small className="muted">
-                          {a.operator_name} · 场站 #{a.station_id}
-                        </small>
-                      </td>
-                    ) : (
-                      <>
-                        <td>{a.station_code || "未提供"}</td>
-                        <td>{a.station_name}</td>
-                        <td>{a.operator_name}</td>
-                      </>
-                    )}
-                    <td>{submissionTime(a.last_submitted_at)}</td>
-                    <td className="numeric-cell">
-                      {a.calculation.total ?? "待核实"}
+                    <td className="nowrap" title={kinds[a.kind]}>
+                      RATE-{a.id}
                     </td>
-                    <td>{reviewStars(a, role === "operator")}</td>
-                    {role !== "operator" && (
-                      <td>
-                        {stationStars(a.current_station_result)}
-                        {a.current_station_result?.valid_until && (
-                          <small className="muted rating-station-code">
-                            有效期至 {a.current_station_result.valid_until}
-                          </small>
-                        )}
-                      </td>
-                    )}
-                    <td>
-                      <em
-                        className={a.status === "published" ? "green" : "amber"}
-                      >
-                        {statuses[a.status]}
+                    <td className="mid">{a.station_name}</td>
+                    <td className="nowrap">{stationTypes[a.station_type] ?? a.station_type}</td>
+                    <td className="mid">{a.operator_name}</td>
+                    <td className="nowrap">{a.district || "—"}</td>
+                    <td className="nowrap">
+                      <em className={operatorTone[a.status] ?? "amber"}>
+                        {operatorStatuses[a.status] ?? statuses[a.status]}
                       </em>
-                      {role === "operator" && a.valid_until && (
-                        <small className="muted"> 至 {a.valid_until}</small>
+                    </td>
+                    <td className="nowrap">
+                      {a.current_station_result?.effective_stars ? (
+                        <Stars value={a.current_station_result.effective_stars} />
+                      ) : (
+                        <span className="muted">{stationStars(a.current_station_result)}</span>
                       )}
                     </td>
-                    {role !== "operator" && <td>{a.valid_until || "—"}</td>}
-                    <td>
-                      <div className="record-row-actions">
-                        <button
-                          className="outline"
-                          disabled={busy || materialBusy}
-                          onClick={() => open(a.id)}
-                        >
+                    <td>{submissionTime(a.last_submitted_at)}</td>
+                    <td className="nowrap">
+                      <div className="row-links">
+                        <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>
                           详情
-                        </button>
-                        {role !== "operator" && canDataSupport && (
-                          <button
-                            type="button"
-                            className="outline"
-                            disabled={busy || materialBusy}
-                            onClick={() => {
-                              setDataEntry({
-                                id: a.station_id,
-                                name: a.station_name,
-                                returnView: view,
-                              });
-                              setView("data");
-                            }}
-                          >
-                            场站运营数据
-                          </button>
+                        </RowLink>
+                        {["draft", "rejected"].includes(a.status) && canEdit && (
+                          <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>
+                            修改
+                          </RowLink>
+                        )}
+                        {["published", "delisted"].includes(a.status) && canCreate && (
+                          <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>
+                            重新申报
+                          </RowLink>
                         )}
                       </div>
                     </td>
@@ -1004,7 +1283,382 @@ export function RatingPanel({
             busy={busy || materialBusy}
           />
         </div>
-        {detail && (
+        {detail && role === "association" && (
+          <RatingDeclaration
+            key={detail.id}
+            detail={detail}
+            statusLabel={statuses[detail.status] ?? detail.status}
+            kindLabel={kinds[detail.kind]}
+            scores={reviewScores}
+            onScore={(code, value) => setReviewScores({ ...reviewScores, [code]: value })}
+            scoring={canReview && ["submitted", "reviewed"].includes(detail.status)}
+            shows={(indicator) => participates(detail.rule_snapshot, indicator)}
+            summaryAction={
+              canReview && ["submitted", "reviewed"].includes(detail.status)
+                ? "汇总评分"
+                : canPublish && detail.status === "reviewed"
+                  ? "发布公示"
+                  : canDelist && detail.status === "published"
+                    ? "摘牌办理"
+                    : null
+            }
+            canStationData={canDataSupport}
+            busy={busy || materialBusy}
+            onStationData={() => {
+              if (!canLeave()) return;
+              setDataEntry({
+                id: detail.station_id,
+                name: detail.station_name,
+                returnView: view,
+                reopenId: detail.id,
+              });
+              setDetail(null);
+              setView("data");
+            }}
+            onClose={closeDetail}
+            record={
+              <div className="rating-declaration-record">
+                <section className="materials">
+                  <h3>{kinds[detail.kind]} · 申报依据</h3>
+                  {detail.before_result?.id != null && (
+                    <p>
+                      关联 RATE-{detail.before_result.id}：原评定{detail.before_result.stars}星 ·
+                      原有效期至 {detail.before_result.valid_until ?? "未确认"}
+                    </p>
+                  )}
+                  <p>{detail.evidence_note || "未填写申报依据说明"}</p>
+                  <p className="muted">
+                    当前结果：{resultStates[detail.result_state]} · 有效星级{" "}
+                    {detail.effective_stars ?? "待确认"} · 有效期至 {detail.valid_until ?? "待确认"}
+                  </p>
+                </section>
+                {submissionInfo}
+                <section className="materials rating-calculation-notes">
+                  <h3>计算依据</h3>
+                  {calculationNotes}
+                </section>
+                <RatingMaterials
+                  key={detail.id}
+                  applicationId={detail.id}
+                  version={detail.version}
+                  intakeRevision={intakeMaterialRevision}
+                  editable={false}
+                  csrf={csrf}
+                  parentBusy={busy}
+                  onBusy={setMaterialBusy}
+                />
+                <h3>评定过程</h3>
+                {detail.history?.map((h, i) => (
+                  <article className="timeline" key={i}>
+                    <b>{actions[h.action] || h.action}</b>
+                    <p>{h.comment || "无补充说明"}</p>
+                    <small>{submissionTime(h.created_at)}（北京时间）</small>
+                  </article>
+                ))}
+              </div>
+            }
+            dialog={(close, label) => (
+              <div className="modal-backdrop" role="presentation">
+                <div
+                  className="modal registration-dialog review-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={label}
+                >
+                  <h3>{label}</h3>
+                  <p className="muted">
+                    当前总分 {detail.calculation.total ?? "--"}
+                    {detail.calculation.stars == null ? "" : ` · 建议 ${detail.calculation.stars} 星`}
+                    {detail.status === "published"
+                      ? `。摘牌后不再显示有效星级标识，记录留存备查。`
+                      : canReview && ["submitted", "reviewed"].includes(detail.status)
+                        ? "。保存复核后按表中填写的专家评分重新汇总。"
+                        : "。发布后对外公示，须显式填写有效期。"}
+                  </p>
+                  <label>
+                    <span className="required">评审意见</span>
+                    <textarea
+                      aria-label="评审意见"
+                      disabled={busy || materialBusy}
+                      value={comment}
+                      maxLength={2000}
+                      onChange={(e) => setComment(e.target.value)}
+                    />
+                  </label>
+                  {canPublish && detail.status === "reviewed" && (
+                    <label>
+                      公示有效期至
+                      <input
+                        aria-label="公示有效期至"
+                        type="date"
+                        value={validUntil}
+                        disabled={busy}
+                        onChange={(e) => setValidUntil(e.target.value)}
+                      />
+                      <small className="muted">需显式填写；期限规则待客户确认</small>
+                    </label>
+                  )}
+                  {error && <p className="error">{error}</p>}
+                  <div className="action-row rating-summary-actions">
+                    <button type="button" className="outline" disabled={busy} onClick={close}>
+                      取消
+                    </button>
+                    {canReview && ["submitted", "reviewed"].includes(detail.status) && (
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy || materialBusy || !comment.trim()}
+                        onClick={async () => {
+                          if (await act("review")) close();
+                        }}
+                      >
+                        保存人工复核
+                      </button>
+                    )}
+                    {canReview && detail.status === "submitted" && (
+                      <button
+                        type="button"
+                        className="outline danger"
+                        disabled={busy || materialBusy || !comment.trim()}
+                        onClick={async () => {
+                          if (await act("reject")) close();
+                        }}
+                      >
+                        驳回星级申报
+                      </button>
+                    )}
+                    {canPublish && detail.status === "reviewed" && (
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy || materialBusy || !comment.trim() || !validUntil}
+                        onClick={async () => {
+                          if (await act("publish")) close();
+                        }}
+                      >
+                        发布星级结果
+                      </button>
+                    )}
+                    {canDelist && detail.status === "published" && (
+                      <button
+                        type="button"
+                        className="outline danger"
+                        disabled={busy || materialBusy || !comment.trim()}
+                        onClick={async () => {
+                          if (await act("delist")) close();
+                        }}
+                      >
+                        摘牌并留存记录
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          />
+        )}
+        {detail && role === "operator" && (
+          <div
+            className="record-detail business-record-detail rating-progress"
+            aria-label="星级申报详情"
+          >
+            <div className="panel-title">
+              <div>
+                <h2>RATE-{detail.id} · 申报详情</h2>
+                <p>
+                  {kinds[detail.kind]} ·{" "}
+                  <em className={operatorTone[detail.status] ?? "amber"}>
+                    {operatorStatuses[detail.status] ?? statuses[detail.status]}
+                  </em>
+                </p>
+              </div>
+              <div className="action-row view-heading-actions">
+                {detail.has_report && (
+                  <a
+                    className="outline export-link"
+                    href={`/api/v1/ratings/applications/${detail.id}/report`}
+                  >
+                    下载评价报告
+                  </a>
+                )}
+                {canWithdraw && ["draft", "submitted"].includes(detail.status) && (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy || materialBusy}
+                    onClick={() => act("withdraw")}
+                  >
+                    撤回评星申请
+                  </button>
+                )}
+                {canSubmit && ["draft", "rejected"].includes(detail.status) && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || materialBusy || !!dirty}
+                    onClick={() => act("submit")}
+                  >
+                    提交星级申报
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="outline"
+                  aria-label="关闭评价详情"
+                  disabled={busy || materialBusy}
+                  onClick={closeDetail}
+                >
+                  返回
+                </button>
+              </div>
+            </div>
+            <div className="rating-progress-body">
+              <div className="rating-progress-cards">
+                <section className="review-block" aria-label="申报场站">
+                  <h3>申报场站</h3>
+                  <dl className="review-facts">
+                    <div>
+                      <dt>运营商名称</dt>
+                      <dd>{detail.operator_name}</dd>
+                    </div>
+                    <div>
+                      <dt>场站名称</dt>
+                      <dd>{detail.station_name}</dd>
+                    </div>
+                    <div>
+                      <dt>申报类型</dt>
+                      <dd>{kinds[detail.kind]}</dd>
+                    </div>
+                    {detail.before_result?.id != null && (
+                      <div>
+                        <dt>关联申报</dt>
+                        <dd>
+                          RATE-{detail.before_result.id}（原评定 {detail.before_result.stars} 星）
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+                <section className="review-block" aria-label="申请信息">
+                  <h3>
+                    申请信息
+                    <em className={operatorTone[detail.status] ?? "amber"}>
+                      {operatorStatuses[detail.status] ?? statuses[detail.status]}
+                    </em>
+                  </h3>
+                  <dl className="review-facts" aria-label="评审结果概况">
+                    <div>
+                      <dt>提交人</dt>
+                      <dd>
+                        {detail.last_submission
+                          ? (detail.last_submission.current_account_username ?? "当前账号名称不可用")
+                          : "未提交"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>提交时间</dt>
+                      <dd>
+                        {detail.last_submission
+                          ? submissionTime(detail.last_submission.submitted_at)
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>审核状态</dt>
+                      <dd>{statuses[detail.status] ?? detail.status}</dd>
+                    </div>
+                    <div>
+                      <dt>审核结果</dt>
+                      <dd>
+                        {["published", "delisted", "superseded"].includes(detail.status) &&
+                        detail.calculation.stars != null ? (
+                          <Stars value={detail.calculation.stars} />
+                        ) : detail.calculation.stars != null ? (
+                          `评审总分 ${detail.calculation.total ?? "--"} · 建议 ${detail.calculation.stars} 星`
+                        ) : (
+                          "待评定"
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>当前有效星级</dt>
+                      <dd>
+                        {detail.effective_stars == null ? "待确认" : `${detail.effective_stars} 星`}
+                        <small className="muted">
+                          {" "}
+                          {resultStates[detail.result_state]}
+                          {detail.valid_until ? ` · 有效期至 ${detail.valid_until}` : ""}
+                        </small>
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </div>
+              <section className="review-block rating-progress-materials" aria-label="申请材料">
+                <h3>申请材料</h3>
+                <RatingMaterials
+                  key={detail.id}
+                  applicationId={detail.id}
+                  version={detail.version}
+                  intakeRevision={intakeMaterialRevision}
+                  editable={canMaterials && ["draft", "rejected"].includes(detail.status)}
+                  csrf={csrf}
+                  parentBusy={busy || !!dirty}
+                  onBusy={setMaterialBusy}
+                />
+              </section>
+              {editable && (
+                <section className="review-block rating-progress-edit" aria-label="申报修改">
+                  <h3>申报修改</h3>
+                  <div className="rating-progress-edit-body">
+                    <label>
+                      申报依据说明
+                      <textarea
+                        aria-label="修改评星依据"
+                        disabled={busy || materialBusy}
+                        value={editNote}
+                        maxLength={2000}
+                        onChange={(e) => setEditNote(e.target.value)}
+                      />
+                    </label>
+                    {indicatorGroups}
+                    <div className="action-row">{saveEdits}</div>
+                  </div>
+                </section>
+              )}
+              {continuation}
+              <details className="review-history">
+                <summary>评分依据与办理记录</summary>
+                <div className="rating-declaration-record">
+                  {submissionInfo}
+                  <section className="materials">
+                    <h3>{kinds[detail.kind]} · 申报依据</h3>
+                    <p>{detail.evidence_note || "未填写"}</p>
+                    <b>
+                      评审总分 {detail.calculation.total ?? "缺失待核实"} ·{" "}
+                      {detail.calculation.stars === null
+                        ? "未定级"
+                        : `评定${detail.calculation.stars}星`}
+                    </b>
+                    {detail.calculation.categories?.map((c) => (
+                      <p key={c.code}>
+                        {c.name} · 分类权重 {c.weight} · 得分 {c.score ?? "数据未齐"}
+                      </p>
+                    ))}
+                  </section>
+                  <section className="materials rating-calculation-notes">
+                    <h3>计算依据</h3>
+                    {calculationNotes}
+                    {!editable && indicatorGroups}
+                  </section>
+                  <h3>评定过程</h3>
+                  {ratingTimeline}
+                </div>
+              </details>
+            </div>
+          </div>
+        )}
+        {detail && role === "regulator" && (
           <div
             className="record-detail business-record-detail"
             aria-label="星级申报详情"
@@ -1024,7 +1678,7 @@ export function RatingPanel({
                   下载评价报告
                 </a>
               )}
-              {role !== "operator" && canDataSupport && (
+              {canDataSupport && (
                 <button
                   type="button"
                   className="outline"
@@ -1081,50 +1735,7 @@ export function RatingPanel({
                 <small>{resultStates[detail.result_state]}</small>
               </div>
             </div>
-            <section
-              className="rating-submission-info"
-              aria-label="星级申报信息"
-              data-testid="rating-submission-info"
-            >
-              <h3>申报信息</h3>
-              <dl>
-                <div>
-                  <dt>场站（当前名称）</dt>
-                  <dd>{detail.station_name}</dd>
-                </div>
-                <div>
-                  <dt>运营商（当前名称）</dt>
-                  <dd>{detail.operator_name}</dd>
-                </div>
-                <div>
-                  <dt>审核状态</dt>
-                  <dd>{statuses[detail.status] ?? detail.status}</dd>
-                </div>
-                <div>
-                  <dt>最近提交账号（当前账号名）</dt>
-                  <dd>
-                    {detail.last_submission
-                      ? `${detail.last_submission.current_account_username ?? "当前账号名称不可用"} · #${detail.last_submission.actor_id}`
-                      : "无提交账号记录"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>最近提交时间（北京时间）</dt>
-                  <dd>
-                    {submissionTime(
-                      detail.last_submission?.submitted_at ?? null,
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>记录版本</dt>
-                  <dd>V{detail.version}</dd>
-                </div>
-              </dl>
-              <p className="muted">
-                场站、企业和账号显示当前名称；提交信息取最近一次实际提交记录，实名与历史名称未确认。
-              </p>
-            </section>
+            {submissionInfo}
             <div className="detail-grid">
               <div>
                 <section className="materials">
@@ -1141,20 +1752,7 @@ export function RatingPanel({
                     {detail.effective_stars ?? "待确认"} · 有效期至{" "}
                     {detail.valid_until ?? "待确认"}
                   </p>
-                  {editable ? (
-                    <label>
-                      申报依据说明
-                      <textarea
-                        aria-label="修改评星依据"
-                        disabled={busy || materialBusy}
-                        value={editNote}
-                        maxLength={2000}
-                        onChange={(e) => setEditNote(e.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <p>{detail.evidence_note || "未填写"}</p>
-                  )}
+                  <p>{detail.evidence_note || "未填写"}</p>
                   <b>
                     评审总分 {detail.calculation.total ?? "缺失待核实"} ·{" "}
                     {detail.calculation.stars === null
@@ -1167,11 +1765,7 @@ export function RatingPanel({
                   applicationId={detail.id}
                   version={detail.version}
                   intakeRevision={intakeMaterialRevision}
-                  editable={
-                    canMaterials &&
-                    role === "operator" &&
-                    ["draft", "rejected"].includes(detail.status)
-                  }
+                  editable={false}
                   csrf={csrf}
                   parentBusy={busy || !!dirty}
                   onBusy={setMaterialBusy}
@@ -1183,350 +1777,12 @@ export function RatingPanel({
                   </p>
                 ))}
                 <h3>评定过程</h3>
-                {detail.history?.map((h, i) => (
-                  <article className="timeline" key={i}>
-                    <b>{actions[h.action] || h.action}</b>
-                    <p>{h.comment || "无补充说明"}</p>
-                    <small>{submissionTime(h.created_at)}（北京时间）</small>
-                  </article>
-                ))}
+                {ratingTimeline}
               </div>
               <div>
                 <h3>指标与复核</h3>
-                {detail.rule_snapshot.configuration_version === 2 && (
-                  <p className="inline-note">
-                    下列人工输入为字段原值（0–100），并非映射后的指标得分。平台字段不可人工覆盖；各档位与得分见上方计算依据。
-                  </p>
-                )}
-                {detail.rule_snapshot.evaluation_context && (
-                  <p className="inline-note">
-                    创建时冻结台账观测：
-                    {submissionTime(
-                      detail.rule_snapshot.evaluation_context.captured_at,
-                    )}
-                    （北京时间） ；客户源完整性未验证，不能当作历史运行率。
-                  </p>
-                )}
-                {detail.calculation.details
-                  ?.filter((row) => row.field_name)
-                  .map((row) =>
-                    row.enabled === false ? (
-                      <p className="rating-score-evidence" key={row.code}>
-                        {row.name} · 已停用 · {row.exclusion_reason} ·
-                        不记零分或缺失
-                      </p>
-                    ) : (
-                      <p className="rating-score-evidence" key={row.code}>
-                        {row.name} · 字段
-                        {ratingFieldNames[row.field_name ?? ""] ??
-                          "历史字段未留存"}{" "}
-                        · 原值 {row.raw_value ?? "缺失"} →{" "}
-                        {row.band_label ?? row.missing_reason ?? "未匹配"} ·
-                        得分 {row.score ?? "未知"} · 生效{" "}
-                        {row.effective_from ?? "未知"}
-                        {row.enabled === true && (
-                          <>
-                            {" "}
-                            · 启用权重之和{row.normalization_weight} ·
-                            最终权重约
-                            {Number(row.effective_weight_percent).toFixed(4)}%
-                          </>
-                        )}
-                      </p>
-                    ),
-                  )}
-
-                {!detail.rule_snapshot.indicators && (
-                  <p className="inline-note">
-                    历史指标快照未留存，不使用当前标准补写评分依据。
-                  </p>
-                )}
-                {(detail.rule_snapshot.categories?.length
-                  ? detail.rule_snapshot.categories
-                  : [{ code: "legacy", name: "未分组指标", weight: null }]
-                ).map((category) => (
-                  <fieldset
-                    className="rating-indicator-group"
-                    key={category.code}
-                  >
-                    <legend>
-                      {category.name}
-                      {category.weight !== null &&
-                        ` · 分类权重 ${category.weight}`}
-                    </legend>
-                    {category.code !== "legacy" && (
-                      <p className="muted">
-                        分类得分：
-                        {detail.calculation.categories?.find(
-                          (row) => row.code === category.code,
-                        )?.score ?? "未提供分类得分"}
-                      </p>
-                    )}
-                    {detail.rule_snapshot.indicators
-                      ?.filter(
-                        (i) =>
-                          participates(detail.rule_snapshot, i) &&
-                          (i.category ?? "legacy") === category.code,
-                      )
-                      .map((i) => (
-                        <label className="score-field" key={i.code}>
-                          {i.name}（权重{i.weight} / 满分{i.max_score}）
-                          {(canReview &&
-                            !(
-                              detail.rule_snapshot.configuration_version ===
-                                2 && i.source === "runtime"
-                            ) &&
-                            role === "association" &&
-                            ["submitted", "reviewed"].includes(
-                              detail.status,
-                            )) ||
-                          (editable && i.source !== "runtime") ? (
-                            <input
-                              disabled={busy || materialBusy}
-                              aria-label={`${editable ? "修改自评" : "复核"}-${i.code}`}
-                              type="number"
-                              min={0}
-                              max={
-                                detail.rule_snapshot.configuration_version === 2
-                                  ? 100
-                                  : i.max_score
-                              }
-                              step="0.01"
-                              value={reviewScores[i.code] ?? ""}
-                              onChange={(e) =>
-                                setReviewScores({
-                                  ...reviewScores,
-                                  [i.code]: e.target.value,
-                                })
-                              }
-                            />
-                          ) : (
-                            <b>
-                              {detail.rule_snapshot.configuration_version ===
-                                2 && i.source === "runtime"
-                                ? (detail.calculation.details?.find(
-                                    (row) => row.code === i.code,
-                                  )?.raw_value ?? "缺失")
-                                : (detail.current_scores?.[i.code] ?? "缺失")}
-                            </b>
-                          )}
-                        </label>
-                      ))}
-                  </fieldset>
-                ))}
-                {editable && (
-                  <>
-                    {dirty && (
-                      <p className="inline-note">
-                        自评有未保存修改，请先保存再上传或提交。
-                      </p>
-                    )}
-                    <button
-                      className="outline"
-                      disabled={busy || materialBusy || !dirty}
-                      onClick={() =>
-                        run(async () => {
-                          await api.edit(detail.id, {
-                            version: detail.version,
-                            evidence_note: editNote,
-                            scores: Object.fromEntries(
-                              Object.entries(reviewScores).filter(
-                                ([, v]) => v !== "",
-                              ),
-                            ),
-                          });
-                          showDetail(await api.detail(detail.id));
-                          await load();
-                        })
-                      }
-                    >
-                      保存申报修改
-                    </button>
-                  </>
-                )}
-                {canSubmit &&
-                  role === "operator" &&
-                  ["draft", "rejected"].includes(detail.status) && (
-                    <button
-                      className="outline"
-                      disabled={busy || materialBusy || !!dirty}
-                      onClick={() => act("submit")}
-                    >
-                      提交星级申报
-                    </button>
-                  )}
-                {canWithdraw &&
-                  role === "operator" &&
-                  ["draft", "submitted"].includes(detail.status) && (
-                    <button
-                      className="outline"
-                      disabled={busy || materialBusy}
-                      onClick={() => act("withdraw")}
-                    >
-                      撤回评星申请
-                    </button>
-                  )}
-                {canCreate &&
-                  role === "operator" &&
-                  ["published", "delisted"].includes(detail.status) && (
-                    <section className="materials">
-                      <h3>复评与异议申诉</h3>
-                      <p className="muted">
-                        原结果保留至新结果公示。申诉沿用原标准；复评可选择新版本。时限及正式流程待确认。
-                      </p>
-                      <label>
-                        申请理由
-                        <textarea
-                          aria-label="复评申诉理由"
-                          maxLength={2000}
-                          value={continuationNote}
-                          disabled={busy}
-                          onChange={(e) => setContinuationNote(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        复评标准
-                        <select
-                          aria-label="复评标准"
-                          value={continuationStandard}
-                          onChange={(e) =>
-                            setContinuationStandard(e.target.value)
-                          }
-                        >
-                          {standards.map((s) => (
-                            <option
-                              key={s.id}
-                              value={s.id}
-                              disabled={
-                                !s.enabled ||
-                                s.activation_state === "scheduled" ||
-                                !s.rules.indicators?.length ||
-                                !s.rules.thresholds?.length
-                              }
-                            >
-                              {s.name} V{s.version}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="action-row">
-                        {[
-                          "appeal",
-                          detail.result_state === "expired"
-                            ? "renewal"
-                            : "reassessment",
-                        ].map((kind) => (
-                          <button
-                            key={kind}
-                            className="outline"
-                            disabled={
-                              busy || materialBusy || !continuationNote.trim()
-                            }
-                            onClick={() =>
-                              run(async () => {
-                                const created = await api.create({
-                                  station_id: detail.station_id,
-                                  standard_id:
-                                    kind === "appeal"
-                                      ? detail.standard_id
-                                      : Number(continuationStandard),
-                                  kind,
-                                  parent_id: detail.id,
-                                  parent_version: detail.version,
-                                  scores: detail.current_scores,
-                                  evidence_note: continuationNote,
-                                });
-                                await load();
-                                queue.reset();
-                                showDetail(await api.detail(created.id));
-                              })
-                            }
-                          >
-                            {kind === "appeal"
-                              ? "创建异议申诉草稿"
-                              : "创建复评草稿"}
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                {role === "association" &&
-                  ((canReview &&
-                    ["submitted", "reviewed"].includes(detail.status)) ||
-                    (canPublish && detail.status === "reviewed") ||
-                    (canDelist && detail.status === "published")) && (
-                    <>
-                      <label>
-                        评审意见
-                        <textarea
-                          disabled={busy || materialBusy}
-                          aria-label="评审意见"
-                          value={comment}
-                          maxLength={2000}
-                          onChange={(e) => setComment(e.target.value)}
-                        />
-                      </label>
-                      <div className="action-row">
-                        {canReview &&
-                          ["submitted", "reviewed"].includes(detail.status) && (
-                            <button
-                              className="outline"
-                              disabled={busy || materialBusy || !comment.trim()}
-                              onClick={() => act("review")}
-                            >
-                              保存人工复核
-                            </button>
-                          )}
-                        {canReview && detail.status === "submitted" && (
-                          <button
-                            className="outline"
-                            disabled={busy || materialBusy || !comment.trim()}
-                            onClick={() => act("reject")}
-                          >
-                            驳回星级申报
-                          </button>
-                        )}
-                        {canPublish && detail.status === "reviewed" && (
-                          <label>
-                            公示有效期至
-                            <input
-                              aria-label="公示有效期至"
-                              type="date"
-                              value={validUntil}
-                              disabled={busy}
-                              onChange={(e) => setValidUntil(e.target.value)}
-                            />
-                            <small className="muted">
-                              需显式填写；期限规则待客户确认
-                            </small>
-                          </label>
-                        )}
-                        {canPublish && detail.status === "reviewed" && (
-                          <button
-                            className="outline"
-                            disabled={
-                              busy ||
-                              materialBusy ||
-                              !comment.trim() ||
-                              !validUntil
-                            }
-                            onClick={() => act("publish")}
-                          >
-                            发布星级结果
-                          </button>
-                        )}
-                        {canDelist && detail.status === "published" && (
-                          <button
-                            className="outline"
-                            disabled={busy || materialBusy || !comment.trim()}
-                            onClick={() => act("delist")}
-                          >
-                            摘牌并留存记录
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
+                {calculationNotes}
+                {indicatorGroups}
               </div>
             </div>
           </div>

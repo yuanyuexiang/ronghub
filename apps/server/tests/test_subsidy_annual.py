@@ -17,6 +17,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import (
     Audit,
+    Connector,
     EnergyAllocation,
     EnergyRecord,
     Equipment,
@@ -253,9 +254,19 @@ def test_annual_station_picker_counts_real_equipment_and_marks_unavailable(annua
     assert result["total"] == 2 and result["default_year"] == annual.current_year() - 1
     first = result["items"][0]
     assert first["equipment_count"] == 1 and first["equipment_power_kw"] == "100.00"
+    with SessionLocal() as db:
+        station = db.get(Station, first["id"])
+        connectors = db.scalar(
+            select(func.count(Connector.id))
+            .join(Equipment, Equipment.id == Connector.equipment_id)
+            .where(Equipment.station_id == station.id)
+        )
+    assert first["external_id"] == station.external_id
+    assert first["connector_count"] == connectors
     assert not first["selectable"] and "已投运" in first["unavailable_reason"]
     second = client.get("/api/v1/subsidy/annual-stations?page=2&page_size=1").json()["items"][0]
     assert second["equipment_count"] == 0 and second["equipment_power_kw"] is None
+    assert second["connector_count"] == 0
     assert not second["selectable"] and "无终端" in second["unavailable_reason"]
     assert client.get("/api/v1/subsidy/annual-stations", params={"q": "%"}).json()["total"] == 0
     client.close()

@@ -56,9 +56,8 @@ async function open(page: Page, name: string) {
     .getByRole("button", { name: `查看详情 ${name}`, exact: true })
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "历史与流转", exact: true }).click();
   await expect(
-    dialog.getByText("历史电量（独立来源）", { exact: true }),
+    dialog.getByRole("button", { name: "基本信息", exact: true }),
   ).toBeVisible();
   return dialog;
 }
@@ -76,7 +75,7 @@ test("exact-station energy shows separate sources, zero and unknown days with sc
     );
     await login(owner, "operator_a");
     const dialog = await open(owner, fixture.name);
-    await dialog.getByText("历史电量（独立来源）", { exact: true }).click();
+    await dialog.getByRole("button", { name: "历史电量", exact: true }).click();
     const panel = dialog.getByLabel("单站历史电量", { exact: true });
     await expect(panel).toHaveAttribute("aria-busy", "false");
     await panel
@@ -153,7 +152,7 @@ test("exact-station energy shows separate sources, zero and unknown days with sc
         )
       ).status(),
     ).toBe(403);
-    await assoc.getByText("历史电量（独立来源）", { exact: true }).click();
+    await assoc.getByRole("button", { name: "历史电量", exact: true }).click();
     await expect(
       assoc.getByLabel("单站历史电量", { exact: true }),
     ).toHaveAttribute("aria-busy", "false");
@@ -186,7 +185,8 @@ test("station flow keeps distinct clocks and real application/action pages witho
     const dialog = await open(owner, fixture.name);
     await dialog.getByText("接入与流转记录", { exact: true }).click();
     const flow = dialog.getByLabel("单站接入流转", { exact: true });
-    await expect(flow).toContainText("第1页 · 共23条申请");
+    const records = flow.getByLabel("接入申请记录", { exact: true });
+    await expect(records).toContainText("共 23 条");
     await expect(flow).toContainText("08:05:00");
     await expect(flow).toContainText("待确认正式时效规则");
     await expect(flow).toContainText("接入通过");
@@ -215,11 +215,15 @@ test("station flow keeps distinct clocks and real application/action pages witho
     await flow
       .getByRole("button", { name: "场站流转下一页", exact: true })
       .click();
-    await expect(flow).toContainText("第2页 · 共23条申请");
+    await expect(
+      records.getByRole("button", { name: "第2页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await flow
       .getByRole("button", { name: "场站流转下一页", exact: true })
       .click();
-    await expect(flow).toContainText("第3页 · 共23条申请");
+    await expect(
+      records.getByRole("button", { name: "第3页", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(actions).toContainText("第3页 · 共26条动作");
     await dialog.screenshot({
       path: "test-results/station-history-flow-desktop.png",
@@ -228,7 +232,7 @@ test("station flow keeps distinct clocks and real application/action pages witho
     const reg = await open(regulator, fixture.name);
     await reg.getByText("接入与流转记录", { exact: true }).click();
     await expect(reg.getByLabel("单站接入流转", { exact: true })).toContainText(
-      "第1页 · 共23条申请",
+      "共 23 条",
     );
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));

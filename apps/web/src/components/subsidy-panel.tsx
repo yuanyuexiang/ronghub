@@ -47,18 +47,6 @@ const statuses: Record<string, string> = {
   withdrawn: "已撤回",
   disbursed: "已登记发放",
 };
-const actions: Record<string, string> = {
-  create: "核算草稿",
-  submit: "提交审核",
-  edit: "修改申请说明",
-  material_upload: "上传ZIP材料",
-  material_delete: "删除未提交材料",
-  adjust: "金额调整",
-  approve: "审核通过",
-  reject: "审核驳回",
-  withdraw: "撤回",
-  record_disbursement: "登记发放",
-};
 export function SubsidyPanel({
   role,
   csrf,
@@ -936,159 +924,42 @@ export function SubsidyPanel({
         {detail && role !== "regulator" && (
           <div
             className="record-detail business-record-detail"
+            role="region"
             aria-label="补贴申请详情"
           >
-            <div className="panel-title">
-              <div>
-                <h2>SUB-{detail.id} · 核算依据</h2>
-                {recordsOnly && (
-                  <button className="outline" onClick={() => setView("claims")}>
-                    前往补贴申请办理
-                  </button>
-                )}
-                <p>
-                  {statuses[detail.status]} · 版本 {detail.version}
-                </p>
-              </div>
-              <button className="outline" disabled={busy} onClick={closeDetail}>
-                关闭补贴详情
-              </button>
-            </div>
-            <dl className="station-facts claim-summary">
-              {role === "operator" && (
-                <div>
-                  <dt>申请年度</dt>
-                  <dd>{detail.snapshot?.application_year ?? "未留存"}</dd>
-                </div>
-              )}
-              <div>
-                <dt>申请场站</dt>
-                <dd>
-                  {claims.find((claim) => claim.id === detail.id)
-                    ?.station_name ?? `#${detail.station_id}`}
-                </dd>
-              </div>
-              <div>
-                <dt>运营商</dt>
-                <dd>
-                  {claims.find((claim) => claim.id === detail.id)
-                    ?.operator_name ?? `#${detail.operator_id}`}
-                </dd>
-              </div>
-              <div>
-                <dt>核算周期</dt>
-                <dd>
-                  {detail.start_date} 至 {detail.end_date}
-                </dd>
-              </div>
-              <div>
-                <dt>
-                  {["approved", "disbursed"].includes(detail.status)
-                    ? "核定金额"
-                    : "当前申请金额"}
-                </dt>
-                <dd>¥ {detail.adjusted_amount}</dd>
-              </div>
-            </dl>
-            <SubsidyEvidence
+            <SubsidyReview
               key={detail.id}
+              audience="operator"
               claim={detail}
-              csrf={csrf}
-              canEdit={
-                canEdit && role === "operator" && detail.status === "draft"
+              statusLabel={statuses[detail.status] ?? detail.status}
+              stationName={
+                claims.find((claim) => claim.id === detail.id)?.station_name ??
+                `场站 #${detail.station_id}`
               }
-              canMaterials={
-                canMaterials && role === "operator" && detail.status === "draft"
+              operatorName={
+                claims.find((claim) => claim.id === detail.id)?.operator_name ??
+                `运营商 #${detail.operator_id}`
               }
-              parentBusy={operationBusy || batchOpen || batchBusy}
-              onDirty={setEvidenceDirty}
-              onBusy={setEvidenceBusy}
-              onReady={setEvidenceReady}
-              onUpdated={async () => {
-                const current = await api.detail(detail.id);
-                setDetail(current);
-                await queue.reload();
-                onChanged();
-              }}
-            />
-            {detail.snapshot?.device_calculation && (
-              <SubsidyDeviceCalculation
-                key={detail.id}
-                claimId={detail.id}
-                reviewed={["approved", "rejected", "disbursed"].includes(
-                  detail.status,
-                )}
-                calculation={detail.snapshot.device_calculation}
-              />
-            )}
-            {!detail.snapshot?.details &&
-              !detail.snapshot?.device_calculation && (
-                <p className="inline-note">
-                  历史核算明细未留存，未使用当前政策或零金额补写。
-                </p>
-              )}
-            {!detail.snapshot?.device_calculation && (
-              <>
-                {role === "operator" && (
-                  <p className="inline-note">该申请未留存设备级审核结果。</p>
-                )}
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>电量记录</th>
-                        <th>日期</th>
-                        <th>kWh</th>
-                        <th>单价</th>
-                        <th>金额</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.snapshot?.details?.map((d) => (
-                        <tr key={d.energy_id}>
-                          <td>{d.energy_id}</td>
-                          <td>{d.day}</td>
-                          <td>{d.kwh}</td>
-                          <td>{d.rate}</td>
-                          <td>{d.amount}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-            <div className="detail-grid">
-              <div>
-                <h3>审核与调整记录</h3>
-                {detail.history?.map((a, i) => (
-                  <article className="timeline" key={i}>
-                    <b>{actions[a.action] || a.action}</b>
-                    <p>{a.comment || "无补充意见"}</p>
-                    <small>
-                      {submissionTime(a.created_at)}（北京时间） · 调整差额 ¥{" "}
-                      {a.delta}
-                    </small>
-                  </article>
-                ))}
-              </div>
-              <div>
-                <h3>业务处理</h3>
-                {canSubmit &&
-                  role === "operator" &&
-                  detail.status === "draft" && (
-                    <button
-                      className="outline"
-                      disabled={busy || !evidenceReady}
-                      onClick={() => act("submit")}
-                    >
-                      提交补贴审核
+              applicationYear={detail.snapshot?.application_year ?? null}
+              busy={busy}
+              canReview={false}
+              canAdjust={false}
+              canDisburse={false}
+              error={error}
+              onClose={closeDetail}
+              onDecide={async () => false}
+              onDisburse={async () => false}
+              historyOpen={detail.status === "draft"}
+              headerActions={
+                <>
+                  {recordsOnly && (
+                    <button type="button" className="outline" onClick={() => setView("claims")}>
+                      前往补贴申请办理
                     </button>
                   )}
-                {canWithdraw &&
-                  role === "operator" &&
-                  ["draft", "submitted"].includes(detail.status) && (
+                  {canWithdraw && ["draft", "submitted"].includes(detail.status) && (
                     <button
+                      type="button"
                       className="outline"
                       disabled={busy}
                       onClick={() => act("withdraw")}
@@ -1096,81 +967,90 @@ export function SubsidyPanel({
                       撤回补贴申请
                     </button>
                   )}
-                {((detail.status === "submitted" && (canAdjust || canReview)) ||
-                  (detail.status === "approved" && canDisburse)) &&
-                  role === "regulator" &&
-                  ["submitted", "approved"].includes(detail.status) && (
-                    <>
-                      <label>
-                        审核意见或凭证说明
-                        <textarea
-                          disabled={busy}
-                          aria-label="补贴处理意见"
-                          value={comment}
-                          onChange={(e) => setComment(e.target.value)}
-                          maxLength={2000}
-                        />
-                      </label>
-                      {detail.status === "submitted" ? (
-                        <>
-                          {canAdjust && (
-                            <label>
-                              调整差额（可负，精确到分）
-                              <input
-                                aria-label="补贴调整差额"
-                                value={delta}
-                                onChange={(e) => setDelta(e.target.value)}
-                              />
-                            </label>
-                          )}
-                          <div className="action-row">
-                            {canAdjust && (
-                              <button
-                                className="outline"
-                                disabled={busy || !comment.trim()}
-                                onClick={() => act("adjust")}
-                              >
-                                登记金额调整
-                              </button>
-                            )}
-                            {canReview && (
-                              <button
-                                className="outline"
-                                disabled={busy || !comment.trim()}
-                                onClick={() => act("approve")}
-                              >
-                                通过补贴审核
-                              </button>
-                            )}
-                            {canReview && (
-                              <button
-                                className="outline"
-                                disabled={busy || !comment.trim()}
-                                onClick={() => act("reject")}
-                              >
-                                驳回补贴申请
-                              </button>
-                            )}
-                          </div>
-                        </>
-                      ) : (
-                        canDisburse && (
-                          <button
-                            className="outline"
-                            disabled={busy || !comment.trim()}
-                            onClick={() => act("record_disbursement")}
-                          >
-                            登记发放状态（不付款）
-                          </button>
-                        )
-                      )}
-                    </>
+                  {canSubmit && detail.status === "draft" && (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || !evidenceReady}
+                      onClick={() => act("submit")}
+                    >
+                      提交补贴审核
+                    </button>
                   )}
-                {["disbursed", "withdrawn", "rejected"].includes(
-                  detail.status,
-                ) && <p className="muted">记录已归档，历史依据保留。</p>}
-              </div>
-            </div>
+                </>
+              }
+              editor={
+                detail.status === "draft" ? (
+                  <SubsidyEvidence
+                    key={`editor-${detail.id}`}
+                    claim={detail}
+                    csrf={csrf}
+                    canEdit={canEdit}
+                    canMaterials={canMaterials}
+                    parentBusy={operationBusy || batchOpen || batchBusy}
+                    onDirty={setEvidenceDirty}
+                    onBusy={setEvidenceBusy}
+                    onReady={setEvidenceReady}
+                    onUpdated={async () => {
+                      const current = await api.detail(detail.id);
+                      setDetail(current);
+                      await queue.reload();
+                      onChanged();
+                    }}
+                  />
+                ) : undefined
+              }
+              evidence={
+                <>
+                  {detail.status !== "draft" && (
+                    <SubsidyEvidence
+                      key={`evidence-${detail.id}`}
+                      claim={detail}
+                      csrf={csrf}
+                      canEdit={false}
+                      canMaterials={false}
+                      parentBusy={operationBusy || batchOpen || batchBusy}
+                      onDirty={setEvidenceDirty}
+                      onBusy={setEvidenceBusy}
+                      onReady={setEvidenceReady}
+                      onUpdated={async () => setDetail(await api.detail(detail.id))}
+                    />
+                  )}
+                  {detail.snapshot?.device_calculation && (
+                    <SubsidyDeviceCalculation
+                      key={`devices-${detail.id}`}
+                      claimId={detail.id}
+                      reviewed={["approved", "rejected", "disbursed"].includes(detail.status)}
+                      calculation={detail.snapshot.device_calculation}
+                    />
+                  )}
+                  {!detail.snapshot?.device_calculation && detail.snapshot?.details && (
+                    <div className="table-wrap">
+                      <table aria-label="按日电量核算明细">
+                        <thead>
+                          <tr>
+                            <th>日期</th>
+                            <th>电量（度）</th>
+                            <th>单价（元/度）</th>
+                            <th>金额（元）</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detail.snapshot.details.map((d) => (
+                            <tr key={d.energy_id}>
+                              <td>{d.day}</td>
+                              <td>{d.kwh}</td>
+                              <td>{d.rate}</td>
+                              <td>{d.amount}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              }
+            />
           </div>
         )}
       </section>

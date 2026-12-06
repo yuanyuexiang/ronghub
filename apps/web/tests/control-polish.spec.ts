@@ -47,7 +47,7 @@ test("material picker keeps native keyboard selection, removal, reselect and loc
     buffer: Buffer.from("invalid"),
   });
   await expect(
-    page.getByRole("alert").filter({ hasText: "请选择非空ZIP" }),
+    page.getByRole("alert").filter({ hasText: "请选择非空" }),
   ).toBeVisible();
   await expect(file).toHaveValue("");
   await expect(card.getByText("未选择", { exact: true })).toBeVisible();

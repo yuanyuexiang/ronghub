@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
-import { StationObservations } from "./station-observations";
+import { EnergyHistory, StationFlow } from "./station-observations";
 import { DeviceInventory } from "./device-inventory";
 import { businessStates, stationTypes } from "./station-map-types";
 
@@ -87,7 +87,10 @@ export function StationDetail({
     setStation(null);
     typedApi
       .GET("/api/v1/stations/{station_id}", {
-        params: { path: { station_id: stationId } },
+        params: {
+          path: { station_id: stationId },
+          query: { include_connector_snapshot: true },
+        },
         signal: controller.signal,
         cache: "no-store",
       })
@@ -131,6 +134,13 @@ export function StationDetail({
     return () => controller.abort();
   }, [station?.operator_id]);
   const f = station?.facilities;
+  const tabs: [string, string][] = [
+    ["basic", "基本信息"],
+    ["devices", "设备信息"],
+    ...(canFlow ? ([["flow", "接入与流转记录"]] as [string, string][]) : []),
+    ...(canHistory ? ([["energy", "历史电量"]] as [string, string][]) : []),
+  ];
+  const hiddenContact = "当前岗位未授权查看";
   return (
     <dialog
       ref={dialog}
@@ -138,13 +148,31 @@ export function StationDetail({
       onCancel={onClose}
       aria-labelledby="station-detail-title"
     >
-      <div className="panel-title">
+      <div className="panel-title station-detail-head">
         <div>
-          <h2 id="station-detail-title">{station?.name || "场站与设备详情"}</h2>
+          <h2 id="station-detail-title">
+            {station?.name || "场站与设备详情"}
+            {station && (
+              <span className="station-detail-tags">
+                {station.status === "pending" ? (
+                  <em className="amber">未接入</em>
+                ) : (
+                  <em className="green">已接入</em>
+                )}
+                {["accepted", "operating", "decommissioned"].includes(station.status) ? (
+                  <em className="green">已验收</em>
+                ) : (
+                  <em className="amber">未验收</em>
+                )}
+                {station.status === "decommissioned" && <em className="red">已核销</em>}
+                {station.status === "operating" && <em className="blue">{businessStates.operating}</em>}
+              </span>
+            )}
+          </h2>
           <p>{station?.address || "正在读取场站信息"}</p>
         </div>
-        <button className="outline" onClick={onClose}>
-          关闭详情
+        <button type="button" className="outline" aria-label="关闭详情" onClick={onClose}>
+          返回
         </button>
       </div>
       {loading ? (
@@ -159,23 +187,8 @@ export function StationDetail({
         station &&
         f && (
           <div className="station-detail-body">
-            <div className="station-detail-summary">
-              <span className="tag">
-                {businessStates[station.status] || station.status}
-              </span>
-              <span>
-                {stationTypes[station.station_type] || station.station_type}
-              </span>
-              <span>台账额定总功率 {station.power_kw} kW</span>
-            </div>
-            <nav className="record-tabs" aria-label="场站详情分区">
-              {[
-                ["basic", "基本信息"],
-                ["devices", "设备信息"],
-                ...(canHistory || canFlow
-                  ? [["observations", "历史与流转"]]
-                  : []),
-              ].map(([key, label]) => (
+            <nav className="record-tabs station-detail-tabs" aria-label="场站详情分区">
+              {tabs.map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
@@ -186,54 +199,58 @@ export function StationDetail({
                 </button>
               ))}
             </nav>
-            <div
-              className="record-pane station-basic-sections"
-              hidden={tab !== "basic"}
-            >
-              <section aria-label="场站基本资料">
-                <h3>基本资料</h3>
+            <div className="record-pane station-basic-sections" hidden={tab !== "basic"}>
+              <section className="station-info-block" aria-label="场站基本资料">
+                <h3>场站信息</h3>
                 <dl className="station-facts">
-                  <Item name="所属运营商">
-                    {operatorName ?? "未读取到名称"}
+                  <Item name="场站编码">{station.external_id}</Item>
+                  <Item name="场站种类">
+                    {stationTypes[station.station_type] || station.station_type}
                   </Item>
-                  <Item name="来源场站编码">{station.external_id}</Item>
-                  <Item name="来源 / 同步时间">
-                    {station.source} · {timestamp(station.synced_at)}
-                    （北京时间）
-                  </Item>
-                  <Item name="所在区域">{station.district}</Item>
-                  <Item name="全省唯一备案号">{display(f.filing_code)}</Item>
-                  <Item name="用途">{display(station.usage_type)}</Item>
-                  <Item name="建设场所">
-                    {display(station.construction_site)}
-                  </Item>
-                  <Item name="来源站点状态">{display(station.site_state)}</Item>
-                  <Item name="来源接入状态">
-                    {display(station.source_sync_state)}
-                  </Item>
-                  <Item name="经纬度 / 坐标系">
+                  <Item name="区域">{station.district}</Item>
+                  <Item name="详细地址">{station.address}</Item>
+                  <Item name="经纬度">
                     {station.longitude == null || station.latitude == null
                       ? "来源未提供"
-                      : `${station.longitude}, ${station.latitude} / ${station.coordinate_system.toUpperCase()}${station.location_is_demo ? "（演示坐标）" : ""}`}
+                      : `E ${station.longitude}, N ${station.latitude}（${station.coordinate_system.toUpperCase()}${station.location_is_demo ? "，演示坐标" : ""}）`}
                   </Item>
-                  <Item name="来源首次上报时间">
-                    {timestamp(station.source_first_reported_at)}
+                  <Item name="场站类型">{display(station.usage_type)}</Item>
+                  <Item name="建设场所">{display(station.construction_site)}</Item>
+                  <Item name="车位数量">
+                    {f.parking_spaces == null ? "来源未提供" : `${f.parking_spaces} 个`}
                   </Item>
-                  <Item name="来源首次接入时间">
-                    {timestamp(station.source_first_connected_at)}
+                  <Item name="全省唯一备案号">{display(f.filing_code)}</Item>
+                  <Item name="所属运营商">{operatorName ?? "未读取到名称"}</Item>
+                  <Item name="站点照片">来源未推送</Item>
+                  <Item name="数据来源">
+                    {station.source} · 同步于 {timestamp(station.synced_at)}
                   </Item>
                 </dl>
               </section>
-              <section aria-label="场站供电配套">
-                <h3>供电配套</h3>
+              <section className="station-info-block" aria-label="场站运营与停车">
+                <h3>运营信息</h3>
                 <dl className="station-facts">
-                  <Item name="供电类型">{display(f.supply_type)}</Item>
-                  <Item name="电费类型">{display(f.electricity_tariff)}</Item>
-                  <Item name="报装电源容量">
-                    {f.supply_capacity == null
-                      ? "来源未提供"
-                      : `${f.supply_capacity} ${f.supply_capacity_unit === "unknown" ? "（来源未注明单位）" : f.supply_capacity_unit}`}
+                  <Item name="正式投运时间">{display(f.commissioned_on)}</Item>
+                  <Item name="站点状态">{display(station.site_state)}</Item>
+                </dl>
+                <dl className="station-facts" aria-label="场站联系方式">
+                  <Item name="联系人">
+                    {station.contact_accessible ? display(station.contact?.name) : hiddenContact}
                   </Item>
+                  <Item name="联系电话">
+                    {station.contact_accessible ? display(station.contact?.phone) : hiddenContact}
+                  </Item>
+                </dl>
+                <dl className="station-facts">
+                  <Item name="停车费类型">{display(f.parking_fee_type)}</Item>
+                  <Item name="停车费描述">{display(f.parking_fee_description)}</Item>
+                  <Item name="开放时间">{display(f.business_hours)}</Item>
+                  <Item name="来源接入状态">{display(station.source_sync_state)}</Item>
+                </dl>
+              </section>
+              <section className="station-info-block" aria-label="场站供电配套">
+                <h3>供电信息</h3>
+                <dl className="station-facts">
                   <Item name="是否独立报装">
                     {f.independent_connection == null
                       ? "来源未提供"
@@ -241,49 +258,34 @@ export function StationDetail({
                         ? "是"
                         : "否"}
                   </Item>
-                </dl>
-              </section>
-              <section aria-label="场站运营与停车">
-                <h3>运营与停车</h3>
-                <dl className="station-facts">
-                  <Item name="正式投运日期（来源）">
-                    {display(f.commissioned_on)}
-                  </Item>
-                  <Item name="营业时间">{display(f.business_hours)}</Item>
-                  <Item name="车位数量">
-                    {f.parking_spaces == null
+                  <Item name="报装电源容量">
+                    {f.supply_capacity == null
                       ? "来源未提供"
-                      : `${f.parking_spaces} 个`}
+                      : `${f.supply_capacity} ${f.supply_capacity_unit === "unknown" ? "（来源未注明单位）" : f.supply_capacity_unit}`}
                   </Item>
-                  <Item name="停车费类型">{display(f.parking_fee_type)}</Item>
-                  <Item name="停车费描述">
-                    {display(f.parking_fee_description)}
-                  </Item>
+                  <Item name="站点额定总功率">{station.power_kw} kW</Item>
+                  <Item name="供电类型">{display(f.supply_type)}</Item>
+                  <Item name="电费类型">{display(f.electricity_tariff)}</Item>
                 </dl>
               </section>
-              <section aria-label="场站联系方式">
-                <h3>联系方式</h3>
-                {station.contact_accessible ? (
-                  <dl className="station-facts">
-                    <Item name="联系人">{display(station.contact?.name)}</Item>
-                    <Item name="联系电话">
-                      {display(station.contact?.phone)}
-                    </Item>
-                  </dl>
-                ) : (
-                  <p className="muted">当前岗位未授权查看场站联系人。</p>
-                )}
-              </section>
-            </div>
-            <div className="record-pane" hidden={tab !== "observations"}>
-              <StationObservations
-                key={`observations-${stationId}`}
-                stationId={stationId}
-              />
             </div>
             <div className="record-pane" hidden={tab !== "devices"}>
-              <DeviceInventory key={stationId} stationId={stationId} />
+              <DeviceInventory
+                key={stationId}
+                stationId={stationId}
+                snapshot={station.connector_snapshot ?? null}
+              />
             </div>
+            {canFlow && tab === "flow" && (
+              <div className="record-pane">
+                <StationFlow key={`flow-${stationId}`} stationId={stationId} />
+              </div>
+            )}
+            {canHistory && tab === "energy" && (
+              <div className="record-pane">
+                <EnergyHistory key={`energy-${stationId}`} stationId={stationId} />
+              </div>
+            )}
           </div>
         )
       )}

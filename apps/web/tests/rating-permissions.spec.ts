@@ -104,6 +104,7 @@ test("association review and publication can be assigned to different staff", as
     ).toHaveCount(0);
     await review.getByLabel("复核-service", { exact: true }).fill("95");
     await review.getByLabel("复核-safety", { exact: true }).fill("95");
+    await review.getByRole("button", { name: "汇总评分", exact: true }).click();
     await review
       .getByLabel("评审意见", { exact: true })
       .fill("已核验证据，交由公示岗位发布");
@@ -139,6 +140,10 @@ test("association review and publication can be assigned to different staff", as
     await expect(
       publish.getByRole("button", { name: "新增指标", exact: true }),
     ).toHaveCount(0);
+    await expect(
+      publish.getByRole("button", { name: "汇总评分", exact: true }),
+    ).toHaveCount(0);
+    await publish.getByRole("button", { name: "发布公示", exact: true }).click();
     await publish
       .getByLabel("评审意见", { exact: true })
       .fill("复核结果确认，按显式有效期公示");
@@ -161,6 +166,9 @@ test("association review and publication can be assigned to different staff", as
         }),
       }),
     ).toContainText("已公示");
+    await expect(
+      publish.getByRole("button", { name: "摘牌办理", exact: true }),
+    ).toHaveCount(0);
     await expect(
       publish.getByRole("button", { name: "摘牌并留存记录", exact: true }),
     ).toHaveCount(0);

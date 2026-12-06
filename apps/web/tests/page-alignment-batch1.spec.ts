@@ -43,7 +43,7 @@ const clean = (id: number) =>
     { cwd: "../server", stdio: "pipe" },
   );
 
-import { pickStation } from "./station";
+import { chooseRatingStandard, pickStation } from "./station";
 
 test("regulator process and both station result workspaces show actual events, profiles and daily metrics", async ({
   browser,
@@ -235,9 +235,14 @@ test("regulator process and both station result workspaces show actual events, p
         await card
           .getByRole("button", { name: "摘牌办理", exact: true })
           .click();
+        await page
+          .getByLabel("星级申报详情")
+          .getByRole("button", { name: "摘牌办理", exact: true })
+          .click();
         await expect(
           page.getByRole("button", { name: "摘牌并留存记录", exact: true }),
         ).toBeVisible();
+        await page.getByRole("button", { name: "取消", exact: true }).click();
         await page
           .getByRole("button", { name: "关闭评价详情", exact: true })
           .click();
@@ -392,7 +397,7 @@ test("operator finalized ledger excludes pending applications, exports applied f
       ledger.getByRole("row").filter({ hasText: `SUB-${cid}` }),
     ).toHaveCount(1);
     await expect(ledger).not.toContainText(`SUB-${fixture.claim_ids[1]}`);
-    await expect(ledger).toContainText("已登记发放");
+    await expect(ledger).toContainText("已发放");
     await op
       .getByLabel("补贴台账名称", { exact: true })
       .fill("unapplied-draft");
@@ -419,11 +424,11 @@ test("operator finalized ledger excludes pending applications, exports applied f
       `SUB-${cid}-补贴明细.csv`,
     );
     await detail.getByRole("button", { name: "订单明细", exact: true }).click();
-    const orders = op.getByRole("region", { name: "订单明细", exact: true });
+    const orders = op.getByRole("dialog", { name: "订单明细", exact: true });
     await expect(orders).toContainText("当前无补贴与订单的逐笔关联");
     await expect(orders).toContainText("该场站在此核算周期内暂无源报订单");
     await orders
-      .getByRole("button", { name: "返回补贴明细", exact: true })
+      .getByRole("button", { name: "关闭订单明细", exact: true })
       .click();
     await detail
       .getByRole("button", { name: "查看申请核算依据", exact: true })
@@ -516,9 +521,7 @@ test("operator submits the material form directly and finds the same application
         item.code === "DEMO-RATING" && item.version === 1,
     );
     expect(standard).toBeDefined();
-    await page
-      .getByLabel("评星标准", { exact: true })
-      .selectOption(String(standard.id));
+    await chooseRatingStandard(page, String(standard.id));
     await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
       name: "direct-site-plan.zip",
       mimeType: "application/zip",

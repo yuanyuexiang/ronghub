@@ -1,10 +1,12 @@
 "use client";
+import { trimDecimal } from "../lib/decimal-text";
 
 import { useEffect, useState } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { useRecordFocus } from "./use-record-focus";
+import { Pager, RowLink } from "./list-kit";
 
 type LedgerRecord = ApiSchemas["LedgerItem"];
 
@@ -78,11 +80,11 @@ export function SubsidyLedgerDetail({
     return () => controller.abort();
   }, [claimId, showOrders, canOrders, page, revision]);
 
-  async function download() {
+  async function download(ordersExport: boolean) {
     setExporting(true);
     setExportError("");
     try {
-      const path = showOrders
+      const path = ordersExport
         ? "/api/v1/subsidy/ledger/{claim_id}/orders/export"
         : "/api/v1/subsidy/ledger/{claim_id}/export";
       const { data, error } = await typedApi.GET(path, {
@@ -94,7 +96,7 @@ export function SubsidyLedgerDetail({
       const url = URL.createObjectURL(data);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `SUB-${claimId}-${showOrders ? "参考订单" : "补贴明细"}.csv`;
+      anchor.download = `SUB-${claimId}-${ordersExport ? "参考订单" : "补贴明细"}.csv`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) {
@@ -108,207 +110,199 @@ export function SubsidyLedgerDetail({
     <section
       ref={workspaceRef}
       className="panel record-detail ledger-detail"
-      aria-label={showOrders ? "订单明细" : "补贴明细"}
+      aria-label="补贴明细"
     >
       <div className="panel-title">
         <div>
-          <h2>{showOrders ? "订单明细" : "补贴明细"}</h2>
+          <h2>补贴明细</h2>
           <p>
-            SUB-{record.id} · {record.station_name} · {record.start_date} 至{" "}
-            {record.end_date}
+            SUB-{record.id} · {record.station_name}
           </p>
         </div>
-        <div className="action-row">
-          {canExport && (!showOrders || canExportOrders) && (
-            <button
-              className="outline"
-              disabled={exporting || (showOrders && (loading || !orders))}
-              onClick={() => void download()}
-            >
-              {showOrders ? "导出参考订单" : "导出补贴明细"}
-            </button>
-          )}
-          <button
-            className="outline"
-            onClick={showOrders ? () => setShowOrders(false) : onBack}
-          >
-            {showOrders ? "返回补贴明细" : "返回补贴台账"}
-          </button>
-        </div>
+        <button type="button" className="outline" aria-label="返回补贴台账" onClick={onBack}>
+          返回
+        </button>
       </div>
-      {exportError && (
+      <dl className="review-facts ledger-facts">
+        <div>
+          <dt>补贴年度</dt>
+          <dd>{record.application_year ?? "未留存"}</dd>
+        </div>
+        <div>
+          <dt>补贴生成时间</dt>
+          <dd>{localTime(record.approved_at)}</dd>
+        </div>
+        <div>
+          <dt>汇算补贴金额</dt>
+          <dd>{record.base_amount} 元</dd>
+        </div>
+        <div>
+          <dt>实际补贴金额</dt>
+          <dd>{record.adjusted_amount} 元</dd>
+        </div>
+        <div>
+          <dt>补贴周期</dt>
+          <dd>
+            {record.start_date} ~ {record.end_date}
+          </dd>
+        </div>
+        <div>
+          <dt>发放确认时间</dt>
+          <dd>{record.recorded_disbursement_at ? localTime(record.recorded_disbursement_at) : "待发放"}</dd>
+        </div>
+      </dl>
+      {exportError && !showOrders && (
         <p className="error inline-note" role="alert">
           {exportError}
         </p>
       )}
-      {showOrders ? (
-        <>
-          <p className="inline-note">
-            {orders?.notice ??
-              "以下按场站和核算周期查询源报订单，仅供核对。当前记录无逐笔订单关联。"}
-          </p>
-          {loading && (
-            <p className="empty" role="status">
-              正在读取参考订单…
-            </p>
-          )}
-          {error && (
-            <p className="error inline-note" role="alert">
-              {error}
-            </p>
-          )}
-          {!loading && orders && (
-            <>
-              {orders.items.length ? (
-                <div
-                  className="table-wrap"
-                  role="region"
-                  aria-label="参考订单列表，可横向滚动"
-                  tabIndex={0}
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        {[
-                          "订单号",
-                          "充电量（度）",
-                          "场站名称",
-                          "源桩编码",
-                          "终端编码",
-                          "开始时间（北京）",
-                          "订单状态",
-                        ].map((label) => (
-                          <th scope="col" key={label}>
-                            {label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orders.items.map((order) => (
-                        <tr key={order.id}>
-                          <td>
-                            {order.external_id}
-                            <small>
-                              {order.source} · {order.is_demo ? "演示" : "源报"}
-                            </small>
-                          </td>
-                          <td className="numeric-cell">
-                            {order.kwh ?? "未上报"}
-                          </td>
-                          <td>{order.station_name}</td>
-                          <td>{order.equipment_external_id ?? "未上报"}</td>
-                          <td>{order.connector_external_id ?? "未上报"}</td>
-                          <td>{localTime(order.started_at)}</td>
-                          <td>{orderStatus[order.status] ?? "未知"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="empty">该场站在此核算周期内暂无源报订单</p>
-              )}
-              <div className="publication-pagination">
-                <button
-                  className="outline"
-                  disabled={page <= 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  订单上一页
-                </button>
-                <span>
-                  第{page}页 · 共{orders.total}条
-                </span>
-                <button
-                  className="outline"
-                  disabled={page * orders.page_size >= orders.total}
-                  onClick={() => setPage(page + 1)}
-                >
-                  订单下一页
-                </button>
-              </div>
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <dl className="station-facts claim-summary">
-            <div>
-              <dt>申请年度</dt>
-              <dd>{record.application_year ?? "未留存"}</dd>
-            </div>
-            <div>
-              <dt>补贴生成时间</dt>
-              <dd>{localTime(record.generated_at)}</dd>
-            </div>
-            <div>
-              <dt>核定时间</dt>
-              <dd>{localTime(record.approved_at)}</dd>
-            </div>
-            <div>
-              <dt>发放登记时间</dt>
-              <dd>{localTime(record.recorded_disbursement_at)}</dd>
-            </div>
-          </dl>
-          <div
-            className="table-wrap"
-            role="region"
-            aria-label="场站补贴明细，可横向滚动"
-            tabIndex={0}
+      <div className="ledger-toolbar">
+        {canExport && (
+          <button
+            type="button"
+            className="primary"
+            aria-label="导出补贴明细"
+            disabled={exporting}
+            onClick={() => void download(false)}
           >
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    "场站名称",
-                    "核算电量（度）",
-                    "汇算补贴（元）",
-                    "核定补贴（元）",
-                    "操作",
-                  ].map((label) => (
-                    <th scope="col" key={label}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>
-                    {record.station_name}
-                    <small>{record.operator_name}</small>
-                  </td>
-                  <td className="numeric-cell">{record.total_kwh}</td>
-                  <td className="numeric-cell">{record.base_amount}</td>
-                  <td className="numeric-cell">{record.adjusted_amount}</td>
-                  <td>
-                    <div className="action-row">
-                      {canOrders && (
-                        <button
-                          className="outline"
-                          onClick={() => setShowOrders(true)}
-                        >
-                          订单明细
-                        </button>
-                      )}
-                      <button
-                        className="outline"
-                        disabled={busy}
-                        onClick={onOpenApplication}
-                      >
-                        查看申请核算依据
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            导出
+          </button>
+        )}
+      </div>
+      <div className="table-wrap" role="region" aria-label="场站补贴明细，可横向滚动" tabIndex={0}>
+        <table className="aligned-records fit-table">
+          <thead>
+            <tr>
+              {["序号", "场站名称", "充电量（度）", "汇算补贴金额（元）", "实际补贴金额（元）", "操作"].map(
+                (label) => (
+                  <th scope="col" key={label}>
+                    {label}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td>{record.station_name}</td>
+              <td className="numeric-cell">{trimDecimal(record.total_kwh)}</td>
+              <td className="numeric-cell">{record.base_amount}</td>
+              <td className="numeric-cell">{record.adjusted_amount}</td>
+              <td>
+                <div className="row-links">
+                  {canOrders && (
+                    <RowLink onClick={() => setShowOrders(true)}>订单明细</RowLink>
+                  )}
+                  <RowLink disabled={busy} onClick={onOpenApplication}>
+                    查看申请核算依据
+                  </RowLink>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {showOrders && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal registration-dialog review-dialog wide ledger-orders"
+            role="dialog"
+            aria-modal="true"
+            aria-label="订单明细"
+          >
+            <div className="ledger-orders-head">
+              <h3>订单明细</h3>
+              <button
+                type="button"
+                className="outline"
+                aria-label="关闭订单明细"
+                onClick={() => setShowOrders(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="ledger-toolbar">
+              {canExport && canExportOrders && (
+                <button
+                  type="button"
+                  className="primary"
+                  aria-label="导出参考订单"
+                  disabled={exporting || loading || !orders}
+                  onClick={() => void download(true)}
+                >
+                  导出
+                </button>
+              )}
+              <span className="muted">
+                {orders?.notice ??
+                  "按场站和核算周期查询源报订单，仅供核对。当前无补贴与订单的逐笔关联。"}
+              </span>
+            </div>
+            {exportError && (
+              <p className="error" role="alert">
+                {exportError}
+              </p>
+            )}
+            {loading && !orders && (
+              <p className="empty" role="status">
+                正在读取订单…
+              </p>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            {orders && (
+              <>
+                {orders.items.length ? (
+                  <div className="table-wrap" role="region" aria-label="参考订单列表，可横向滚动" tabIndex={0}>
+                    <table className="aligned-records">
+                      <thead>
+                        <tr>
+                          {["序号", "订单号", "充电量（度）", "电站名称", "终端编码"].map((label) => (
+                            <th scope="col" key={label}>
+                              {label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orders.items.map((order, index) => (
+                          <tr key={order.id}>
+                            <td>{(orders.page - 1) * orders.page_size + index + 1}</td>
+                            <td>
+                              {order.external_id}
+                              <small>
+                                {order.source} · {order.is_demo ? "演示" : "源报"} ·{" "}
+                                {orderStatus[order.status] ?? "未知"}
+                              </small>
+                            </td>
+                            <td className="numeric-cell">{trimDecimal(order.kwh) ?? "未上报"}</td>
+                            <td>{order.station_name}</td>
+                            <td>{order.connector_external_id ?? "未上报"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="empty">该场站在此核算周期内暂无源报订单</p>
+                )}
+                <Pager
+                  page={orders.page}
+                  pageSize={orders.page_size}
+                  total={orders.total}
+                  busy={loading}
+                  onPage={setPage}
+                  prevLabel="订单上一页"
+                  nextLabel="订单下一页"
+                />
+              </>
+            )}
           </div>
-          <p className="inline-note">
-            核定金额与发放登记供台账核对。资金实际到账时间未留存。
-          </p>
-        </>
+        </div>
       )}
     </section>
   );

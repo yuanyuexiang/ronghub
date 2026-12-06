@@ -83,9 +83,10 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
         exact: true,
       }),
     ).toBeVisible();
-    await expect(
-      op.getByRole("heading", { name: "地图演示设备 60.00 kW", exact: true }),
-    ).toBeVisible();
+    // Device cards follow prototype UJedq2lyf: 设备名称 / 总功率 in the card head.
+    const mapDevice = op.getByRole("article", { name: /^设备 / }).first();
+    await expect(mapDevice).toContainText("地图演示设备");
+    await expect(mapDevice).toContainText("60.00 kW");
     await expect(op.getByText(/已观察 1 \/ 台账 1 个接口/)).toBeVisible();
     await op.getByLabel("地图运行快照").selectOption("available");
     await op

@@ -109,7 +109,10 @@ test("regulator login, station search, durable sync view and logout", async ({
     page.getByRole("dialog").getByText("演示直流设备"),
   ).toBeVisible();
   await expect(
-    page.getByRole("dialog").getByText("充电中", { exact: true }),
+    page
+      .getByRole("dialog")
+      .getByRole("cell", { name: "充电中", exact: true })
+      .first(),
   ).toBeVisible();
   await page.getByRole("button", { name: "关闭详情", exact: true }).click();
   await page.getByRole("button", { name: "退出登录" }).click();

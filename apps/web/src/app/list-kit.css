@@ -2422,3 +2422,929 @@ body .workspace main.content .reply-facts dd {
 body .workspace main.content .content-deliveries {
   margin: 12px 0;
 }
+
+/* Association rating declaration detail (prototype FVQsAcwxG 申报明细). */
+body .workspace main.content .rating-declaration-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px 24px 24px;
+}
+body .workspace main.content .rating-declaration-body > .rating-station-card {
+  margin: 0;
+}
+body .workspace main.content .rating-station-card.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 0 24px;
+}
+body .workspace main.content .rating-station-card.with-aside > * {
+  grid-column: 1;
+}
+body .workspace main.content .rating-station-card.with-aside > .rating-station-aside {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+body .workspace main.content .rating-total {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 12px;
+  border-radius: 10px;
+  background: #eef4ff;
+  color: var(--civic-primary, #245fcc);
+}
+body .workspace main.content .rating-total strong {
+  font-size: 34px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+body .workspace main.content .rating-total small {
+  color: #4d5f78;
+  font-size: 13px;
+}
+body .workspace main.content .rating-category > h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+body .workspace main.content .rating-category > h3 .rating-weight {
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #e6eefb;
+  color: #2d5cab;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+body .workspace main.content .rating-category > h3 small {
+  margin-left: auto;
+  color: #4d5f78;
+  font-size: 13px;
+  font-weight: 500;
+}
+body .workspace main.content .rating-category > .table-wrap {
+  margin: 0;
+  border: 0;
+}
+body .workspace main.content .rating-score-input {
+  width: 110px;
+}
+body .workspace main.content .rating-declaration-record {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+body .workspace main.content .rating-declaration-record h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+body .workspace main.content .rating-summary-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  body .workspace main.content .rating-station-card.with-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .workspace main.content .rating-station-card.with-aside > .rating-station-aside {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* Station detail (prototype 99Bx6B1ll 基本信息 / UJedq2lyf 设备信息 / uRajUvCY3 接入与流转记录;
+   regulator QmcuKbg20 / Z9Cq8ESxb share the layout). */
+body .station-dialog.station-detail-workspace > .panel-title {
+  padding: 16px max(24px, calc((100vw - 1280px) / 2));
+  border-bottom: 1px solid #e3e9f1;
+  background: #fff;
+  color: #1d2b3f;
+}
+body .station-dialog.station-detail-workspace > .panel-title h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: #1d2b3f;
+  font-size: 18px;
+}
+body .station-dialog.station-detail-workspace > .panel-title p {
+  margin: 6px 0 0;
+  color: #66768b;
+  font-size: 13px;
+}
+body .station-dialog.station-detail-workspace > .panel-title > button {
+  background: #fff;
+  color: #40516b;
+}
+body .station-detail-workspace .station-detail-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body .station-detail-workspace .station-detail-tags em,
+body .station-detail-workspace .terminal-state {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+body .station-detail-workspace :is(.station-detail-tags em, .terminal-state).green {
+  background: #e8f7ee;
+  color: #1f8a4c;
+}
+body .station-detail-workspace :is(.station-detail-tags em, .terminal-state).amber {
+  background: #fff4e5;
+  color: #b25e09;
+}
+body .station-detail-workspace :is(.station-detail-tags em, .terminal-state).red {
+  background: #fdecea;
+  color: #b42318;
+}
+body .station-detail-workspace :is(.station-detail-tags em, .terminal-state).blue {
+  background: #eaf1ff;
+  color: #2f5fd0;
+}
+body .station-detail-workspace .terminal-state.grey {
+  background: #eef1f5;
+  color: #5c6b7f;
+}
+body .station-detail-workspace .station-detail-tabs {
+  margin-bottom: 16px;
+}
+body .station-detail-workspace .station-basic-sections,
+body .station-detail-workspace .station-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+body .station-detail-workspace .station-basic-sections > section.station-info-block,
+body .station-detail-workspace .station-info-block {
+  margin: 0;
+  padding: 0 0 8px;
+  overflow: hidden;
+  border: 1px solid #e3e9f1;
+  border-radius: 8px;
+  background: #fff;
+}
+body .station-detail-workspace .station-info-block > h3 {
+  margin: 0 0 6px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e3e9f1;
+  background: #f4f7fb;
+  color: #26466a;
+  font-size: 14px;
+}
+body .station-detail-workspace .station-info-block > .station-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  padding: 0 20px;
+}
+body .station-detail-workspace .station-info-block .station-facts > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 0;
+}
+body .station-detail-workspace .station-info-block .station-facts dt {
+  margin: 0;
+  color: #66768b;
+  font-size: 13px;
+}
+body .station-detail-workspace .station-info-block > :is(p, .station-history-table, .pager, button) {
+  margin: 8px 20px;
+}
+body .station-detail-workspace .station-flow-actions-block > .station-flow-actions {
+  padding: 0 20px;
+}
+body .station-detail-workspace .device-overview {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 16px;
+}
+body .station-detail-workspace .device-overview-card {
+  padding: 16px 20px;
+  border: 1px solid #e3e9f1;
+  border-radius: 8px;
+  background: #f8fafd;
+}
+body .station-detail-workspace .device-overview-card h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+body .station-detail-workspace .device-overview-card p {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+body .station-detail-workspace .device-overview-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+body .station-detail-workspace .device-overview-values > div {
+  display: grid;
+  gap: 2px;
+  min-width: 52px;
+}
+body .station-detail-workspace .device-overview-values strong {
+  color: #2f6bff;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+body .station-detail-workspace .device-overview-values span {
+  color: #66768b;
+  font-size: 12px;
+}
+body .station-detail-workspace .device-overview-values .tone-green strong { color: #18a058; }
+body .station-detail-workspace .device-overview-values .tone-grey strong { color: #7a8699; }
+body .station-detail-workspace .device-overview-values .tone-red strong { color: #e5484d; }
+body .station-detail-workspace .device-overview-values .tone-amber strong { color: #d48806; }
+body .station-detail-workspace .device-overview-values .tone-teal strong { color: #13a8a8; }
+body .station-detail-workspace .device-inventory .device-query {
+  margin: 18px 0 6px;
+}
+body .station-detail-workspace .device-query-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+body .station-detail-workspace .device-query-actions button {
+  white-space: nowrap;
+}
+body .station-detail-workspace .inventory-device {
+  margin: 12px 0;
+  padding: 14px 18px 16px;
+}
+body .station-detail-workspace .device-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed #cfdcf0;
+}
+body .station-detail-workspace .device-card-head dl {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+}
+body .station-detail-workspace .device-card-head dl > div {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  font-size: 13px;
+}
+body .station-detail-workspace .device-card-head dt {
+  flex: none;
+  color: #66768b;
+}
+body .station-detail-workspace .device-card-head dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.refined-workspace .station-detail-workspace .station-detail-body button.device-more {
+  flex: none;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #2f5fd0;
+}
+body .station-detail-workspace .device-terminal-table {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  body .station-detail-workspace .device-overview,
+  body .station-detail-workspace .station-info-block > .station-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .station-detail-workspace .device-card-head dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  body .station-detail-workspace .station-info-block .station-facts > div {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  body .station-detail-workspace .device-card-head dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Operator subsidy application create (prototype o5PrqKuq7X). */
+body .workspace main.content .annual-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px 24px 24px;
+}
+body .workspace main.content .annual-body > .annual-confirm {
+  margin: 0;
+  border-color: #c9d9f5;
+  background: #f5f9ff;
+}
+body .workspace main.content .annual-body > .annual-confirm h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+body .workspace main.content .annual-body > .annual-confirm p {
+  margin: 4px 0;
+}
+body .workspace main.content .annual-body > .review-block.annual-selected {
+  margin: 0;
+  padding: 0;
+  background: #fff;
+}
+body .workspace main.content .annual-fields {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px 18px;
+}
+body .workspace main.content .annual-fields > label {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 560px);
+  gap: 16px;
+  align-items: start;
+  margin: 0;
+  font-size: 13px;
+}
+body .workspace main.content .annual-fields > label > span:first-child {
+  padding-top: 8px;
+  color: #4d5f78;
+  text-align: right;
+}
+body .workspace main.content .annual-field-value {
+  display: grid;
+  gap: 6px;
+}
+body .workspace main.content .annual-field-value small {
+  color: #6b7c92;
+  font-size: 12px;
+}
+body .workspace main.content .annual-field-value input[type="number"] {
+  max-width: 160px;
+}
+body .workspace main.content .annual-field-value textarea {
+  min-height: 88px;
+}
+body .workspace main.content .annual-selected-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 6px;
+}
+body .workspace main.content .annual-selected-head strong {
+  font-size: 14px;
+}
+body .workspace main.content .annual-selected-head button {
+  min-height: 30px;
+  padding: 4px 10px;
+}
+body .workspace main.content .annual-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 0;
+  padding: 8px 20px 18px;
+  list-style: none;
+}
+body .workspace main.content .annual-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  border: 1px solid #cddcf3;
+  border-radius: 6px;
+  background: #f3f7ff;
+  color: #2d5cab;
+  font-size: 13px;
+}
+body.refined-workspace .workspace main.content .annual-chips li button {
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #6b7c92;
+  font-size: 15px;
+  line-height: 1;
+}
+body.refined-workspace .workspace main.content .annual-chips li button:not(:disabled):hover {
+  background: none;
+  color: #b42318;
+}
+body .workspace main.content .annual-selected-empty {
+  margin: 0;
+  padding: 6px 20px 18px;
+}
+body .workspace main.content .annual-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  padding: 16px 20px 4px;
+}
+body .workspace main.content .annual-query label {
+  display: grid;
+  flex: 0 1 240px;
+  gap: 6px;
+  margin: 0;
+  color: #4d5f78;
+  font-size: 13px;
+}
+body .workspace main.content .annual-query .action-row {
+  margin: 0;
+}
+body .workspace main.content .annual-candidates > .table-wrap {
+  margin: 12px 20px 0;
+}
+body .workspace main.content .annual-candidates > .pager {
+  margin: 12px 20px 16px;
+}
+body .workspace main.content .annual-station-table .check-cell {
+  width: 44px;
+  text-align: center;
+}
+body .workspace main.content .annual-station-table tr.row-disabled td {
+  color: #9aa6b6;
+}
+body .workspace main.content .annual-unavailable {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  body .workspace main.content .annual-fields > label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  body .workspace main.content .annual-fields > label > span:first-child {
+    padding-top: 0;
+    text-align: left;
+  }
+}
+
+/* Subsidy device table filters (operator detail f-kZwWDpiW / qaQiDwHx3u, shared with review). */
+body .workspace main.content .subsidy-device-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  padding: 14px 16px 4px;
+}
+body .workspace main.content .subsidy-device-filters label {
+  display: grid;
+  flex: 0 1 220px;
+  gap: 6px;
+  margin: 0;
+  color: #4d5f78;
+  font-size: 13px;
+}
+body .workspace main.content .subsidy-device-filters .action-row {
+  margin: 0;
+}
+body .workspace main.content .subsidy-device-filters .subsidy-device-export {
+  margin-left: auto;
+}
+body .workspace main.content .subsidy-review .review-block > .pager {
+  margin: 4px 16px 12px;
+}
+body .workspace main.content :is(.annual-query, .subsidy-device-filters) .action-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+body .workspace main.content :is(.annual-query, .subsidy-device-filters) button {
+  white-space: nowrap;
+}
+
+/* Operator 充电与补贴数据统计 (prototype rm7ZdpzM5Z). */
+body .workspace main.content .combined-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+  padding: 20px var(--panel-content-inset, 20px) 8px;
+}
+body .workspace main.content .combined-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+body .workspace main.content .combined-period > span:first-child {
+  margin-right: 4px;
+  color: #4d5f78;
+}
+body .workspace main.content .combined-period select {
+  width: 76px;
+}
+body .workspace main.content .combined-period input {
+  width: 150px;
+}
+body .workspace main.content .combined-query > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #4d5f78;
+  font-size: 13px;
+}
+body .workspace main.content .combined-query > label input {
+  width: 220px;
+}
+body .workspace main.content .combined-query > .action-row {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0 0 0 auto;
+}
+body .workspace main.content .combined-kpis {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  margin: 12px var(--panel-content-inset, 20px) 8px;
+}
+body .workspace main.content .combined-kpi-card {
+  padding: 16px 20px;
+  border: 1px solid #e3e9f1;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f7faff, #fff);
+}
+body .workspace main.content .combined-kpi-card h3 {
+  margin: 0 0 12px;
+  color: #26466a;
+  font-size: 14px;
+}
+body .workspace main.content .combined-kpi-card > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+body .workspace main.content .combined-kpi {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+body .workspace main.content .combined-kpi strong {
+  color: #245fcc;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+body .workspace main.content .combined-kpi strong .report-metric-value {
+  font-size: 15px;
+}
+body .workspace main.content .combined-kpi strong small {
+  margin-left: 6px;
+  color: #6b7c92;
+  font-size: 11px;
+  font-weight: 400;
+}
+body .workspace main.content .combined-kpi > span {
+  color: #66768b;
+  font-size: 12px;
+}
+body .workspace main.content .combined-report > .combined-dimensions.tab-strip {
+  margin: 12px 0 0;
+}
+body .workspace main.content .combined-dimensions.tab-strip > button[aria-pressed="true"] {
+  background: none;
+}
+body .workspace main.content .combined-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px var(--panel-content-inset, 20px) 10px;
+  font-size: 13px;
+}
+body .workspace main.content .combined-report > .table-wrap {
+  margin: 0 var(--panel-content-inset, 20px);
+}
+body .workspace main.content .combined-report > .pager {
+  margin: 12px var(--panel-content-inset, 20px);
+}
+body .workspace main.content .combined-report > .combined-method {
+  margin: 0 var(--panel-content-inset, 20px) 18px;
+}
+@media (max-width: 900px) {
+  body .workspace main.content .combined-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .workspace main.content .combined-query > .action-row {
+    margin-left: 0;
+  }
+}
+body .workspace main.content .combined-report table.combined-table {
+  min-width: 760px;
+}
+body .workspace main.content .combined-toolbar > button {
+  flex: none;
+  width: auto;
+}
+body .workspace main.content .combined-query button {
+  width: auto;
+  white-space: nowrap;
+}
+body .workspace main.content .combined-query > .action-row {
+  align-items: center;
+}
+body .workspace main.content .combined-query .action-row button,
+body .workspace main.content .combined-toolbar > button {
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+}
+
+/* Operator 补贴记录查询与导出 / 补贴明细 (prototype Iu51rvVLc / SvL-3yETjG). */
+body .workspace main.content .ledger-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+  padding: 8px var(--panel-content-inset, 20px) 12px;
+  border-bottom: 1px solid var(--civic-rule, #e9edf3);
+}
+body .workspace main.content .ledger-query > label {
+  display: grid;
+  flex: 0 1 220px;
+  gap: 6px;
+  margin: 0;
+  color: #4d5f78;
+  font-size: 13px;
+}
+body .workspace main.content .ledger-range {
+  display: grid;
+  grid-template-columns: 150px auto 150px;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+  font-size: 13px;
+}
+body .workspace main.content .ledger-range > span:first-child {
+  grid-column: 1 / -1;
+  color: #4d5f78;
+}
+body .workspace main.content .ledger-query > .action-row {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0 0 0 auto;
+}
+body .workspace main.content :is(.ledger-query, .ledger-toolbar) button {
+  width: auto;
+  white-space: nowrap;
+}
+body .workspace main.content .ledger-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px var(--panel-content-inset, 20px) 10px;
+  font-size: 13px;
+}
+body .workspace main.content .subsidy-ledger > .table-wrap,
+body .workspace main.content .ledger-detail > .table-wrap {
+  margin: 0 var(--panel-content-inset, 20px);
+}
+body .workspace main.content .subsidy-ledger > .pager {
+  margin: 12px var(--panel-content-inset, 20px);
+}
+body .workspace main.content .subsidy-ledger > .ledger-notice {
+  margin: 0 var(--panel-content-inset, 20px) 18px;
+}
+body .workspace main.content .ledger-table td small {
+  display: block;
+  margin-top: 2px;
+  color: #6b7c92;
+  font-size: 12px;
+}
+body .workspace main.content .ledger-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 18px var(--panel-content-inset, 20px) 4px;
+}
+body .workspace main.content .ledger-detail > .table-wrap {
+  margin-bottom: 20px;
+}
+body .workspace main.content .review-dialog.wide.ledger-orders {
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100vh - 180px);
+  margin-top: 60px;
+}
+body .workspace main.content .ledger-orders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+body .workspace main.content .ledger-orders-head h3 {
+  margin: 0;
+}
+body .workspace main.content .ledger-orders .ledger-toolbar {
+  padding: 10px 0;
+}
+body .workspace main.content .ledger-orders td small {
+  display: block;
+  margin-top: 2px;
+  color: #6b7c92;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  body .workspace main.content .ledger-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .workspace main.content .ledger-query > .action-row {
+    margin-left: 0;
+  }
+}
+body .workspace main.content .ledger-query .action-row button {
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+}
+
+/* Operator 申报材料填报 (prototype QRXEoBGmo / 1PkZ4iDZ4B). */
+body .workspace main.content .rating-station-selection {
+  display: grid;
+  gap: 14px;
+  padding: 0 24px 8px;
+}
+body .workspace main.content .rating-station-selection > :is(.rating-intake-fact, .station-select, label) {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 360px);
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font-size: 13px;
+}
+body .workspace main.content .rating-intake-fact > span,
+body .workspace main.content .rating-station-selection > :is(.station-select, label) > span:first-child {
+  color: #4d5f78;
+  text-align: right;
+}
+body .workspace main.content .rating-intake-fact strong {
+  font-weight: 500;
+}
+body .workspace main.content .station-select > small {
+  grid-column: 2;
+}
+body .workspace main.content .rating-standard-note {
+  margin: 0 0 0 126px;
+  font-size: 12px;
+}
+body .workspace main.content .rating-intake-materials h3 small {
+  margin-left: 4px;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 400;
+}
+body .workspace main.content .rating-material-rows {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+body .workspace main.content .rating-material-card {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 360px) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+body .workspace main.content .rating-material-name {
+  color: #4d5f78;
+  font-size: 13px;
+  text-align: right;
+}
+body .workspace main.content .rating-material-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+body.refined-workspace .workspace main.content .rating-material-state button {
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #6b7c92;
+  font-size: 15px;
+  line-height: 1;
+}
+body.refined-workspace .workspace main.content .rating-material-state button:not(:disabled):hover {
+  background: none;
+  color: #b42318;
+}
+@media (max-width: 700px) {
+  body .workspace main.content .rating-station-selection > :is(.rating-intake-fact, .station-select, label),
+  body .workspace main.content .rating-material-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  body .workspace main.content :is(.rating-intake-fact > span, .rating-material-name),
+  body .workspace main.content .rating-station-selection > :is(.station-select, label) > span:first-child {
+    text-align: left;
+  }
+  body .workspace main.content .station-select > small {
+    grid-column: 1;
+  }
+  body .workspace main.content .rating-standard-note {
+    margin-left: 0;
+  }
+}
+body .workspace main.content .rating-station-selection .required::before {
+  content: "*";
+  margin-right: 4px;
+  color: #e5484d;
+}
+
+/* Operator 评定进度 detail (prototype W4G8qida2M / _x54x-4rB). */
+body .workspace main.content .rating-progress-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px 24px 24px;
+}
+body .workspace main.content .rating-progress-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+body .workspace main.content .rating-progress-cards .review-facts {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 16px;
+}
+body .workspace main.content .rating-progress h3 em,
+body .workspace main.content .rating-progress .panel-title p em {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+body .workspace main.content .rating-progress-materials > .materials,
+body .workspace main.content .rating-progress-materials > section {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+}
+body .workspace main.content .rating-progress-edit-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+body .workspace main.content .rating-progress-edit-body > label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+body .workspace main.content .rating-progress-edit-body textarea {
+  min-height: 80px;
+}
+body .workspace main.content .rating-progress-body > .materials {
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e3e9f1;
+  border-radius: 8px;
+  background: #fff;
+}
+@media (max-width: 900px) {
+  body .workspace main.content .rating-progress-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+body .workspace main.content .rating-progress-materials > .materials > h3:first-child {
+  display: none;
+}
+body .workspace main.content .rating-progress-edit-body .rating-indicator-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+  padding: 10px 14px 12px;
+}
+body .workspace main.content .rating-progress-edit-body .rating-indicator-group > :is(legend, p) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+body .workspace main.content .rating-progress-edit-body .score-field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+body .workspace main.content .rating-progress-edit-body .score-field input {
+  max-width: 180px;
+}

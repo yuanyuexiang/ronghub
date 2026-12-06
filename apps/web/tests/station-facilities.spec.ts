@@ -42,7 +42,7 @@ async function detail(page: Page, name: string) {
     .click();
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByRole("heading", { name: "供电配套", exact: true }),
+    dialog.getByRole("heading", { name: "供电信息", exact: true }),
   ).toBeVisible();
   return dialog;
 }
@@ -75,7 +75,7 @@ test("station profile preserves source unit, false and zero with scoped private 
         .locator("div")
         .filter({ has: owner.locator("dt", { hasText: "是否独立报装" }) }),
     ).toContainText("否");
-    await expect(dialog.getByLabel("场站运营与停车")).toContainText("0 个");
+    await expect(dialog.getByLabel("场站基本资料")).toContainText("0 个");
     await expect(dialog.getByLabel("场站运营与停车")).toContainText(
       "2024-02-29",
     );
@@ -106,7 +106,7 @@ test("station profile preserves source unit, false and zero with scoped private 
     await expect(dialog).toHaveCount(0);
     const empty = await detail(owner, unknown.name);
     await expect(empty.getByLabel("场站供电配套")).toContainText("来源未提供");
-    await expect(empty.getByLabel("场站运营与停车")).not.toContainText("0 个");
+    await expect(empty.getByLabel("场站基本资料")).not.toContainText("0 个");
     await expect(empty.getByLabel("场站供电配套")).not.toContainText("kVA");
     const unknownResponse = await owner.request.get(
       `/api/v1/stations/${unknown.station_id}`,

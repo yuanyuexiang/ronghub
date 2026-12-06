@@ -83,6 +83,8 @@ with SessionLocal.begin() as db:
         await expect(info).toContainText(fixture.name);
         await expect(info).toContainText("无提交账号记录");
         await expect(info).toContainText("无提交时间记录");
+        // Prototype W4G8qida2M keeps scoring evidence in the folded record.
+        await page.getByText("评分依据与办理记录", { exact: true }).click();
         await expect(
           page.getByText("历史指标快照未留存，不使用当前标准补写评分依据。", {
             exact: true,

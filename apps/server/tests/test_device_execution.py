@@ -504,6 +504,16 @@ def test_api_typed_device_lines_are_paged_scoped_and_original_publication_is_fro
             calculation["pre_coefficient_amount"]
         )
         assert other.get(path + "/devices").status_code == 404
+        # Prototype qaQiDwHx3u 导出: the reviewed per-device summary only.
+        assert owner.get(path + "/devices/export").status_code == 409
+        with SessionLocal.begin() as db:
+            db.get(SubsidyClaim, cid).status = "approved"
+        exported = owner.get(path + "/devices/export")
+        assert exported.status_code == 200, exported.text
+        lines = exported.text.lstrip("\ufeff").splitlines()
+        assert lines[0].startswith("申请编号,设备编码,电桩名称")
+        assert len(lines) == 1 + len(devices["items"])
+        assert other.get(path + "/devices/export").status_code == 404
         body = {
             "code": "v2-api-" + secrets.token_hex(6),
             "version": 1,

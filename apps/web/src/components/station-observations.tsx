@@ -4,6 +4,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { businessStates } from "./station-map-types";
+import { Pager, RowLink } from "./list-kit";
 const number = (value: string | null) =>
   value == null
     ? "暂无观测"
@@ -443,7 +444,7 @@ function ActionHistory({
     </div>
   );
 }
-function StationFlow({ stationId }: { stationId: number }) {
+export function StationFlow({ stationId }: { stationId: number }) {
   const [page, setPage] = useState(1),
     [data, setData] = useState<ApiSchemas["StationFlowPage"] | null>(null),
     [selected, setSelected] = useState<number | null>(null),
@@ -483,7 +484,7 @@ function StationFlow({ stationId }: { stationId: number }) {
     return () => controller.abort();
   }, [stationId, page, revision]);
   return (
-    <div aria-label="单站接入流转" aria-busy={busy}>
+    <div className="station-flow" aria-label="单站接入流转" aria-busy={busy}>
       {busy && (
         <p role="status" className="muted">
           正在读取接入流转…
@@ -496,118 +497,93 @@ function StationFlow({ stationId }: { stationId: number }) {
       )}
       {data && (
         <>
-          <dl className="station-facts">
-            <div>
-              <dt>平台当前状态</dt>
-              <dd>
-                {businessStates[data.platform_status] || data.platform_status}
-              </dd>
-            </div>
-            <div>
-              <dt>最近接入审核通过（平台）</dt>
-              <dd>{time(data.last_access_approved_at)}</dd>
-            </div>
-            <div>
-              <dt>首次接入（来源）</dt>
-              <dd>{time(data.source_first_connected_at)}</dd>
-            </div>
-            <div>
-              <dt>首次上报（来源）</dt>
-              <dd>{time(data.source_first_reported_at)}</dd>
-            </div>
-            <div>
-              <dt>最近同步落库（平台）</dt>
-              <dd>{time(data.source_synced_at)}</dd>
-            </div>
-            <div>
-              <dt>数据上报状态</dt>
-              <dd>待确认正式时效规则</dd>
-            </div>
-          </dl>
-          <p className="muted">以上时刻均按北京时间显示。</p>
-          <div
-            className="station-history-table"
-            role="region"
-            tabIndex={0}
-            aria-label="场站申请记录"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th>申请编号 / 类型</th>
-                  <th>申请账号（当前）</th>
-                  <th>状态</th>
-                  <th>实际提交 / 审核通过</th>
-                  <th>流转记录</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      #{a.id}
-                      <br />
-                      {kinds[a.kind] || a.kind}
-                    </td>
-                    <td>{a.applicant_username}</td>
-                    <td>{states[a.status] || a.status}</td>
-                    <td>
-                      {time(a.last_submitted_at)}
-                      <br />
-                      {time(a.last_approved_at)}
-                    </td>
-                    <td>
-                      <button
-                        className="outline"
-                        onClick={() => setSelected(a.id)}
-                        aria-label={`查看流转动作 ${a.id}`}
-                      >
-                        {a.action_count}条动作
-                      </button>
-                    </td>
+          <section className="station-info-block" aria-label="接入概况">
+            <h3>接入概况</h3>
+            <dl className="station-facts">
+              <div>
+                <dt>当前接入状态</dt>
+                <dd>{businessStates[data.platform_status] || data.platform_status}</dd>
+              </div>
+              <div>
+                <dt>申请通过时间</dt>
+                <dd>{time(data.last_access_approved_at)}</dd>
+              </div>
+              <div>
+                <dt>数据上报状态</dt>
+                <dd>{data.reporting_state ?? "待确认正式时效规则"}</dd>
+              </div>
+              <div>
+                <dt>首次上报时间</dt>
+                <dd>{time(data.source_first_reported_at)}</dd>
+              </div>
+              <div>
+                <dt>首次接入时间</dt>
+                <dd>{time(data.source_first_connected_at)}</dd>
+              </div>
+              <div>
+                <dt>最近同步时间</dt>
+                <dd>{time(data.source_synced_at)}</dd>
+              </div>
+            </dl>
+          </section>
+          <section className="station-info-block" aria-label="接入申请记录">
+            <h3>接入申请记录</h3>
+            <div
+              className="station-history-table"
+              role="region"
+              tabIndex={0}
+              aria-label="场站申请记录"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>申请编号</th>
+                    <th>申请类型</th>
+                    <th>申请人</th>
+                    <th>提交时间</th>
+                    <th>状态</th>
+                    <th>流转记录</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!data.items.length && <p className="empty">未留存场站申请记录。</p>}
-          <div className="device-pagination">
-            <small>
-              第{data.page}页 · 共{data.total}条申请
-            </small>
-            <div>
-              <button
-                className="outline"
-                aria-label="场站流转上一页"
-                disabled={busy || page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页
-              </button>
-              <button
-                className="outline"
-                aria-label="场站流转下一页"
-                disabled={busy || page * 10 >= data.total}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页
-              </button>
+                </thead>
+                <tbody>
+                  {data.items.map((a) => (
+                    <tr key={a.id}>
+                      <td>#{a.id}</td>
+                      <td>{kinds[a.kind] || a.kind}</td>
+                      <td>{a.applicant_username}</td>
+                      <td>{a.last_submitted_at ? time(a.last_submitted_at) : "未提交"}</td>
+                      <td>{states[a.status] || a.status}</td>
+                      <td>
+                        <RowLink onClick={() => setSelected(a.id)} label={`查看流转动作 ${a.id}`}>
+                          {a.action_count} 条动作
+                        </RowLink>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-          <p className="muted">{data.notice}</p>
+            {!data.items.length && <p className="empty">未留存场站申请记录。</p>}
+            <Pager
+              page={data.page}
+              pageSize={10}
+              total={data.total}
+              busy={busy}
+              onPage={setPage}
+              prevLabel="场站流转上一页"
+              nextLabel="场站流转下一页"
+            />
+            <p className="muted">时间均按北京时间显示。{data.notice}</p>
+          </section>
         </>
       )}
       {selected != null && (
-        <>
-          <button className="outline" onClick={() => setSelected(null)}>
+        <section className="station-info-block station-flow-actions-block" aria-label="流转动作">
+          <button type="button" className="outline" onClick={() => setSelected(null)}>
             关闭流转动作
           </button>
-          <ActionHistory
-            key={selected}
-            stationId={stationId}
-            applicationId={selected}
-          />
-        </>
+          <ActionHistory key={selected} stationId={stationId} applicationId={selected} />
+        </section>
       )}
     </div>
   );

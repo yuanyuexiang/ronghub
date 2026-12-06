@@ -1,6 +1,6 @@
 import { navigateWorkspace, pagerTotal } from "./fixtures";
 import { returnToBusinessList } from "./business-workspace";
-import { pickStation } from "./station";
+import { chooseRatingStandard, pickStation } from "./station";
 import { test, expect } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -123,7 +123,7 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        pagerTotal(page, 1),
+        pagerTotal(page, 1).filter({ visible: true }),
       ).toBeVisible();
       await page.getByLabel(`${label}筛选状态`).selectOption("submitted");
       await page
@@ -137,7 +137,7 @@ test("subsidy and rating queues reach historical details and filter exact record
         .getByRole("button", { name: `查询${label}记录`, exact: true })
         .click();
       await expect(
-        pagerTotal(page, 1),
+        pagerTotal(page, 1).filter({ visible: true }),
       ).toBeVisible();
       await pickStation(
         page,
@@ -151,9 +151,9 @@ test("subsidy and rating queues reach historical details and filter exact record
         await page.getByLabel("补贴开始日期").fill("2026-11-01");
         await page.getByLabel("补贴结束日期").fill("2026-11-30");
       } else {
-        await page
-          .getByLabel("评星标准")
-          .selectOption({ label: "演示星级标准（非正式标准） V1" });
+        await chooseRatingStandard(page, {
+          label: "演示星级标准（非正式标准） V1",
+        });
         await page.getByLabel("自评-service", { exact: true }).fill("90");
         await page.getByLabel("自评-safety", { exact: true }).fill("90");
         await page.getByLabel("评星依据说明").fill("队列筛选下创建演示草稿");

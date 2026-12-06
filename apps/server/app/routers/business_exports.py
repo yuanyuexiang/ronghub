@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import load_only
 
 from app import rating_results
+from app import subsidy_device_summary as device_summary
 from app.authorization import require
 from app.business_dates import Dates, submission_time
 from app.dependencies import SnapshotActor
@@ -372,6 +373,58 @@ def subsidy_process(user: SnapshotActor, db: SnapshotDB, params: SubsidyFilters)
 @router.get("/api/v1/ratings/applications/process/export", response_class=Response, responses=CSV)
 def rating_process(user: SnapshotActor, db: SnapshotDB, params: Filters):
     return process(user, db, params, "ratings")
+
+
+DEVICE_TYPES = {"dc": "直流设备", "ac": "交流设备", "swapping": "换电设备", "unknown": "未识别"}
+
+
+@router.get(
+    "/api/v1/subsidy/claims/{claim_id}/devices/export", response_class=Response, responses=CSV
+)
+def subsidy_devices_export(claim_id: int, user: SnapshotActor, db: SnapshotDB):
+    """Prototype qaQiDwHx3u 导出: the reviewed per-device summary (补贴审核记录)."""
+    guard(db, user, "subsidy")
+    claim, _ = device_lines_statement(
+        db, user, claim_id, {"equipment_type": "", "equipment_code": "", "eligibility": ""}
+    )
+    if claim.status not in {"approved", "rejected", "disbursed"}:
+        raise HTTPException(409, "审核完成后可导出补贴审核记录")
+    rows = [
+        [
+            claim_id,
+            item["equipment_code"],
+            item["name"],
+            DEVICE_TYPES.get(item["equipment_type"], item["equipment_type"]),
+            item["power_kw"],
+            item["production_date"],
+            item["kwh"],
+            item["fault_pct"],
+            item["offline_pct"],
+            item["calculated_amount"],
+            item["actual_amount"],
+        ]
+        for item in device_summary.summarize(db, claim)["items"]
+    ]
+    return response(
+        db,
+        user,
+        "subsidy",
+        "device-summary",
+        [
+            "申请编号",
+            "设备编码",
+            "电桩名称",
+            "设备类型",
+            "总功率(kW)",
+            "设备生产日期",
+            "周期内累计电量(度)",
+            "故障率(%)",
+            "离线率(%)",
+            "汇算补贴金额(元)",
+            "实际补贴金额(元)",
+        ],
+        rows,
+    )
 
 
 @router.get(

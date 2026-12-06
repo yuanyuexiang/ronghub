@@ -111,6 +111,11 @@ test("subsidy statement and real ZIP freeze on submit and remain private in revi
     );
     await op.getByRole("button", { name: "提交补贴审核", exact: true }).click();
     expect((await submitted).status()).toBe(200);
+    // Prototype f-kZwWDpiW 申请信息 shows the frozen note; the packet stays in 办理记录.
+    await expect(
+      op.getByRole("region", { name: "申请信息", exact: true }),
+    ).toContainText("修改尚未保存");
+    await op.getByText(/^办理记录（\d+）$/).click();
     await expect(evidence).toContainText("已提交资料快照 V4");
     await expect(evidence).toContainText("修改尚未保存");
     await expect(op.getByLabel("上传补贴ZIP材料", { exact: true })).toHaveCount(

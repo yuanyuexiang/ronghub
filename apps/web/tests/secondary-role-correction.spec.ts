@@ -158,7 +158,7 @@ test("association process shows real frozen actions and results manage station p
       .click();
     await expect(
       assoc.getByRole("heading", {
-        name: `RATE-${record.id} · 评价依据`,
+        name: `RATE-${record.id} · 申报明细`,
         exact: true,
       }),
     ).toBeVisible();
@@ -220,6 +220,10 @@ test("association process shows real frozen actions and results manage station p
     ).toBeHidden();
     await card
       .getByRole("button", { name: "查看评定档案", exact: true })
+      .click();
+    await assoc
+      .getByLabel("星级申报详情")
+      .getByRole("button", { name: "摘牌办理", exact: true })
       .click();
     await expect(
       assoc.getByRole("button", { name: "摘牌并留存记录", exact: true }),

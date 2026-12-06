@@ -144,6 +144,8 @@ test("indicator-level activation previews real denominators and new versions nev
     expect(claim.calculation.excluded).toEqual(["safety"]);
     const path = `/api/v1/ratings/applications/${claim.id}`;
     const original = await (await op.request.get(path)).json();
+    // Prototype W4G8qida2M keeps scoring evidence in the folded record.
+    await op.getByText("评分依据与办理记录", { exact: true }).click();
     await expect(op.getByText(/安全材料 · 已停用/)).toBeVisible();
     await ass
       .getByRole("row")

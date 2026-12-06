@@ -319,10 +319,12 @@ class RatingMaterialList(BaseModel):
 
 class SubsidyAnnualStation(BaseModel):
     id: int
+    external_id: str
     name: str
     district: str
     status: str
     equipment_count: int
+    connector_count: int
     equipment_power_kw: DecimalText | None
     selectable: bool
     unavailable_reason: str | None

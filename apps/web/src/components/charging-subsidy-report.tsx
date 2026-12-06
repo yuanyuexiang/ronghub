@@ -1,27 +1,49 @@
 "use client";
+import { trimDecimal } from "../lib/decimal-text";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
+import { Pager } from "./list-kit";
 type Report = ApiSchemas["ChargingReport"];
 type Subsidy = ApiSchemas["SubsidyStream"];
 type Order = ApiSchemas["OrderStream"];
+const orderLabel = (order: Order) => `${order.source}${order.is_demo ? " · 演示" : ""}`;
+const subsidyLabel = (item: Subsidy) => (item.is_demo ? "演示核算" : "登记核算");
 const orderColumns = [
-  [
-    "订单来源",
-    (order: Order) => `${order.source} · ${order.is_demo ? "演示" : "源报"}`,
-  ],
-  ["充电量（度）", (order: Order) => order.kwh.value],
-  ["充电次数", (order: Order) => order.completed_orders],
-  ["充电时长（小时）", (order: Order) => order.duration_hours],
-  ["用户消费（元）", (order: Order) => order.amount.value],
+  ["充电量（度）", (order: Order) => trimDecimal(order.kwh.value)],
+  ["充电次数（次）", (order: Order) => String(order.completed_orders)],
+  ["充电时长（小时）", (order: Order) => trimDecimal(order.duration_hours)],
 ] as const;
 const subsidyColumns = [
   ["汇算补贴", (item: Subsidy) => item.base_amount],
-  ["核定补贴", (item: Subsidy) => item.adjusted_amount],
-  ["登记发放", (item: Subsidy) => item.disbursed_amount],
+  ["实际补贴", (item: Subsidy) => item.adjusted_amount],
 ] as const;
-
+/** One stream shows a plain value; several keep their source identity (decision 2026-11). */
+function Streams<T>({
+  items,
+  value,
+  label,
+  missing,
+}: {
+  items: readonly T[];
+  value: (item: T) => string | null | undefined;
+  label: (item: T) => string;
+  missing: string;
+}) {
+  if (!items.length) return <>—</>;
+  if (items.length === 1) return <>{value(items[0]) ?? missing}</>;
+  return (
+    <>
+      {items.map((item) => (
+        <div className="report-metric-value" key={label(item)}>
+          {value(item) ?? missing}
+          <small>{label(item)}</small>
+        </div>
+      ))}
+    </>
+  );
+}
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Shanghai",
@@ -44,33 +66,6 @@ function initialFilters(): {
     q: "",
   };
 }
-function Subsidies({ values }: { values: Subsidy[] }) {
-  return values.length ? (
-    values.map((stream) => (
-      <div className="combined-stream" key={String(stream.is_demo)}>
-        <strong>
-          {stream.is_demo ? "演示核算" : "登记核算"} · {stream.claim_count}
-          份申请
-        </strong>
-        <span>系数前汇算 {stream.base_amount} 元</span>
-        <span>
-          调整后{" "}
-          {stream.adjusted_amount == null
-            ? "未分摊，见场站补贴"
-            : `${stream.adjusted_amount} 元`}
-        </span>
-        <span>
-          登记发放{" "}
-          {stream.disbursed_amount == null
-            ? "未分摊"
-            : `${stream.disbursed_amount} 元`}
-        </span>
-      </div>
-    ))
-  ) : (
-    <span className="muted">暂无完整周期的已批准申请</span>
-  );
-}
 export function ChargingSubsidyReport() {
   const statistics = useCapability("statistics.read"),
     orders = useCapability("orders.read"),
@@ -79,9 +74,10 @@ export function ChargingSubsidyReport() {
     exportOrders = useCapability("orders.export");
   const allowed = statistics && orders && subsidies;
   const [draft, setDraft] = useState(() => initialFilters());
+  // Prototype rm7ZdpzM5Z opens on the current month.
   const [query, setQuery] = useState<
     (typeof draft & { page: number; refresh: number }) | null
-  >(null);
+  >(() => ({ ...initialFilters(), page: 1, refresh: 0 }));
   const [data, setData] = useState<Report | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -92,7 +88,6 @@ export function ChargingSubsidyReport() {
     const controller = new AbortController();
     setBusy(true);
     setError("");
-    setData(null);
     typedApi
       .GET("/api/v1/statistics/charging-subsidy", {
         params: {
@@ -173,32 +168,22 @@ export function ChargingSubsidyReport() {
     }
   }
   if (!allowed) return null;
+  const hasDemo =
+    !!data &&
+    (data.orders.some((stream) => stream.is_demo) ||
+      data.subsidies.some((stream) => stream.is_demo));
   return (
     <section className="panel combined-report" aria-label="充电与补贴综合报表">
-      <div className="panel-title">
-        <div>
-          <h2>统计条件</h2>
-          <p>按同一自然周期核对订单观测与补贴核算，来源和金额分别保留</p>
-        </div>
-        {exportStats && exportOrders && (
-          <button
-            className="outline"
-            disabled={busy || exporting || !data}
-            onClick={download}
-          >
-            {exporting ? "正在导出…" : "导出综合报表 Excel"}
-          </button>
-        )}
-      </div>
       <form
-        className="application-filters"
+        className="combined-query"
+        aria-label="统计条件"
         onSubmit={(e) => {
           e.preventDefault();
           setQuery({ ...draft, page: 1, refresh: (query?.refresh ?? 0) + 1 });
         }}
       >
-        <label>
-          统计周期
+        <div className="combined-period">
+          <span>统计时间</span>
           <select
             aria-label="综合统计周期"
             value={draft.period}
@@ -215,9 +200,6 @@ export function ChargingSubsidyReport() {
             <option value="month">月</option>
             <option value="year">年</option>
           </select>
-        </label>
-        <label>
-          开始日期（北京）
           <input
             type="date"
             aria-label="综合周期日期"
@@ -225,155 +207,141 @@ export function ChargingSubsidyReport() {
             min="1900-01-01"
             max="9998-12-31"
             required
-            onChange={(e) =>
-              setDraft({ ...draft, period_date: e.target.value })
-            }
+            onChange={(e) => setDraft({ ...draft, period_date: e.target.value })}
           />
-        </label>
-        <label>
-          结束日期（北京，可选）
+          <span className="muted">至</span>
           <input
             type="date"
             aria-label="综合周期结束日期"
             min={draft.period_date || "1900-01-01"}
             max="9998-12-31"
             value={draft.period_end_date}
-            onChange={(e) =>
-              setDraft({ ...draft, period_end_date: e.target.value })
-            }
+            onChange={(e) => setDraft({ ...draft, period_end_date: e.target.value })}
           />
-        </label>
+        </div>
         <label>
           场站名称
           <input
             aria-label="综合场站名称"
+            placeholder="支持输入搜索"
             value={draft.q}
             maxLength={150}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
           />
         </label>
         <div className="action-row">
-          <button className="primary" disabled={busy}>
-            查询综合报表
+          <button className="primary" aria-label="查询综合报表" disabled={busy}>
+            查询
           </button>
           <button
             className="outline"
             type="button"
+            aria-label="重置统计条件"
             disabled={busy || exporting}
             onClick={() => {
-              setDraft(initialFilters());
-              setQuery(null);
-              setData(null);
+              const initial = initialFilters();
+              setDraft(initial);
+              setQuery({ ...initial, page: 1, refresh: (query?.refresh ?? 0) + 1 });
               setError("");
             }}
           >
-            重置统计条件
+            重置
           </button>
         </div>
       </form>
-      <div
-        className="combined-dimensions"
-        role="group"
-        aria-label="综合汇总维度"
-      >
-        {(
-          [
-            ["station", "场站汇总"],
-            ["equipment", "电桩汇总"],
-          ] as const
-        ).map(([dimension, label]) => (
-          <button
-            key={dimension}
-            type="button"
-            className="outline"
-            aria-pressed={draft.dimension === dimension}
-            onClick={() => {
-              setDraft((current) => ({ ...current, dimension }));
-              setQuery((current) =>
-                current && current.dimension !== dimension
-                  ? { ...current, dimension, page: 1 }
-                  : current,
-              );
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       {error && (
         <p className="error application-list-note" role="alert">
           {error}
         </p>
       )}
-      {busy && (
+      {busy && !data && (
         <p className="empty" role="status">
-          正在生成综合报表…
+          正在生成统计…
         </p>
-      )}
-      {!query && (
-        <p className="empty">请选择日、月或年，查询充电与补贴数据。</p>
       )}
       {data && (
         <>
-          <div className="runtime-applied">
-            <strong>
+          <section className="combined-kpis" aria-label="综合全查询汇总">
+            <article className="combined-kpi-card">
+              <h3>充电业务</h3>
+              <div>
+                {orderColumns.map(([label, value]) => (
+                  <div className="combined-kpi" key={label} aria-label={label}>
+                    <strong>
+                      <Streams
+                        items={data.orders}
+                        value={value}
+                        label={orderLabel}
+                        missing="暂无数据"
+                      />
+                    </strong>
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </article>
+            <article className="combined-kpi-card">
+              <h3>运营补贴</h3>
+              <div>
+                {subsidyColumns.map(([label, value]) => (
+                  <div className="combined-kpi" key={label} aria-label={`${label}（元）`}>
+                    <strong>
+                      <Streams
+                        items={data.subsidies}
+                        value={value}
+                        label={subsidyLabel}
+                        missing="未分摊"
+                      />
+                    </strong>
+                    <span>{label}（元）</span>
+                  </div>
+                ))}
+              </div>
+            </article>
+          </section>
+          <div className="combined-dimensions tab-strip" role="group" aria-label="综合汇总维度">
+            {(
+              [
+                ["station", "场站汇总"],
+                ["equipment", "电桩汇总"],
+              ] as const
+            ).map(([dimension, label]) => (
+              <button
+                key={dimension}
+                type="button"
+                className={draft.dimension === dimension ? "active" : undefined}
+                aria-pressed={draft.dimension === dimension}
+                onClick={() => {
+                  setDraft((current) => ({ ...current, dimension }));
+                  setQuery((current) =>
+                    current && current.dimension !== dimension
+                      ? { ...current, dimension, page: 1 }
+                      : current,
+                  );
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="combined-toolbar">
+            {exportStats && exportOrders && (
+              <button
+                type="button"
+                className="primary"
+                aria-label="导出综合报表 Excel"
+                disabled={busy || exporting}
+                onClick={download}
+              >
+                {exporting ? "正在导出…" : "导出"}
+              </button>
+            )}
+            <span className="muted">
               {data.start_date} 至 {data.end_date}（北京） ·{" "}
               {data.dimension === "station" ? "场站汇总" : "电桩汇总"}
-            </strong>
-            <p>
-              当前授权 {data.selected_station_count} 站 · 台账设备{" "}
-              {data.current_equipment_count} 台 · {data.total} 个汇总对象
-            </p>
+              {hasDemo ? " · 含演示数据" : ""}
+            </span>
           </div>
-          <details className="quality-method">
-            <summary>统计口径与未分摊金额</summary>
-            <p>{data.notice}</p>
-            <p>
-              跨周期未计入 {data.cross_period_claim_count}{" "}
-              份；未提供设备分摊的旧申请 {data.legacy_claim_count}{" "}
-              份。消费与登记发放均不代表银行资金实付。
-            </p>
-          </details>
-          <section className="combined-overview" aria-label="综合全查询汇总">
-            <h3>全查询汇总</h3>
-            <div className="combined-cards">
-              {data.orders.map((stream) => (
-                <article key={JSON.stringify([stream.source, stream.is_demo])}>
-                  <h4>
-                    {stream.source} · {stream.is_demo ? "演示订单" : "源报订单"}
-                  </h4>
-                  <strong>
-                    已完成 {stream.completed_orders} / 观测{" "}
-                    {stream.observed_orders} 单
-                  </strong>
-                  <p>已知电量 {stream.kwh.value ?? "暂无数据"} kWh</p>
-                  <p>已知时长 {stream.duration_hours ?? "暂无数据"} 小时</p>
-                  <p>已知消费 {stream.amount.value ?? "暂无数据"} 元</p>
-                  <small>
-                    完成订单缺失：电量 {stream.kwh.missing_orders} / 时长{" "}
-                    {stream.duration_seconds.missing_orders} / 消费{" "}
-                    {stream.amount.missing_orders}
-                  </small>
-                </article>
-              ))}
-              {!data.orders.length && (
-                <p className="muted">暂无来源订单，不能推断充电量为零。</p>
-              )}
-            </div>
-            <Subsidies values={data.subsidies} />
-          </section>
-          {data.dimension === "equipment" &&
-            data.station_subsidies.length > 0 && (
-              <details className="quality-method">
-                <summary>场站补贴汇总（含未分摊系数和调整）</summary>
-                {data.station_subsidies.map((station) => (
-                  <article key={station.station_id}>
-                    <h4>{station.station_name}</h4>
-                    <Subsidies values={station.streams} />
-                  </article>
-                ))}
-              </details>
-            )}
           {data.items.length ? (
             <div
               className="table-wrap"
@@ -381,17 +349,22 @@ export function ChargingSubsidyReport() {
               role="region"
               aria-label="综合报表明细，可横向滚动"
             >
-              <table className="aligned-records">
+              <table className="aligned-records combined-table">
                 <thead>
                   <tr>
-                    <th rowSpan={2} scope="col">
-                      场站 / 运营商
-                    </th>
                     {data.dimension === "equipment" && (
-                      <th rowSpan={2} scope="col">
-                        电桩名称 / 编码
-                      </th>
+                      <>
+                        <th rowSpan={2} scope="col">
+                          电桩名称
+                        </th>
+                        <th rowSpan={2} scope="col">
+                          电桩编码
+                        </th>
+                      </>
                     )}
+                    <th rowSpan={2} scope="col">
+                      场站名称
+                    </th>
                     <th colSpan={orderColumns.length} scope="colgroup">
                       充电业务
                     </th>
@@ -410,62 +383,36 @@ export function ChargingSubsidyReport() {
                 <tbody>
                   {data.items.map((row) => (
                     <tr key={row.key}>
-                      <td>
-                        {row.station_name}
-                        <span>
-                          {row.operator_name} · {row.district}
-                        </span>
-                      </td>
                       {data.dimension === "equipment" && (
-                        <td>
-                          {row.kind === "equipment"
-                            ? row.equipment_name
-                            : "未匹配台账的源桩"}
-                          <small>
-                            {row.equipment_external_id ?? "来源未提供编码"}
-                          </small>
-                          {row.reference_source && (
-                            <small>来源：{row.reference_source}</small>
-                          )}
-                        </td>
+                        <>
+                          <td>
+                            {row.kind === "equipment"
+                              ? row.equipment_name
+                              : "未匹配台账的源桩"}
+                            {row.reference_source && <small>来源：{row.reference_source}</small>}
+                          </td>
+                          <td>{row.equipment_external_id ?? "来源未提供编码"}</td>
+                        </>
                       )}
+                      <td>{row.station_name}</td>
                       {orderColumns.map(([label, value]) => (
-                        <td
-                          key={label}
-                          className={
-                            label === "订单来源" ? undefined : "numeric-cell"
-                          }
-                        >
-                          {row.orders.length
-                            ? row.orders.map((stream) => (
-                                <div
-                                  className="report-metric-value"
-                                  key={JSON.stringify([
-                                    stream.source,
-                                    stream.is_demo,
-                                  ])}
-                                >
-                                  {value(stream) ?? "未上报"}
-                                </div>
-                              ))
-                            : "—"}
+                        <td key={label} className="numeric-cell">
+                          <Streams
+                            items={row.orders}
+                            value={value}
+                            label={orderLabel}
+                            missing="未上报"
+                          />
                         </td>
                       ))}
                       {subsidyColumns.map(([label, value]) => (
                         <td key={label} className="numeric-cell">
-                          {row.subsidies.length
-                            ? row.subsidies.map((stream) => (
-                                <div
-                                  className="report-metric-value"
-                                  key={String(stream.is_demo)}
-                                >
-                                  {value(stream) ?? "未分摊"}
-                                  <small>
-                                    {stream.is_demo ? "演示核算" : "登记核算"}
-                                  </small>
-                                </div>
-                              ))
-                            : "—"}
+                          <Streams
+                            items={row.subsidies}
+                            value={value}
+                            label={subsidyLabel}
+                            missing="未分摊"
+                          />
                         </td>
                       ))}
                     </tr>
@@ -476,33 +423,33 @@ export function ChargingSubsidyReport() {
           ) : (
             <p className="empty">当前条件下没有汇总对象</p>
           )}
-          <div className="action-row application-pagination">
-            <button
-              className="outline"
-              disabled={busy || data.page <= 1}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page - 1 } : current,
-                )
-              }
-            >
-              综合上一页
-            </button>
-            <span>
-              综合第{data.page}页 · 共{data.total}个对象
-            </span>
-            <button
-              className="outline"
-              disabled={busy || data.page * data.page_size >= data.total}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page + 1 } : current,
-                )
-              }
-            >
-              综合下一页
-            </button>
-          </div>
+          <Pager
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={busy}
+            onPage={(page) =>
+              setQuery((current) => (current ? { ...current, page } : current))
+            }
+            prevLabel="综合上一页"
+            nextLabel="综合下一页"
+          />
+          <details className="quality-method combined-method">
+            <summary>统计口径</summary>
+            <p>{data.notice}</p>
+            <p>
+              当前授权 {data.selected_station_count} 站、台账设备 {data.current_equipment_count} 台；跨周期未计入{" "}
+              {data.cross_period_claim_count} 份申请，未提供设备分摊的旧申请{" "}
+              {data.legacy_claim_count} 份。电桩汇总的实际补贴仅在有设备分摊时显示。
+            </p>
+            {data.orders.map((stream) => (
+              <p key={orderLabel(stream)}>
+                {orderLabel(stream)}：已完成 {stream.completed_orders} / 观测 {stream.observed_orders} 单；完成订单缺失 电量{" "}
+                {stream.kwh.missing_orders} / 时长 {stream.duration_seconds.missing_orders}
+              </p>
+            ))}
+            {!data.orders.length && <p>暂无来源订单，不能推断充电量为零。</p>}
+          </details>
         </>
       )}
     </section>
