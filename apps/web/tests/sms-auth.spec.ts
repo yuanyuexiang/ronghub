@@ -126,7 +126,7 @@ test("bound account uses simulated SMS login and recovers password while revokin
       .getByRole("button", { name: "确认重置密码", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "登录工作台", exact: true }),
+      page.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("密码已重置，全部设备已退出。请使用新密码重新登录。", {

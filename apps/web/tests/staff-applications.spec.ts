@@ -195,7 +195,7 @@ test("staff applicant gains no account until explicit scoped approval and must r
       .getByRole("button", { name: "更新密码并重新登录", exact: true })
       .click();
     await expect(
-      applicant.getByRole("heading", { name: "登录工作台", exact: true }),
+      applicant.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     expect(
       (

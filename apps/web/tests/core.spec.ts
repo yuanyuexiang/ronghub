@@ -116,7 +116,7 @@ test("regulator login, station search, durable sync view and logout", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "关闭详情", exact: true }).click();
   await page.getByRole("button", { name: "退出登录" }).click();
-  await expect(page.getByRole("heading", { name: "登录工作台" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "账号登录" })).toBeVisible();
 });
 test("operator only sees own enterprise stations", async ({ page }) => {
   await page.goto("/");

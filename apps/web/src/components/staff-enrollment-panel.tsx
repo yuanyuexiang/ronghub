@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { LoginCaptcha } from "./login-captcha";
-import { AuthShell } from "./auth-shell";
+import { AuthShell, useLoginEntry } from "./auth-shell";
 const roles = { regulator: "监管工作人员", association: "协会工作人员" };
 const statuses = {
   pending: "等待人工审核",
@@ -19,6 +19,11 @@ export function StaffEnrollmentPanel() {
   const [role, setRole] = useState<"" | "regulator" | "association">(""),
     [name, setName] = useState(""),
     [phone, setPhone] = useState("");
+  // ?role=regulator|association comes from that side's 申请注册 link and preselects 申请身份.
+  const { entry, explicit } = useLoginEntry("role");
+  useEffect(() => {
+    if (explicit && (entry === "regulator" || entry === "association")) setRole(entry);
+  }, [entry, explicit]);
   const [captcha, setCaptcha] = useState<ApiSchemas["LoginCaptcha"] | null>(
       null,
     ),
@@ -103,7 +108,7 @@ export function StaffEnrollmentPanel() {
     }
   }
   return (
-    <AuthShell>
+    <AuthShell entry={entry === "operator" ? "regulator" : entry}>
       <div className="auth-sms">
       <section className="panel">
         <div className="panel-title">
@@ -248,7 +253,7 @@ export function StaffEnrollmentPanel() {
             </form>
           )}
           <div className="auth-sms-links">
-            <Link href="/">返回登录</Link>
+            <Link href={`/?entry=${entry === "operator" ? "regulator" : entry}`}>返回登录</Link>
             <Link href="/register">运营企业入驻申请</Link>
           </div>
         </div>

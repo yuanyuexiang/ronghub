@@ -79,7 +79,7 @@ test("phone binding marks simulation, verifies code, revokes sessions and shows 
       .getByRole("button", { name: "确认验证绑定手机", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "登录工作台", exact: true }),
+      page.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("手机号已完成模拟验证绑定，请重新登录。", { exact: true }),
@@ -155,7 +155,7 @@ test("phone binding marks simulation, verifies code, revokes sessions and shows 
       .getByRole("button", { name: "确认换绑并退出登录", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "登录工作台", exact: true }),
+      page.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
     await login();

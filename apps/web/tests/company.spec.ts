@@ -80,7 +80,7 @@ test("company contacts are maintained and disabling revokes enterprise sessions"
     ).toContainText("已停用");
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(op.getByRole("heading", { name: "登录工作台" })).toBeVisible();
+    await expect(op.getByRole("heading", { name: "账号登录" })).toBeVisible();
     await reg.screenshot({
       path: "test-results/company-profile.png",
       fullPage: true,

@@ -173,8 +173,8 @@ export function OperatorRegistration() {
         <div className="brand register-brand">
           <Zap />
           <div>
-            福州市充电监管平台
-            <small>运营商入驻注册</small>
+            充电设施运营服务平台
+            <small>福州市新能源汽车充电基础设施 · 运营商端</small>
           </div>
         </div>
         <h1>充电运营企业入驻注册</h1>
@@ -196,7 +196,7 @@ export function OperatorRegistration() {
               审核结果将以短信通知至 {receipt.contact_phone_masked}
               。审核通过后，登录账号为该手机号，初始密码随短信发送，首次登录需修改密码。
             </p>
-            <Link className="primary" href="/">
+            <Link className="primary" href="/?entry=operator">
               返回登录
             </Link>
           </section>
@@ -250,7 +250,7 @@ export function OperatorRegistration() {
                     codeNotice.text.includes("登录") && (
                       <>
                         {" "}
-                        <Link href="/">前往登录</Link>
+                        <Link href="/?entry=operator">前往登录</Link>
                       </>
                     )}
                 </p>
@@ -388,7 +388,7 @@ export function OperatorRegistration() {
               <p className="muted">当前未开放企业注册。</p>
             )}
             <div className="register-actions">
-              <Link className="outline" href="/">
+              <Link className="outline" href="/?entry=operator">
                 返回登录
               </Link>
               <button

@@ -189,7 +189,7 @@ test("anonymous portal requires explicit public consent, serves frozen images an
     ).toBeVisible();
     await anonymous.getByRole("link", { name: /进入协会端登录/ }).click();
     await expect(
-      anonymous.getByRole("heading", { name: "登录工作台", exact: true }),
+      anonymous.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     await anonymous
       .getByRole("link", { name: "查看公开资讯公告", exact: true })

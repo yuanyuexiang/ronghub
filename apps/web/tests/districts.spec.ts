@@ -72,7 +72,7 @@ test("district assignment narrows the same enterprise and scopes exports", async
     await expect(row).toContainText("鼓楼区");
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.reload();
-    await expect(op.getByRole("heading", { name: "登录工作台" })).toBeVisible();
+    await expect(op.getByRole("heading", { name: "账号登录" })).toBeVisible();
     await login(op, fixture.username);
     await navigateWorkspace(op, "信息推送");
     await expect(

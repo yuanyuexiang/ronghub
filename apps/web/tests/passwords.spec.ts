@@ -77,7 +77,7 @@ test("admin reset revokes sessions and user must change temporary password befor
     await owner.getByLabel("确认本人新密码", { exact: true }).fill(permanent);
     await owner.getByRole("button", { name: "更新密码并重新登录" }).click();
     await expect(
-      owner.getByRole("heading", { name: "登录工作台" }),
+      owner.getByRole("heading", { name: "账号登录" }),
     ).toBeVisible();
     await expect(owner.getByRole("status")).toContainText("密码已更新");
     await login(owner, fixture.username, permanent);

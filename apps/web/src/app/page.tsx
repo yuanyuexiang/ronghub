@@ -14,7 +14,13 @@ import {
 } from "../components/workspace-navigation";
 import { useWorkspaceRoute } from "../components/use-workspace-route";
 import { DensityToggle } from "../components/ui/density-toggle";
-import { AuthIntro } from "../components/auth-shell";
+import {
+  AuthIntro,
+  LOGIN_ENTRIES,
+  asLoginEntry,
+  rememberLoginEntry,
+  useLoginEntry,
+} from "../components/auth-shell";
 import { DuplicateTitleMarker } from "../components/ui/duplicate-title";
 import { BusinessViewProvider } from "../components/business-view-context";
 import { DashboardOperations } from "../components/dashboard-operations";
@@ -67,6 +73,7 @@ import {
 } from "lucide-react";
 type Me = ApiSchemas["CurrentUser"];
 type Summary = ApiSchemas["DashboardSummary"];
+const REMEMBERED_USER_KEY = "ronghub.login.username";
 const roles: Record<string, string> = {
   regulator: "监管端",
   association: "协会端",
@@ -131,17 +138,24 @@ export default function Home() {
       setNavigationOpen(false);
     },
   });
-  const [entry, setEntry] = useState("");
-  useEffect(() => {
-    const requested =
-      new URLSearchParams(window.location.search).get("entry") ?? "";
-    setEntry(roles[requested] ?? "");
-  }, []);
   const [detailId, setDetailId] = useState<number | null>(null);
   const loadSequence = useRef(0);
   const [busy, setBusy] = useState(false),
     [user, setUser] = useState(""),
     [password, setPassword] = useState("");
+  const { entry: loginEntry, setEntry: setLoginEntry } = useLoginEntry();
+  const [rememberUser, setRememberUser] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REMEMBERED_USER_KEY);
+      if (saved) {
+        setUser(saved);
+        setRememberUser(true);
+      }
+    } catch {
+      // Storage may be unavailable; the account field simply starts empty.
+    }
+  }, []);
   const loadSummary = useCallback(async () => {
     const sequence = ++loadSequence.current;
     const { data, error, response } = await typedApi.GET("/api/v1/dashboard", {
@@ -228,6 +242,15 @@ export default function Home() {
       const actor = identity.data;
       if (!actor)
         throw new Error(apiError(identity.error, "登录身份读取失败，请重试"));
+      rememberLoginEntry(actor.role);
+      const actorEntry = asLoginEntry(actor.role);
+      if (actorEntry) setLoginEntry(actorEntry);
+      try {
+        if (rememberUser) window.localStorage.setItem(REMEMBERED_USER_KEY, user);
+        else window.localStorage.removeItem(REMEMBERED_USER_KEY);
+      } catch {
+        // Ignore unavailable storage.
+      }
       setMe(actor);
       setPassword("");
       setAuthNotice("");
@@ -249,7 +272,7 @@ export default function Home() {
       setDetailId(null);
       setStationEntry(null);
       setSummary(null);
-      setUser("");
+      if (!rememberUser) setUser("");
       setTab("工作台");
     } else setError("退出失败，请重试");
   }
@@ -257,7 +280,7 @@ export default function Home() {
   if (!me)
     return (
       <main className="login">
-        <AuthIntro titleAs="h1" />
+        <AuthIntro entry={loginEntry} titleAs="h1" />
         <section className="login-form">
           <nav className="login-return-links" aria-label="登录返回导航">
             <Link href="/portal">返回门户</Link>
@@ -267,13 +290,15 @@ export default function Home() {
             <span className="login-icon">
               <ShieldCheck />
             </span>
-            <h2>登录工作台</h2>
-            {entry && (
-              <p className="muted">
-                {entry}登录 · 登录后按账号实际授权进入工作台
-              </p>
+            <h2>账号登录</h2>
+            <p className="muted">
+              {LOGIN_ENTRIES[loginEntry].label}登录 · 登录后按账号实际授权进入工作台
+            </p>
+            {LOGIN_ENTRIES[loginEntry].note ? (
+              <p className="login-entry-note">{LOGIN_ENTRIES[loginEntry].note}</p>
+            ) : (
+              <p>使用已分配的账号进入对应角色工作台</p>
             )}
-            <p>使用已分配的账号进入对应角色工作台</p>
             <label>
               账号
               <input
@@ -303,6 +328,17 @@ export default function Home() {
               refreshKey={captchaRefresh}
               busy={busy}
             />
+            <div className="login-options">
+              <label className="login-remember">
+                <input
+                  type="checkbox"
+                  checked={rememberUser}
+                  onChange={(e) => setRememberUser(e.target.checked)}
+                />
+                记住账号
+              </label>
+              <Link href={`/recover?entry=${loginEntry}`}>忘记密码？</Link>
+            </div>
             {error && (
               <div role="alert" className="error">
                 {error}
@@ -312,24 +348,21 @@ export default function Home() {
               {busy ? "正在登录…" : "登录平台"}
               <ChevronRight size={17} />
             </button>
+            <p className="login-register">
+              还没有账号？
+              <Link href={LOGIN_ENTRIES[loginEntry].register.href}>
+                {LOGIN_ENTRIES[loginEntry].register.text}
+              </Link>
+            </p>
             <p className="muted">请使用已审核开通的账号登录。</p>
             {authNotice && <p role="status">{authNotice}</p>}
             <p className="muted">
               未绑定手机或无法接收验证码，可联系获授权管理员核验身份后协助重置。
             </p>
             <div className="auth-sms-links">
-              <Link href="/recover">忘记密码</Link>
-              <Link href="/sms-login">短信验证码登录</Link>
-            </div>
-            <p>
-              <Link href="/staff-register">申请监管 / 协会工作人员账号</Link>
-            </p>
-            <span>
-              还没有账号？<Link href="/register">申请注册运营商账号</Link>
-            </span>
-            <p>
+              <Link href={`/sms-login?entry=${loginEntry}`}>短信验证码登录</Link>
               <Link href="/portal">查看公开资讯公告</Link>
-            </p>
+            </div>
           </form>
         </section>
       </main>

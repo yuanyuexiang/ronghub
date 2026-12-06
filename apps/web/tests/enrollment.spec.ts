@@ -32,7 +32,7 @@ test("operator registers once, regulator approves from the company directory, fi
     const [portal, reg, owner] = await Promise.all(
       contexts.map((c) => c.newPage()),
     );
-    await portal.goto("/");
+    await portal.goto("/?entry=operator");
     await portal
       .getByRole("link", { name: "申请注册运营商账号", exact: true })
       .click();

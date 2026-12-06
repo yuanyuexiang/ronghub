@@ -125,7 +125,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
     });
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.reload();
-    await expect(op.getByRole("heading", { name: "登录工作台" })).toBeVisible();
+    await expect(op.getByRole("heading", { name: "账号登录" })).toBeVisible();
     await login(op, fixture.username);
     await expect(
       op.getByRole("button", { name: "补贴申报", exact: true }),
@@ -251,7 +251,7 @@ test("administrator-created account rotates its temporary password before any bu
       .getByRole("button", { name: "更新密码并重新登录", exact: true })
       .click();
     await expect(
-      member.getByRole("heading", { name: "登录工作台", exact: true }),
+      member.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     await member.getByLabel("账号", { exact: true }).fill(username);
     await member.getByLabel("密码", { exact: true }).fill(personal);
