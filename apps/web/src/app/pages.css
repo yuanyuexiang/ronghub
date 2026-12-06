@@ -5,9 +5,6 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
-  .company-list > .query-bar .query-fields {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr);
-  }
   .operator-subsidy-list .subsidy-claims-table {
     min-width: 820px;
     table-layout: fixed;
@@ -46,15 +43,6 @@
   }
 
   @media (max-width: 599px) {
-    .company-list > .query-bar .query-fields {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .company-list .query-fields > label:first-child {
-      grid-column: 1 / -1;
-    }
-    .subsidy-claims-list .query-fields > :is(label:first-child, .station-select) {
-      grid-column: 1 / -1;
-    }
     .station-overview-summary .overview-card {
       padding-inline: var(--space-4);
     }

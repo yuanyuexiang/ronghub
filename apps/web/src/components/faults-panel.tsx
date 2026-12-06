@@ -1,8 +1,9 @@
 "use client";
 import { usePageRefresh } from "./page-refresh";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
+import { QueryBar } from "./list-kit";
 
 type Filters = {
   q: string;
@@ -102,8 +103,7 @@ export function FaultsPanel() {
       });
     return () => controller.abort();
   }, [query, pageRefreshRevision]);
-  function apply(e: FormEvent) {
-    e.preventDefault();
+  function apply() {
     if (
       draft.start_at &&
       draft.end_at &&
@@ -171,7 +171,40 @@ export function FaultsPanel() {
           )}
         </div>
       </div>
-      <form className="application-filters" onSubmit={apply}>
+      <QueryBar
+        busy={busy}
+        searchLabel="查询故障"
+        resetLabel="重置故障筛选"
+        onSearch={apply}
+        onReset={() => {
+          setDraft(empty);
+          setQuery({ filters: empty, page: 1, refresh: query.refresh + 1 });
+        }}
+        more={
+          <>
+            <label>
+              源桩编码
+              <input
+                aria-label="故障源桩编码"
+                value={draft.equipment_external_id}
+                maxLength={100}
+                onChange={(e) =>
+                  setDraft({ ...draft, equipment_external_id: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              数据来源
+              <input
+                aria-label="故障数据来源"
+                value={draft.source}
+                maxLength={50}
+                onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+              />
+            </label>
+          </>
+        }
+      >
         <label>
           事件号、故障码、场站或企业
           <input
@@ -179,17 +212,6 @@ export function FaultsPanel() {
             value={draft.q}
             maxLength={150}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <label>
-          源桩编码
-          <input
-            aria-label="故障源桩编码"
-            value={draft.equipment_external_id}
-            maxLength={100}
-            onChange={(e) =>
-              setDraft({ ...draft, equipment_external_id: e.target.value })
-            }
           />
         </label>
         <label>
@@ -207,48 +229,23 @@ export function FaultsPanel() {
             ))}
           </select>
         </label>
-        <label>
-          数据来源
-          <input
-            aria-label="故障数据来源"
-            value={draft.source}
-            maxLength={50}
-            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-          />
-        </label>
-        <label>
-          发生时间起（北京）
+        <div className="query-range query-date-time">
+          <span className="query-range-label">发生时间（北京，含起不含止）</span>
           <input
             aria-label="故障开始时间起"
             type="datetime-local"
             value={draft.start_at}
             onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
           />
-        </label>
-        <label>
-          发生时间止（北京，不含）
+          <em>至</em>
           <input
             aria-label="故障开始时间止"
             type="datetime-local"
             value={draft.end_at}
             onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
           />
-        </label>
-        <button className="primary" disabled={busy}>
-          查询故障
-        </button>
-        <button
-          type="button"
-          className="outline"
-          disabled={busy}
-          onClick={() => {
-            setDraft(empty);
-            setQuery({ filters: empty, page: 1, refresh: query.refresh + 1 });
-          }}
-        >
-          重置故障筛选
-        </button>
-      </form>
+        </div>
+      </QueryBar>
       <p className="muted application-list-note">
         {data?.notice ??
           "按故障发生时间筛选，开始包含、结束不含；缺失保留未知，恢复经过时长不代表维修工时。"}

@@ -94,6 +94,21 @@ with SessionLocal.begin() as db:
     const reg = await contexts[0].newPage();
     await login(reg, "regulator");
     await navigateWorkspace(reg, "巡检任务管理");
+    const filters = reg.getByRole("form", { name: "查询条件" });
+    const primaryFields = filters.locator(".query-fields:not(.query-advanced-fields) > *");
+    await expect(primaryFields).toHaveCount(4);
+    const fieldRows = await primaryFields.evaluateAll((fields) =>
+      new Set(fields.map((field) => Math.round(field.getBoundingClientRect().top))).size,
+    );
+    expect(fieldRows).toBe(1);
+    const moreFilters = filters.getByRole("button", { name: "更多筛选" });
+    const advancedFields = filters.locator(".query-advanced-fields");
+    await expect(advancedFields.getByLabel("巡检检索编号")).toBeVisible();
+    await moreFilters.click();
+    await expect(advancedFields).toBeHidden();
+    await expect(moreFilters).toHaveAttribute("aria-expanded", "false");
+    await moreFilters.click();
+    await expect(advancedFields.getByLabel("巡检检索编号")).toBeVisible();
     await reg.getByLabel("巡检检索名称", { exact: true }).fill(value.name);
     await reg
       .getByLabel("巡检创建开始日期", { exact: true })
@@ -107,9 +122,9 @@ with SessionLocal.begin() as db:
     await reg
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
-    await expect(
-      pagerTotal(reg, 23),
-    ).toBeVisible();
+    const pagination = reg.getByRole("navigation", { name: "分页", exact: true })
+      .filter({ has: reg.getByRole("button", { name: "巡检下一页", exact: true }) });
+    await expect(pagerTotal(pagination, 23)).toBeVisible();
     await reg.getByRole("button", { name: "巡检下一页", exact: true }).click();
     await expect(
       pagerTotal(reg, 23),

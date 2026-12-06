@@ -252,10 +252,10 @@ export async function navigateWorkspace(
   await page.getByRole("button", { name, exact: true }).click();
 }
 
-/** The 「共 N 条」 status in the pagination bar or the list header. */
+/** The 「共 N 条」 status in the pagination bar. */
 export function pagerTotal(scope: Page | Locator, total: number) {
   return scope
-    .locator(".pager-total, .record-list-count")
+    .locator(".pager-total")
     .filter({ hasText: new RegExp(`^共 ${total} 条$`) });
 }
 

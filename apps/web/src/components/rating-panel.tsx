@@ -8,7 +8,7 @@ import {
 import { useRecordFocus } from "./use-record-focus";
 import { usePageRefresh } from "./page-refresh";
 import { BusinessExports } from "./business-exports";
-import { RecordListSummary, RowLink, Stars } from "./list-kit";
+import { RowLink, Stars } from "./list-kit";
 import {
   useBusinessQueue,
   loadRatingQueue,
@@ -1063,9 +1063,6 @@ export function RatingPanel({
               </h2>
             </div>
             <div className="action-row">
-              {role === "association" && (
-                <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
-              )}
               {role === "operator" &&
                 view === "applications" &&
                 queue.query.station_id &&
@@ -1294,7 +1291,6 @@ export function RatingPanel({
             queue={queue}
             label="星级"
             busy={busy || materialBusy}
-            showTotal={role !== "association"}
           />
         </div>
         {detail && role === "association" && (

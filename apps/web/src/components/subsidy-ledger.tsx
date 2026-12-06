@@ -5,7 +5,7 @@ import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { SubsidyLedgerDetail } from "./subsidy-ledger-detail";
 import { useRecordFocus } from "./use-record-focus";
-import { Pager, RowLink } from "./list-kit";
+import { Pager, QueryBar, RowLink } from "./list-kit";
 const initial = { q: "", status: "", paid_from: "", paid_to: "", page: 1 };
 const time = (value: string | null | undefined) =>
   value
@@ -113,11 +113,15 @@ export function SubsidyLedger({
         <div className="panel-title">
           <h2>补贴记录查询与导出</h2>
         </div>
-        <form
-          className="ledger-query"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery({ ...draft, page: 1 });
+        <QueryBar
+          collapsible={false}
+          busy={loading || busy}
+          searchLabel="查询补贴台账"
+          resetLabel="重置台账筛选"
+          onSearch={() => setQuery({ ...draft, page: 1 })}
+          onReset={() => {
+            setDraft(initial);
+            setQuery({ ...initial });
           }}
         >
           <label>
@@ -130,8 +134,8 @@ export function SubsidyLedger({
               onChange={(e) => setDraft({ ...draft, q: e.target.value })}
             />
           </label>
-          <div className="ledger-range">
-            <span>发放补贴时间</span>
+          <div className="query-range">
+            <span className="query-range-label">发放补贴时间</span>
             <input
               aria-label="台账发放登记开始日"
               type="date"
@@ -139,7 +143,7 @@ export function SubsidyLedger({
               value={draft.paid_from}
               onChange={(e) => setDraft({ ...draft, paid_from: e.target.value })}
             />
-            <span className="muted">至</span>
+            <em>至</em>
             <input
               aria-label="台账发放登记结束日"
               type="date"
@@ -160,24 +164,7 @@ export function SubsidyLedger({
               <option value="disbursed">已发放</option>
             </select>
           </label>
-          <div className="action-row">
-            <button className="primary" aria-label="查询补贴台账" disabled={loading || busy}>
-              查询
-            </button>
-            <button
-              type="button"
-              className="outline"
-              aria-label="重置台账筛选"
-              disabled={loading || busy}
-              onClick={() => {
-                setDraft(initial);
-                setQuery({ ...initial });
-              }}
-            >
-              重置
-            </button>
-          </div>
-        </form>
+        </QueryBar>
         <div className="ledger-toolbar">
           {canExport && (
             <button

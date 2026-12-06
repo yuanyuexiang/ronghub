@@ -19,7 +19,7 @@ import type { RichDocument } from "./rich-document";
 import { InspectionExport } from "./inspection-export";
 import { InspectionDrafts, InspectionTaskForm } from "./inspection-task-form";
 import { InspectionDetail } from "./inspection-detail";
-import { QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
+import { QueryBar, RowLink, TableToolbar } from "./list-kit";
 const stamp = (value: string) =>
   new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 type Task = ApiSchemas["InspectionDetailResponse"];
@@ -375,7 +375,6 @@ export function InspectionPanel({
         <div className="record-pane record-list" hidden={!!detail || view !== "tasks"}>
           <div className="panel-title">
             <h2>{role === "operator" ? "巡检任务" : "巡检任务管理"}</h2>
-            <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
           </div>
           <QueryBar
             busy={busy || materialBusy || queue.loading}
@@ -449,7 +448,7 @@ export function InspectionPanel({
               任务名称
               <input
                 aria-label="巡检检索名称"
-                placeholder="请输入任务、场站或企业"
+                placeholder="任务、场站或企业"
                 maxLength={150}
                 value={queue.draft.q}
                 onChange={(e) => queue.setDraft({ ...queue.draft, q: e.target.value })}
@@ -674,7 +673,7 @@ export function InspectionPanel({
               <p className="empty">当前条件下没有巡检记录</p>
             )}
           </div>
-          <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} showTotal={false} />
+          <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} />
         </div>
         {detail && (
           <InspectionDetail

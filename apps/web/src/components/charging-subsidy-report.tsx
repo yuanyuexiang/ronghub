@@ -175,61 +175,63 @@ export function ChargingSubsidyReport() {
   return (
     <section className="panel combined-report" aria-label="充电与补贴综合报表">
       <form
-        className="combined-query"
+        className="query-bar"
         aria-label="统计条件"
         onSubmit={(e) => {
           e.preventDefault();
           setQuery({ ...draft, page: 1, refresh: (query?.refresh ?? 0) + 1 });
         }}
       >
-        <div className="combined-period">
-          <span>统计时间</span>
-          <select
-            aria-label="综合统计周期"
-            value={draft.period}
-            onChange={(e) => {
-              if (
-                e.target.value === "day" ||
-                e.target.value === "month" ||
-                e.target.value === "year"
-              )
-                setDraft({ ...draft, period: e.target.value });
-            }}
-          >
-            <option value="day">日</option>
-            <option value="month">月</option>
-            <option value="year">年</option>
-          </select>
-          <input
-            type="date"
-            aria-label="综合周期日期"
-            value={draft.period_date}
-            min="1900-01-01"
-            max="9998-12-31"
-            required
-            onChange={(e) => setDraft({ ...draft, period_date: e.target.value })}
-          />
-          <span className="muted">至</span>
-          <input
-            type="date"
-            aria-label="综合周期结束日期"
-            min={draft.period_date || "1900-01-01"}
-            max="9998-12-31"
-            value={draft.period_end_date}
-            onChange={(e) => setDraft({ ...draft, period_end_date: e.target.value })}
-          />
+        <div className="query-fields">
+          <div className="query-range combined-period">
+            <span className="query-range-label">统计时间</span>
+            <select
+              aria-label="综合统计周期"
+              value={draft.period}
+              onChange={(e) => {
+                if (
+                  e.target.value === "day" ||
+                  e.target.value === "month" ||
+                  e.target.value === "year"
+                )
+                  setDraft({ ...draft, period: e.target.value });
+              }}
+            >
+              <option value="day">日</option>
+              <option value="month">月</option>
+              <option value="year">年</option>
+            </select>
+            <input
+              type="date"
+              aria-label="综合周期日期"
+              value={draft.period_date}
+              min="1900-01-01"
+              max="9998-12-31"
+              required
+              onChange={(e) => setDraft({ ...draft, period_date: e.target.value })}
+            />
+            <em>至</em>
+            <input
+              type="date"
+              aria-label="综合周期结束日期"
+              min={draft.period_date || "1900-01-01"}
+              max="9998-12-31"
+              value={draft.period_end_date}
+              onChange={(e) => setDraft({ ...draft, period_end_date: e.target.value })}
+            />
+          </div>
+          <label>
+            场站名称
+            <input
+              aria-label="综合场站名称"
+              placeholder="支持输入搜索"
+              value={draft.q}
+              maxLength={150}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
         </div>
-        <label>
-          场站名称
-          <input
-            aria-label="综合场站名称"
-            placeholder="支持输入搜索"
-            value={draft.q}
-            maxLength={150}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <div className="action-row">
+        <div className="query-actions">
           <button className="primary" aria-label="查询综合报表" disabled={busy}>
             查询
           </button>

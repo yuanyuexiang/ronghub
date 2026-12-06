@@ -5,7 +5,7 @@ import { companyApi } from "../lib/company-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
-import { MultiSelect, Pager, QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
+import { MultiSelect, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { RegistrationReview } from "./registration-review";
 type Contact = ApiSchemas["CompanyContact"];
 type CompanyState = ApiSchemas["CompanyListItem"]["state"];
@@ -179,11 +179,6 @@ export function CompanyPanel({
         >
           <div className="panel-title">
             <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
-            {isRegulator && (
-              <RecordListSummary total={exportQuery ? total : undefined}>
-                {exportLink}
-              </RecordListSummary>
-            )}
           </div>
           <QueryBar
             busy={busy}
@@ -267,7 +262,7 @@ export function CompanyPanel({
               onChange={setStatus}
             />
           </QueryBar>
-          {!isRegulator && exportLink && <TableToolbar>{exportLink}</TableToolbar>}
+          {exportLink && <TableToolbar>{exportLink}</TableToolbar>}
           {error && (
             <p role="alert" className="error">
               {error}
@@ -394,7 +389,7 @@ export function CompanyPanel({
             total={total}
             busy={busy}
             onPage={setPage}
-            showTotal={!isRegulator}
+            showTotal={!isRegulator || Boolean(exportQuery)}
             prevLabel="企业上一页"
             nextLabel="企业下一页"
           />

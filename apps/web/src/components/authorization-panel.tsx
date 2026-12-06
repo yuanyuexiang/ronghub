@@ -7,7 +7,7 @@ import {
 } from "./business-workspace";
 import { usePageRefresh } from "./page-refresh";
 import { AdminPasswordReset } from "./password-panel";
-import { ConfirmDialog, Pager, QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { DistrictScopeEditor } from "./district-scope-editor";
 import { accountApi } from "../lib/account-api";
 import { typedApi, type ApiSchemas } from "../lib/typed-api";
@@ -683,7 +683,6 @@ export function AuthorizationPanel({
           {!showNew && !account && (
             <div className="panel-title">
               <h2>账号管理</h2>
-              <RecordListSummary total={listLoading ? undefined : total} />
             </div>
           )}
           {!showNew && !account && (
@@ -1145,7 +1144,7 @@ export function AuthorizationPanel({
               onPage={setPage}
               prevLabel="账号上一页"
               nextLabel="账号下一页"
-              showTotal={false}
+              showTotal={!listLoading}
             />
           )}
           {account && (

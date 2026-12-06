@@ -6,33 +6,6 @@
  * rules settle the final look of the list scaffolding.
  */
 @layer patterns {
-  /* 5.2 Query bar: labels in an 80px right-aligned column so every row lines up. */
-  :where(.workspace main.content) .query-fields > label:not(.inline-check) {
-    display: grid;
-    grid-template-columns: 80px minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-2);
-    line-height: 1.35;
-    text-align: right;
-    white-space: normal;
-  }
-  :where(.workspace main.content) .query-fields > label:not(.inline-check) > * {
-    min-width: 0;
-    text-align: start;
-  }
-  :where(.workspace main.content) .query-fields > label:not(.inline-check) > :is(input, select),
-  :where(.workspace main.content) .query-fields > .query-range :is(input, select) {
-    height: var(--control-height);
-  }
-  :where(.workspace main.content) .query-fields > .query-range > span.query-range-label {
-    flex: none;
-    width: 80px;
-    text-align: right;
-  }
-  :where(.workspace main.content) .query-actions button {
-    height: var(--control-height);
-  }
-
   /* 5.1 One primary action per toolbar: later filled buttons read as secondary. */
   :where(.workspace main.content) .table-toolbar > :is(button, a).primary ~ :is(button, a).primary {
     border-color: var(--color-border-strong);
@@ -283,38 +256,6 @@
 }
 
 @layer patterns {
-  /* Phones: query labels sit above full-width controls; date ranges get their own row. */
-  @media (max-width: 599px) {
-    :where(.workspace main.content) .query-bar {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    :where(.workspace main.content) .query-fields {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    :where(.workspace main.content) .query-fields > label:not(.inline-check) {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--space-1);
-      text-align: left;
-    }
-    :where(.workspace main.content) .query-fields > .query-range {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      grid-column: auto;
-      row-gap: var(--space-1);
-    }
-    :where(.workspace main.content) .query-fields > .query-range > span.query-range-label {
-      grid-column: 1 / -1;
-      width: auto;
-      text-align: left;
-    }
-    :where(.workspace main.content) .query-actions {
-      justify-content: flex-end;
-    }
-  }
-}
-
-@layer patterns {
   /* Hand-written 上一页 / 下一页 controls (kept for their accessible names) look like Pager's steps. */
   :where(.prototype-workspace) button.pager-step-text {
     width: auto;
@@ -369,49 +310,6 @@
 }
 
 @layer patterns {
-  /* Query bar fields built from components (StationPicker, MultiSelect) use the same
-     80px right-aligned label column as plain label + control fields. */
-  :where(.workspace main.content) .query-fields > .station-picker {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-  :where(.workspace main.content) .query-fields > .station-picker > label,
-  :where(.workspace main.content) .query-fields > .multi-select {
-    display: grid;
-    grid-template-columns: 80px minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-2);
-    row-gap: 0;
-    margin: 0;
-    color: var(--color-ink-900);
-    font-size: var(--text-dense);
-    font-weight: var(--weight-medium);
-    line-height: 1.35;
-    text-align: right;
-    white-space: normal;
-  }
-  :where(.workspace main.content) .query-fields > .station-picker > label > *,
-  :where(.workspace main.content) .query-fields > .multi-select > :not(.multi-select-label) {
-    grid-column: 2;
-    min-width: 0;
-    text-align: start;
-  }
-  :where(.workspace main.content) .query-fields > .station-picker > label > select,
-  :where(.workspace main.content) .query-fields > .multi-select > button[role="combobox"] {
-    height: var(--control-height);
-    min-height: var(--control-height);
-    margin: 0;
-  }
-  :where(.workspace main.content) .query-fields > .multi-select > .multi-select-label {
-    color: inherit;
-    font-size: inherit;
-    line-height: inherit;
-  }
-  :where(.workspace main.content) .query-fields > .station-picker > details {
-    margin-left: calc(80px + var(--space-2));
-  }
-
   /* Toolbar buttons and export links share one height. */
   :where(.workspace main.content) .table-toolbar > :is(button, a) {
     min-height: var(--control-height-sm);
@@ -435,21 +333,6 @@
     padding-block: 0;
   }
 
-  @media (max-width: 599px) {
-    :where(.workspace main.content) .query-fields > .station-picker > label,
-    :where(.workspace main.content) .query-fields > .multi-select {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--space-1);
-      text-align: left;
-    }
-    :where(.workspace main.content) .query-fields > .station-picker > label > *,
-    :where(.workspace main.content) .query-fields > .multi-select > :not(.multi-select-label) {
-      grid-column: 1;
-    }
-    :where(.workspace main.content) .query-fields > .station-picker > details {
-      margin-left: 0;
-    }
-  }
 }
 
 @layer patterns {

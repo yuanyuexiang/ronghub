@@ -97,7 +97,7 @@ test("station summary and directory remain distinct, export applied filters, and
     expect(
       new URL((await response).url()).searchParams.get("operator_id"),
     ).toBe(String(source.operator_id));
-    await expect(pagerTotal(directory.locator(".panel-title"), 1)).toBeVisible();
+    await expect(pagerTotal(directory.getByRole("navigation", { name: "分页" }), 1)).toBeVisible();
     await page.screenshot({
       path: "../../.backups/prototype-batch2-directory-current.png",
       fullPage: true,

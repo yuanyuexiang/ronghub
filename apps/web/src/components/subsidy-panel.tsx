@@ -35,7 +35,7 @@ import { subsidyApi } from "../lib/business-api";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { RecordListSummary, RowLink } from "./list-kit";
+import { RowLink } from "./list-kit";
 import { useEffect, useState } from "react";
 type Policy = ApiSchemas["SubsidyPolicyResponse"];
 type Claim = ApiSchemas["SubsidyClaimDetail"];
@@ -635,7 +635,6 @@ export function SubsidyPanel({
         >
           <div className="panel-title">
             <h2>{routeView === "records" ? "补贴记录查询与导出" : "补贴申请记录"}</h2>
-            <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
           </div>
           <QueueFilters
             queue={queue}
@@ -854,7 +853,7 @@ export function SubsidyPanel({
               <p className="empty">当前条件下没有补贴记录</p>
             )}
           </div>
-          <QueuePagination queue={queue} label="补贴" busy={busy} showTotal={false} />
+          <QueuePagination queue={queue} label="补贴" busy={busy} />
         </div>
         {detail && role === "regulator" && (
           <div

@@ -1,8 +1,9 @@
 "use client";
 import { usePageRefresh } from "./page-refresh";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
+import { QueryBar } from "./list-kit";
 
 type Filters = {
   q: string;
@@ -86,8 +87,7 @@ export function OrdersPanel() {
       });
     return () => controller.abort();
   }, [query, pageRefreshRevision]);
-  function apply(e: FormEvent) {
-    e.preventDefault();
+  function apply() {
     if (
       draft.start_at &&
       draft.end_at &&
@@ -151,7 +151,40 @@ export function OrdersPanel() {
           )}
         </div>
       </div>
-      <form className="application-filters" onSubmit={apply}>
+      <QueryBar
+        busy={busy}
+        searchLabel="查询订单"
+        resetLabel="重置订单筛选"
+        onSearch={apply}
+        onReset={() => {
+          setDraft(empty);
+          setQuery({ filters: empty, page: 1, refresh: query.refresh + 1 });
+        }}
+        more={
+          <>
+            <label>
+              源桩编码
+              <input
+                aria-label="订单源桩编码"
+                value={draft.equipment_external_id}
+                maxLength={100}
+                onChange={(e) =>
+                  setDraft({ ...draft, equipment_external_id: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              数据来源
+              <input
+                aria-label="订单数据来源"
+                value={draft.source}
+                maxLength={50}
+                onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+              />
+            </label>
+          </>
+        }
+      >
         <label>
           订单号、场站或企业
           <input
@@ -159,17 +192,6 @@ export function OrdersPanel() {
             value={draft.q}
             maxLength={150}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <label>
-          源桩编码
-          <input
-            aria-label="订单源桩编码"
-            value={draft.equipment_external_id}
-            maxLength={100}
-            onChange={(e) =>
-              setDraft({ ...draft, equipment_external_id: e.target.value })
-            }
           />
         </label>
         <label>
@@ -187,48 +209,23 @@ export function OrdersPanel() {
             ))}
           </select>
         </label>
-        <label>
-          数据来源
-          <input
-            aria-label="订单数据来源"
-            value={draft.source}
-            maxLength={50}
-            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-          />
-        </label>
-        <label>
-          开始时间起（本地）
+        <div className="query-range query-date-time">
+          <span className="query-range-label">开始时间（本地，含起不含止）</span>
           <input
             aria-label="订单开始时间起"
             type="datetime-local"
             value={draft.start_at}
             onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
           />
-        </label>
-        <label>
-          开始时间止（不含）
+          <em>至</em>
           <input
             aria-label="订单开始时间止"
             type="datetime-local"
             value={draft.end_at}
             onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
           />
-        </label>
-        <button className="primary" disabled={busy}>
-          查询订单
-        </button>
-        <button
-          type="button"
-          className="outline"
-          disabled={busy}
-          onClick={() => {
-            setDraft(empty);
-            setQuery({ filters: empty, page: 1, refresh: query.refresh + 1 });
-          }}
-        >
-          重置订单筛选
-        </button>
-      </form>
+        </div>
+      </QueryBar>
       <p className="muted application-list-note">
         {data?.notice ??
           "按订单开始时间查询，开始包含、结束不含。源报时长、金额缺失时显示暂无数据，未核实来源完整性。"}

@@ -12,7 +12,7 @@ import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
+import { QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { AccessProgress } from "./access-progress";
 import { AccessReview } from "./access-review";
 import { DraftEditor } from "./draft-editor";
@@ -552,13 +552,7 @@ export function ApplicationPanel({
 
           <div className="panel-title">
             <div>
-              <h2>
-                {applicationView === "progress"
-                  ? "场站接入进展查看"
-                  : role === "operator"
-                    ? "我的场站申请"
-                    : "场站申请审核"}
-              </h2>
+              <h2>{role === "operator" ? "我的场站申请" : "场站申请审核"}</h2>
             </div>
             {stationWorkflow && (
               <button
@@ -574,45 +568,11 @@ export function ApplicationPanel({
                 返回场站列表
               </button>
             )}
-            <div className="action-row view-heading-actions">
-              <RecordListSummary total={listLoading || error ? undefined : total} />
-              {progressOnly &&
-                query.station_id &&
-                query.page === 1 &&
-                !listLoading &&
-                !error &&
-                rows[0] && (
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={busy || materialBusy}
-                    onClick={() => void open(rows[0].id)}
-                  >
-                    查看该场站最近匹配进展
-                  </button>
-                )}
-              {canExport && !listLoading && !error && !operatorIntake && (
-                <a className="outline" href={applicationExportUrl(query)}>
-                  导出申请清单
-                </a>
-              )}
-              {false && (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || materialBusy || editorBusy || listLoading}
-                  onClick={() => {
-                    const selected =
-                      String(initialStation?.id) === query.station_id
-                        ? initialStation
-                        : undefined;
-                    startDraft(selected);
-                  }}
-                >
-                  新增接入申请
-                </button>
-              )}
-            </div>
+            {canExport && !listLoading && !error && !operatorIntake && (
+              <a className="outline" href={applicationExportUrl(query)}>
+                导出申请清单
+              </a>
+            )}
           </div>
           {operatorIntake ? (
             <QueryBar
@@ -1073,7 +1033,10 @@ export function ApplicationPanel({
               <p className="empty">当前条件下没有申请记录</p>
             )}
           </div>
-          <div className="action-row application-pagination">
+          <div className="action-row application-pagination" role="navigation" aria-label="申请分页">
+            {!listLoading && !error && (
+              <span className="pager-total" role="status">共 {total} 条</span>
+            )}
             <button
               className="outline pager-step-text"
               disabled={

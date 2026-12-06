@@ -4,7 +4,7 @@ import {
   type LeaveGuardRegistrar,
 } from "./business-workspace";
 import { useRecordFocus } from "./use-record-focus";
-import { ConfirmDialog, Pager, QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { useEffect, useRef, useState } from "react";
 import type { paths } from "@ronghub/api-schema";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -390,7 +390,6 @@ export function HazardPanel({
       <div className="record-pane record-list" hidden={!!detail || creating}>
         <div className="section-heading panel-title">
           <h2>{role === "regulator" ? "隐患督办管理" : "隐患督办"}</h2>
-          <RecordListSummary total={loading || listError ? undefined : list?.total} />
         </div>
         {error && (
           <p className="error" role="alert">
@@ -647,7 +646,7 @@ export function HazardPanel({
           onPage={setPage}
           prevLabel="督办上一页"
           nextLabel="督办下一页"
-          showTotal={false}
+          showTotal={!loading && !listError && list !== null}
         />
         {rowClose && (
           <ConfirmDialog

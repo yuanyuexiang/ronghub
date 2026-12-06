@@ -5,10 +5,8 @@ import { Star } from "lucide-react";
 import { typedApi } from "../lib/typed-api";
 
 /**
- * Shared list scaffolding from the customer prototype: a query bar whose first
- * row holds the prototype's fields with 展开·收起 / 查询 / 重置 on the right, a
- * toolbar of buttons above the table's left edge, and numbered pagination
- * (共 N 条 · 条/页 · 页码 · 前往 N 页).
+ * Shared list scaffolding: common filters, optional advanced filters,
+ * table actions and pagination with the applied result count.
  */
 const FOLD_KEY = "ronghub.query.folded";
 
@@ -23,33 +21,36 @@ export function QueryBar({
   resetLabel,
   moreLabel,
   rememberFold = true,
+  collapsible = true,
 }: {
   children: ReactNode;
   /** Conditions beyond the prototype's; folded away by 隐藏. */
   more?: ReactNode;
   busy?: boolean;
   onSearch: () => void;
-  onReset: () => void;
+  onReset?: () => void;
   label?: string;
   searchLabel?: string;
   resetLabel?: string;
   moreLabel?: string;
   rememberFold?: boolean;
+  collapsible?: boolean;
 }) {
   // Extra conditions start folded, even when they arrive after the first render. Once the
   // user unfolds or folds them, that choice carries over to every list in this browser.
+  const fieldsId = useId();
   const [choice, setChoice] = useState<boolean | null>(null);
   const invalidField = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (!rememberFold) return;
+    if (!rememberFold || !collapsible) return;
     try {
       const saved = window.localStorage.getItem(FOLD_KEY);
       if (saved !== null) setChoice(saved === "1");
     } catch {
       // Storage may be unavailable; keep the default.
     }
-  }, [rememberFold]);
-  const folded = choice ?? Boolean(more);
+  }, [rememberFold, collapsible]);
+  const folded = collapsible && (choice ?? Boolean(more));
   const setFolded = (next: boolean) => {
     setChoice(next);
     if (!rememberFold) return;
@@ -82,55 +83,47 @@ export function QueryBar({
         }
       }}
     >
-      <div className="query-fields" hidden={folded && !more}>
+      <div className="query-fields" id={collapsible && !more ? fieldsId : undefined} hidden={folded && !more}>
         {children}
-        {more && !folded ? more : null}
       </div>
       <div className="query-actions">
-        <button
-          type="button"
-          className="outline"
-          aria-expanded={!folded}
-          onClick={() => setFolded(!folded)}
-        >
-          {moreLabel ?? (folded ? "展开" : "收起")}
-        </button>
+        {collapsible && (
+          <button
+            type="button"
+            className="outline query-toggle"
+            aria-controls={fieldsId}
+            aria-expanded={!folded}
+            onClick={() => setFolded(!folded)}
+          >
+            {moreLabel ?? (more ? "更多筛选" : folded ? "展开" : "收起")}
+          </button>
+        )}
         <button className="primary" disabled={busy} aria-label={searchLabel}>
           查询
         </button>
-        <button
-          type="button"
-          className="outline"
-          disabled={busy}
-          aria-label={resetLabel}
-          onClick={onReset}
-        >
-          重置
-        </button>
+        {onReset && (
+          <button
+            type="button"
+            className="outline"
+            disabled={busy}
+            aria-label={resetLabel}
+            onClick={onReset}
+          >
+            重置
+          </button>
+        )}
       </div>
+      {more && (
+        <div className="query-fields query-advanced-fields" id={fieldsId} hidden={folded}>
+          {!folded && more}
+        </div>
+      )}
     </form>
   );
 }
 
 export function TableToolbar({ children }: { children: ReactNode }) {
   return <div className="table-toolbar">{children}</div>;
-}
-
-export function RecordListSummary({
-  total,
-  children,
-}: {
-  total?: number;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="record-list-summary">
-      <span className="record-list-count" role="status">
-        {total !== undefined && `共 ${total} 条`}
-      </span>
-      {children}
-    </div>
-  );
 }
 
 /** Page numbers around the current page, with gaps marked by null. */

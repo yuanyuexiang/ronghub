@@ -480,12 +480,10 @@ export function QueuePagination({
   queue,
   label,
   busy,
-  showTotal,
 }: {
   queue: Controls;
   label: string;
   busy: boolean;
-  showTotal?: boolean;
 }) {
   return (
     <Pager
@@ -493,7 +491,7 @@ export function QueuePagination({
       pageSize={20}
       total={queue.total}
       busy={busy || queue.loading}
-      showTotal={showTotal}
+      showTotal={!queue.loading && !queue.error}
       onPage={queue.goToPage}
       prevLabel={`${label}上一页`}
       nextLabel={`${label}下一页`}

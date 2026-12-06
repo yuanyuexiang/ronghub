@@ -8,6 +8,7 @@ import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { StaffRolePicker } from "./staff-role-picker";
+import { QueryBar } from "./list-kit";
 const roles = { regulator: "监管工作人员", association: "协会工作人员" };
 const statuses = { pending: "待审核", approved: "已开通", rejected: "已驳回" };
 export function StaffApplicationsPanel({
@@ -201,12 +202,11 @@ export function StaffApplicationsPanel({
             刷新人员申请
           </button>
         </div>
-        <form
-          className="application-filters"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery({ ...draft, page: 1 });
-          }}
+        <QueryBar
+          collapsible={false}
+          busy={busy || loading}
+          searchLabel="查询人员申请"
+          onSearch={() => setQuery({ ...draft, page: 1 })}
         >
           <label>
             姓名、联系电话或开通账号
@@ -249,10 +249,7 @@ export function StaffApplicationsPanel({
               ))}
             </select>
           </label>
-          <button className="primary" disabled={busy || loading}>
-            查询人员申请
-          </button>
-        </form>
+        </QueryBar>
         {error && (
           <p className="error staff-error" role="alert">
             {error}

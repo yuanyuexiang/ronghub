@@ -11,7 +11,7 @@ import {
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { ConfirmDialog, Pager, QueryBar, RecordListSummary, RowLink, Stars, TableToolbar } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, RowLink, Stars, TableToolbar } from "./list-kit";
 import { businessStates, stationTypes } from "./station-map-types";
 
 const initial = {
@@ -381,7 +381,6 @@ export function StationDirectory({
     >
       <div className="panel-title">
         <h2>场站列表</h2>
-        <RecordListSummary total={loading || error ? undefined : total} />
       </div>
       <QueryBar
         busy={loading}
@@ -603,7 +602,7 @@ export function StationDirectory({
         }}
         prevLabel="场站上一页"
         nextLabel="场站下一页"
-        showTotal={false}
+        showTotal={!loading && !error}
       />
       {accepting && csrf && (
         <AcceptanceReviewDialog

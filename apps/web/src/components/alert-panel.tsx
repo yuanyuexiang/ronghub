@@ -13,6 +13,7 @@ import { AlertPeriodFacts } from "./alert-period-facts";
 import { AlertConfiguration } from "./alert-configuration";
 import { AlertRuleTable } from "./alert-rule-table";
 import { usePageRefresh } from "./page-refresh";
+import { QueryBar } from "./list-kit";
 import {
   useBusinessQueue,
   loadAlertQueue,
@@ -325,12 +326,18 @@ export function AlertPanel({
                 </button>
               ))}
             </nav>
-            <form
-              className="application-filters"
-              onSubmit={(e) => {
-                e.preventDefault();
+            <QueryBar
+              collapsible={false}
+              busy={busy || queue.loading}
+              searchLabel="查询告警记录"
+              resetLabel="重置告警筛选"
+              onSearch={() => {
                 setDetail(null);
                 queue.apply();
+              }}
+              onReset={() => {
+                setDetail(null);
+                queue.reset();
               }}
             >
               <label>
@@ -451,21 +458,7 @@ export function AlertPanel({
                   <option value="unknown">旧版未分类</option>
                 </select>
               </label>
-              <button className="primary" disabled={busy || queue.loading}>
-                查询告警记录
-              </button>
-              <button
-                className="outline"
-                type="button"
-                disabled={busy || queue.loading}
-                onClick={() => {
-                  setDetail(null);
-                  queue.reset();
-                }}
-              >
-                重置告警筛选
-              </button>
-            </form>
+            </QueryBar>
             {canExport && (
               <div className="alert-config-pagination">
                 <button

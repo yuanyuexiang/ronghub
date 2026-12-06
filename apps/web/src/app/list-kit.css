@@ -4,65 +4,168 @@
 @layer patterns {
   :where(.workspace main.content) .query-bar {
     display: flex;
-    align-items: flex-start;
-    gap: 12px 24px;
-    margin: 0 0 4px;
-    padding: 16px var(--panel-content-inset, 20px);
-    border-bottom: 1px solid var(--civic-rule, var(--color-border-subtle));
+    justify-content: flex-end;
+    align-items: start;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    margin: 0;
+    padding: var(--space-4) var(--panel-content-inset, 24px) var(--space-3);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
+
   :where(.workspace main.content) .query-fields {
+    display: flex;
     flex: 1;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-3);
     min-width: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px 24px;
   }
-  :where(.workspace main.content) .query-fields[hidden] {
+
+  :where(.workspace main.content) .query-fields[hidden],
+  :where(.workspace main.content) .query-advanced-fields:empty {
     display: none;
   }
-  :where(.workspace main.content) .query-fields > label,
-  :where(.workspace main.content) .query-fields > .query-range {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
+
+  :where(.workspace main.content) .query-advanced-fields {
+    flex: 1 0 100%;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-subtle);
+  }
+
+  :where(.workspace main.content) .query-fields > * {
+    flex: 1 1 132px;
+    min-width: 0;
+    max-width: 240px;
+  }
+
+  :where(.workspace main.content) .query-fields
+    > :is(label:not(.inline-check), .query-range, .multi-select),
+  :where(.workspace main.content) .query-fields > .station-picker > label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-1) var(--space-2);
     min-width: 0;
     margin: 0;
-    color: var(--civic-ink, var(--color-ink-900));
+    color: var(--color-ink-600);
     font-size: var(--text-dense);
     font-weight: var(--weight-medium);
-    white-space: nowrap;
+    line-height: var(--leading-dense);
+    text-align: start;
+    white-space: normal;
   }
-  :where(.workspace main.content) .query-fields > label > :is(input, select),
-  :where(.workspace main.content) .query-fields > .query-range :is(input, select) {
-    flex: 1;
+
+  :where(.workspace main.content) .query-fields > .station-picker {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  :where(.workspace main.content) .query-fields > .multi-select > .multi-select-label {
+    color: inherit;
+    line-height: inherit;
+  }
+
+  :where(.workspace main.content) .query-fields > .query-range {
+    flex: 2 1 284px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    max-width: 380px;
+  }
+
+  :where(.workspace main.content) .query-fields > .query-range:has(> em) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  :where(.workspace main.content) .query-fields > .query-date-time {
+    flex-basis: 400px;
+    max-width: 480px;
+  }
+
+  :where(.workspace main.content) .query-fields > label:has(> input[type="datetime-local"]) {
+    flex-basis: 200px;
+  }
+
+  :where(.workspace main.content) .query-fields > .query-range > .query-range-label {
+    grid-column: 1 / -1;
+  }
+
+  :where(.workspace main.content) .query-fields > .query-range > em {
+    color: var(--color-ink-500);
+    font-style: normal;
+  }
+
+  :where(.workspace main.content) .query-fields
+    > :is(label:not(.inline-check), .query-range, .multi-select)
+    > :is(input, select, button[role="combobox"]),
+  :where(.workspace main.content) .query-fields > .station-picker > label > select {
+    width: 100%;
     min-width: 0;
-    height: 34px;
+    max-width: none;
+    height: var(--control-height);
+    min-height: var(--control-height);
     margin: 0;
     font-weight: var(--weight-regular);
   }
-  :where(.workspace main.content) .query-fields > .query-range {
-    grid-column: span 2;
-  }
-  :where(.workspace main.content) .query-fields > .query-range > span.query-range-label {
-    flex-shrink: 0;
-  }
-  :where(.workspace main.content) .query-fields > .query-range > em {
-    flex-shrink: 0;
-    color: var(--civic-secondary, var(--color-ink-600));
-    font-style: normal;
-  }
+
   :where(.workspace main.content) .query-actions {
     display: flex;
-    flex-shrink: 0;
-    gap: 8px;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    max-width: 100%;
+    padding-top: calc(var(--leading-dense) + var(--space-1));
   }
-  :where(.workspace main.content) .query-actions button {
+
+  :where(.workspace main.content) .query-bar:has(> .query-fields:first-child[hidden]) > .query-actions {
+    padding-top: 0;
+  }
+
+  :where(.workspace main.content) .query-actions > button {
     width: auto;
+    min-width: 0;
+    height: var(--control-height);
     margin: 0;
-    min-width: 64px;
-    height: 34px;
-    padding: 0 14px;
+    padding: 0 var(--space-3);
+    white-space: nowrap;
+  }
+
+  :where(.workspace main.content) .query-toggle[aria-expanded="true"] {
+    border-color: var(--color-primary-200);
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+  }
+
+  @media (max-width: 1023px) {
+    :where(.workspace main.content) .query-bar {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+    }
+    :where(.workspace main.content) .query-actions {
+      padding-top: 0;
+    }
+  }
+
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .query-fields > * {
+      flex-basis: calc(50% - var(--space-2));
+      max-width: none;
+    }
+    :where(.workspace main.content) .query-fields > .query-range {
+      flex-basis: 100%;
+      max-width: none;
+    }
+    :where(.workspace main.content) .query-fields > .query-range.query-date-time {
+      flex-basis: 100%;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.workspace main.content) .query-fields > .query-range > input {
+      padding-inline: var(--space-2);
+    }
   }
 
   :where(.workspace main.content) .table-toolbar {
@@ -94,8 +197,12 @@
     color: var(--civic-secondary, var(--color-ink-600));
     font-size: var(--text-dense);
   }
-  :where(.workspace main.content) .pager .pager-total {
-    margin-right: 6px;
+  :where(.workspace main.content) :is(.pager, .application-pagination) .pager-total {
+    margin-inline-end: auto;
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   :where(.workspace main.content) .pager button {
     width: auto;
@@ -238,15 +345,6 @@
   :where(.workspace main.content) table.fit-table td.nowrap,
   :where(.workspace main.content) table.fit-table th.nowrap {
     white-space: nowrap;
-  }
-
-  @media (max-width: 1023px) {
-    :where(.workspace main.content) .query-bar {
-      flex-direction: column;
-    }
-    :where(.workspace main.content) .query-fields > .query-range {
-      grid-column: auto;
-    }
   }
 
   :where(.workspace main.content) .table-toolbar > a.primary {
@@ -762,16 +860,6 @@
     }
   }
 
-  @media (max-width: 599px) {
-    :where(.workspace main.content) .query-fields > label {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-    }
-    :where(.workspace main.content) .query-fields > label > :is(input, select) {
-      width: 100%;
-    }
-  }
   .prototype-cards .demo-rating-note {
     display: block;
     margin-top: 6px;
@@ -2930,45 +3018,21 @@
   }
 
   /* Operator 充电与补贴数据统计 (prototype rm7ZdpzM5Z). */
-  :where(.workspace main.content) .combined-query {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 12px 20px;
-    padding: 20px var(--panel-content-inset, 20px) 8px;
+  :where(.workspace main.content) .combined-report > .query-bar {
+    padding-bottom: var(--space-3);
   }
-  :where(.workspace main.content) .combined-period {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--text-dense);
+  :where(.workspace main.content) .query-fields > .combined-period:has(> em) {
+    flex-basis: 380px;
+    max-width: 460px;
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto minmax(0, 1fr);
   }
-  :where(.workspace main.content) .combined-period > span:first-child {
-    margin-right: 4px;
-    color: var(--color-ink-600);
-  }
-  :where(.workspace main.content) .combined-period select {
-    width: 76px;
-  }
-  :where(.workspace main.content) .combined-period input {
-    width: 150px;
-  }
-  :where(.workspace main.content) .combined-query > label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    color: var(--color-ink-600);
-    font-size: var(--text-dense);
-  }
-  :where(.workspace main.content) .combined-query > label input {
-    width: 220px;
-  }
-  :where(.workspace main.content) .combined-query > .action-row {
-    flex: none;
-    flex-wrap: nowrap;
-    margin: 0 0 0 auto;
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .query-fields > .combined-period:has(> em) {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+    :where(.workspace main.content) .combined-period > select {
+      grid-column: 1 / -1;
+    }
   }
   :where(.workspace main.content) .combined-kpis {
     display: grid;
@@ -3045,9 +3109,6 @@
     :where(.workspace main.content) .combined-kpis {
       grid-template-columns: minmax(0, 1fr);
     }
-    :where(.workspace main.content) .combined-query > .action-row {
-      margin-left: 0;
-    }
   }
   :where(.workspace main.content) .combined-report table.combined-table {
     min-width: 760px;
@@ -3056,14 +3117,6 @@
     flex: none;
     width: auto;
   }
-  :where(.workspace main.content) .combined-query button {
-    width: auto;
-    white-space: nowrap;
-  }
-  :where(.workspace main.content) .combined-query > .action-row {
-    align-items: center;
-  }
-  :where(.workspace main.content) .combined-query .action-row button,
   :where(.workspace main.content) .combined-toolbar > button {
     height: 36px;
     min-height: 36px;
@@ -3071,44 +3124,6 @@
   }
 
   /* Operator 补贴记录查询与导出 / 补贴明细 (prototype Iu51rvVLc / SvL-3yETjG). */
-  :where(.workspace main.content) .ledger-query {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 12px 20px;
-    padding: 8px var(--panel-content-inset, 20px) 12px;
-    border-bottom: 1px solid var(--civic-rule, var(--color-border-subtle));
-  }
-  :where(.workspace main.content) .ledger-query > label {
-    display: grid;
-    flex: 0 1 220px;
-    gap: 6px;
-    margin: 0;
-    color: var(--color-ink-600);
-    font-size: var(--text-dense);
-  }
-  :where(.workspace main.content) .ledger-range {
-    display: grid;
-    grid-template-columns: 150px auto 150px;
-    grid-template-rows: auto auto;
-    align-items: center;
-    column-gap: 8px;
-    row-gap: 6px;
-    font-size: var(--text-dense);
-  }
-  :where(.workspace main.content) .ledger-range > span:first-child {
-    grid-column: 1 / -1;
-    color: var(--color-ink-600);
-  }
-  :where(.workspace main.content) .ledger-query > .action-row {
-    flex: none;
-    flex-wrap: nowrap;
-    margin: 0 0 0 auto;
-  }
-  :where(.workspace main.content) :is(.ledger-query, .ledger-toolbar) button {
-    width: auto;
-    white-space: nowrap;
-  }
   :where(.workspace main.content) .ledger-toolbar {
     display: flex;
     align-items: center;
@@ -3166,14 +3181,6 @@
     :where(.workspace main.content) .ledger-facts {
       grid-template-columns: minmax(0, 1fr);
     }
-    :where(.workspace main.content) .ledger-query > .action-row {
-      margin-left: 0;
-    }
-  }
-  :where(.workspace main.content) .ledger-query .action-row button {
-    height: 36px;
-    min-height: 36px;
-    margin: 0;
   }
 
   /* Operator 申报材料填报 (prototype QRXEoBGmo / 1PkZ4iDZ4B). */
@@ -3405,19 +3412,6 @@
       display: inline;
     }
   }
-  .record-list-summary {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin-inline-start: auto;
-  }
-  .record-list-count {
-    color: var(--color-ink-600);
-    font-size: var(--text-dense);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
   /* Direct siblings of the query bar belong to the same list card. */
   :is(.record-list, :where(.prototype-workspace :is(.panel, .record-pane):has(> .query-bar ~ .table-wrap > table))) {
     & > .panel-title {
@@ -3429,68 +3423,21 @@
       border-bottom: 0;
     }
     & > .query-bar {
-      align-items: stretch;
-      gap: var(--space-3);
-      margin: 0;
-      padding-block: 0 var(--space-4);
+      padding-block: var(--space-4) var(--space-3);
       border-bottom: 0;
     }
+    & > .panel-title:not(:has(> [data-duplicate-title]:only-child)) + .query-bar {
+      padding-top: 0;
+    }
     & > .tab-strip + .query-bar {
-      padding-block-start: var(--space-3);
-    }
-    & > .query-bar .query-fields {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      align-items: start;
-      gap: var(--space-3);
-    }
-    & > .query-bar .query-fields > :is(label, .multi-select),
-    & > .query-bar .query-fields > .station-picker > label {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-1);
-      color: var(--color-ink-600);
-      text-align: start;
-    }
-    & > .query-bar .query-fields > .multi-select > :not(.multi-select-label),
-    & > .query-bar .query-fields > .station-picker > label > * {
-      grid-column: 1;
-    }
-    & > .query-bar .query-fields > .station-picker > details {
-      margin-inline-start: 0;
-    }
-    & > .query-bar .query-fields > .query-range {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      grid-column: span 2;
-      align-content: start;
-      gap: var(--space-1) var(--space-2);
-      color: var(--color-ink-600);
-    }
-    & > .query-bar .query-range > .query-range-label {
-      grid-column: 1 / -1;
-      width: auto;
-      text-align: start;
-      line-height: 1.35;
-    }
-    & > .query-bar .query-fields > label > :is(input, select),
-    & > .query-bar .query-fields > .multi-select > button[role="combobox"],
-    & > .query-bar .query-range input,
-    & > .query-bar .query-actions > button {
-      height: var(--control-height);
-      min-height: var(--control-height);
-    }
-    & > .query-bar .query-actions {
-      align-self: start;
-      flex-wrap: wrap;
-      padding-top: calc(var(--text-dense) * 1.35 + var(--space-1));
-    }
-    & > .query-bar .query-actions > button[aria-expanded="true"] {
-      border-color: var(--color-primary-200);
-      background: var(--color-primary-50);
-      color: var(--color-primary-700);
+      padding-top: var(--space-3);
     }
     & > .table-toolbar {
       padding-block: 0 var(--space-3);
+    }
+    & > .query-bar ~ .table-toolbar {
+      padding-top: var(--space-2);
+      border-top: 1px solid var(--color-border-subtle);
     }
     & > .table-toolbar .record-list-primary {
       margin-inline-start: auto;
@@ -3500,20 +3447,6 @@
       margin: 0;
     }
 
-    @media (max-width: 1023px) {
-      & > .query-bar .query-actions {
-        align-self: end;
-        padding-top: 0;
-      }
-    }
-    @media (max-width: 599px) {
-      & > .query-bar .query-fields {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      & > .query-bar .query-fields > .station-picker {
-        grid-column: 1 / -1;
-      }
-    }
     & > .table-wrap {
       margin-inline: var(--panel-content-inset, 20px);
     }
