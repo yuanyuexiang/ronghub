@@ -22,6 +22,7 @@ export function QueryBar({
   searchLabel,
   resetLabel,
   moreLabel,
+  rememberFold = true,
 }: {
   children: ReactNode;
   /** Conditions beyond the prototype's; folded away by 隐藏. */
@@ -33,21 +34,25 @@ export function QueryBar({
   searchLabel?: string;
   resetLabel?: string;
   moreLabel?: string;
+  rememberFold?: boolean;
 }) {
   // Extra conditions start folded, even when they arrive after the first render. Once the
   // user unfolds or folds them, that choice carries over to every list in this browser.
   const [choice, setChoice] = useState<boolean | null>(null);
+  const invalidField = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
+    if (!rememberFold) return;
     try {
       const saved = window.localStorage.getItem(FOLD_KEY);
       if (saved !== null) setChoice(saved === "1");
     } catch {
       // Storage may be unavailable; keep the default.
     }
-  }, []);
+  }, [rememberFold]);
   const folded = choice ?? Boolean(more);
   const setFolded = (next: boolean) => {
     setChoice(next);
+    if (!rememberFold) return;
     try {
       window.localStorage.setItem(FOLD_KEY, next ? "1" : "0");
     } catch {
@@ -61,6 +66,20 @@ export function QueryBar({
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         onSearch();
+      }}
+      onInvalid={(event) => {
+        if (!folded || more) return;
+        event.preventDefault();
+        setFolded(false);
+        const field = event.target;
+        if (field instanceof HTMLInputElement && invalidField.current === null) {
+          invalidField.current = field;
+          requestAnimationFrame(() => {
+            invalidField.current = null;
+            field.focus();
+            field.reportValidity();
+          });
+        }
       }}
     >
       <div className="query-fields" hidden={folded && !more}>

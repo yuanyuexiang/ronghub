@@ -1,7 +1,7 @@
 "use client";
 
 import { Inbox } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** Categorical slots 1–3 of the validated reference palette (light mode). */
 export const SERIES_COLORS = ["#257de0", "#f47230", "#00b894"];
@@ -19,7 +19,7 @@ const format = (value: number, unit: string) =>
   `${value.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ""}`;
 
 /**
- * One-axis line chart: 2px lines, 8px ringed markers, recessive grid, legend for
+ * Single-axis line chart: 2px lines, 8px ringed markers, recessive grid, legend for
  * two or more series, crosshair tooltip on hover, and a screen-reader table.
  * Missing values break the line rather than dropping to zero.
  */
@@ -41,29 +41,60 @@ export function LineChart({
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   // Draw at the container's own width so axis text keeps its size on wide cards.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const next = Math.round(entry.contentRect.width);
+    const measure = (size: number) => {
+      const next = Math.round(size);
       if (next > 0) setWidth(next);
-    });
+    };
+    measure(element.clientWidth);
+    const observer = new ResizeObserver(([entry]) =>
+      measure(entry.contentRect.width),
+    );
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   const pad = { top: 14, right: 16, bottom: 28, left: 48 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const top = useMemo(() => {
-    const values = series.flatMap((s) => s.values.filter((v): v is number => v != null));
-    return max ?? niceMax(values.length ? Math.max(...values) : 0);
+  const { bottom, top } = useMemo(() => {
+    const values = series.flatMap((s) =>
+      s.values.filter((v): v is number => v != null),
+    );
+    const lowest = Math.min(0, ...values);
+    const highest = Math.max(0, ...values);
+    return {
+      bottom: lowest < 0 ? -niceMax(-lowest) : 0,
+      top: max ?? (lowest < 0 && highest === 0 ? 0 : niceMax(highest)),
+    };
   }, [series, max]);
   const x = (i: number) =>
-    pad.left + (labels.length <= 1 ? plotW / 2 : (i * plotW) / (labels.length - 1));
-  const y = (v: number) => pad.top + plotH - (v / top) * plotH;
+    pad.left +
+    (labels.length <= 1 ? plotW / 2 : (i * plotW) / (labels.length - 1));
+  const y = (v: number) =>
+    pad.top + plotH - ((v - bottom) / (top - bottom)) * plotH;
   const [hover, setHover] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * top);
+  const ticks = [
+    ...new Set(
+      [0, 0.25, 0.5, 0.75, 1]
+        .map((fraction) => bottom + fraction * (top - bottom))
+        .concat(0),
+    ),
+  ];
+  const labelCount = Math.min(
+    labels.length,
+    Math.max(2, Math.floor(plotW / 72)),
+  );
+  const labelled = new Set(
+    Array.from({ length: labelCount }, (_, index) =>
+      labelCount > 1
+        ? Math.round((index * (labels.length - 1)) / (labelCount - 1))
+        : 0,
+    ),
+  );
+  const activeIndex = hover !== null && hover < labels.length ? hover : null;
   const empty = series.every((s) => s.values.every((v) => v == null));
   return (
     <figure className="line-chart" aria-label={label}>
@@ -71,7 +102,9 @@ export function LineChart({
         <div className="line-chart-legend" aria-hidden>
           {series.map((s, i) => (
             <span key={s.name}>
-              <i style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+              <i
+                style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }}
+              />
               {s.name}
             </span>
           ))}
@@ -88,7 +121,8 @@ export function LineChart({
             const box = svg.current?.getBoundingClientRect();
             if (!box || !labels.length) return;
             const px = ((event.clientX - box.left) / box.width) * width;
-            const step = labels.length <= 1 ? plotW : plotW / (labels.length - 1);
+            const step =
+              labels.length <= 1 ? plotW : plotW / (labels.length - 1);
             const index = Math.round((px - pad.left) / step);
             setHover(Math.max(0, Math.min(labels.length - 1, index)));
           }}
@@ -100,23 +134,42 @@ export function LineChart({
                 x2={width - pad.right}
                 y1={y(t)}
                 y2={y(t)}
-                style={{ stroke: "var(--color-border-subtle)" }}
+                style={{
+                  stroke:
+                    t === 0
+                      ? "var(--color-border-strong)"
+                      : "var(--color-border-subtle)",
+                }}
                 strokeWidth={1}
               />
-              <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" className="axis">
+              <text
+                x={pad.left - 8}
+                y={y(t) + 4}
+                textAnchor="end"
+                className="axis"
+              >
                 {t.toLocaleString("zh-CN", { maximumFractionDigits: 1 })}
               </text>
             </g>
           ))}
-          {labels.map((text, i) => (
-            <text key={text + i} x={x(i)} y={height - 8} textAnchor="middle" className="axis">
-              {text}
-            </text>
-          ))}
-          {hover !== null && (
+          {labels.map(
+            (text, i) =>
+              labelled.has(i) && (
+                <text
+                  key={text + i}
+                  x={x(i)}
+                  y={height - 8}
+                  textAnchor="middle"
+                  className="axis"
+                >
+                  {text}
+                </text>
+              ),
+          )}
+          {activeIndex !== null && (
             <line
-              x1={x(hover)}
-              x2={x(hover)}
+              x1={x(activeIndex)}
+              x2={x(activeIndex)}
               y1={pad.top}
               y2={pad.top + plotH}
               style={{ stroke: "var(--color-border-strong)" }}
@@ -137,7 +190,13 @@ export function LineChart({
             return (
               <g key={s.name}>
                 {segments.map((d) => (
-                  <path key={d} d={d} fill="none" stroke={color} strokeWidth={2} />
+                  <path
+                    key={d}
+                    d={d}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={2}
+                  />
                 ))}
                 {s.values.map((v, i) =>
                   v == null ? null : (
@@ -145,7 +204,7 @@ export function LineChart({
                       key={i}
                       cx={x(i)}
                       cy={y(v)}
-                      r={hover === i ? 5 : 4}
+                      r={activeIndex === i ? 5 : 4}
                       fill={color}
                       style={{ stroke: "var(--color-surface)" }}
                       strokeWidth={2}
@@ -156,17 +215,28 @@ export function LineChart({
             );
           })}
         </svg>
-        {hover !== null && !empty && (
+        {activeIndex !== null && !empty && (
           <div
             className="line-chart-tip"
-            style={{ left: `${(x(hover) / width) * 100}%` }}
+            style={{
+              left: `${(x(activeIndex) / width) * 100}%`,
+              transform:
+                x(activeIndex) > width / 2 ? "translateX(-100%)" : undefined,
+            }}
             role="status"
           >
-            <b>{labels[hover]}</b>
+            <b>{labels[activeIndex]}</b>
             {series.map((s, i) => (
               <span key={s.name}>
-                <i style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
-                {s.name}：{s.values[hover] == null ? "无数据" : format(s.values[hover] as number, unit)}
+                <i
+                  style={{
+                    background: SERIES_COLORS[i % SERIES_COLORS.length],
+                  }}
+                />
+                {s.name}：
+                {s.values[activeIndex] == null
+                  ? "无数据"
+                  : format(s.values[activeIndex] as number, unit)}
               </span>
             ))}
           </div>
@@ -193,7 +263,11 @@ export function LineChart({
             <tr key={text + i}>
               <td>{text}</td>
               {series.map((s) => (
-                <td key={s.name}>{s.values[i] == null ? "无数据" : format(s.values[i] as number, unit)}</td>
+                <td key={s.name}>
+                  {s.values[i] == null
+                    ? "无数据"
+                    : format(s.values[i] as number, unit)}
+                </td>
               ))}
             </tr>
           ))}

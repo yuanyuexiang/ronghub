@@ -59,6 +59,7 @@ test("construction statistics request actual server dimensions", async ({
   page,
 }) => {
   await login(page);
+  await page.evaluate(() => localStorage.setItem("ronghub.query.folded", "1"));
   const district = page.waitForResponse(
     (r) =>
       r.url().includes("/api/v1/statistics/construction?") &&
@@ -66,6 +67,12 @@ test("construction statistics request actual server dimensions", async ({
   );
   await navigateWorkspace(page, "建站统计（区域）");
   expect((await district).status()).toBe(200);
+  await expect(page.getByLabel("统计月份", { exact: true })).toBeVisible();
+  await expect(page.locator(".prototype-statistics figure")).toHaveCount(0);
+  await page.getByLabel("统计周期", { exact: true }).selectOption("year");
+  await expect(page.getByLabel("统计年份", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "收起", exact: true }).click();
+  await expect(page.getByLabel("统计年份", { exact: true })).toBeHidden();
   for (const name of ["区域名称", "排名", "场站数环比", "总功率同比"])
     await expect(
       page.getByRole("columnheader", { name, exact: true }),
@@ -77,6 +84,7 @@ test("construction statistics request actual server dimensions", async ({
   );
   await navigateWorkspace(page, "建站统计（运营商）");
   expect((await operator).status()).toBe(200);
+  await expect(page.getByLabel("统计月份", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("columnheader", { name: "运营商名称", exact: true }),
   ).toBeVisible();

@@ -365,7 +365,41 @@ test("all 58 canvas menu leaves render settled business content and use the shar
             { timeout: 20000 },
           )
           .toBe(0);
+        const title = page
+          .getByRole("navigation", { name: "当前位置", exact: true })
+          .getByRole("heading", { level: 1 });
+        await expect(title).toBeVisible();
+        await expect(title).toHaveAttribute("aria-current", "page");
         await expect(page.locator("main")).toBeVisible();
+        await expect(page.locator("main > .heading")).toHaveCount(0);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const topGap = await page.locator("main.content").evaluate((main) => {
+          function firstContent(element: Element): Element | undefined {
+            for (const child of element.children) {
+              const style = getComputedStyle(child);
+              const rect = child.getBoundingClientRect();
+              if (
+                style.visibility === "hidden" ||
+                style.position === "absolute" || style.position === "fixed" ||
+                rect.width === 0 || rect.height === 0 ||
+                child.matches(".footer")
+              ) continue;
+              if (
+                style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                parseFloat(style.borderTopWidth) > 0 ||
+                child.matches("h1, h2, h3, p, button, a, input, select")
+              ) return child;
+              const content = firstContent(child);
+              if (content) return content;
+            }
+          }
+          const first = firstContent(main);
+          const header = main.previousElementSibling;
+          return first && header
+            ? first.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+            : null;
+        });
+        expect(topGap, `${role} / ${name}`).toBe(12);
         const unstyledTables = await page.locator("main").evaluate((main) =>
           [...main.querySelectorAll("table:not(.sr-only)")].flatMap((table) => {
             if (!table.getClientRects().length || table.closest(".rich-table-wrap")) return [];
@@ -386,6 +420,7 @@ test("all 58 canvas menu leaves render settled business content and use the shar
           role,
           name,
           url: page.url(),
+          pageTitle: await title.innerText(),
           headings: await page
             .locator("main h1,main h2")
             .filter({ visible: true })

@@ -533,9 +533,6 @@
   :where(.workspace main.content) .trend.down {
     color: var(--color-success-solid);
   }
-  :where(.workspace main.content) .prototype-statistics .chart-card {
-    padding: 8px var(--panel-content-inset, 20px) 4px;
-  }
 
   :where(.workspace main.content) .alert-summary {
     margin: 0 var(--panel-content-inset, 20px);

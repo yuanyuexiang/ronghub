@@ -672,7 +672,7 @@ export default function Home() {
           </aside>
           <div className="workspace">
             <header>
-              <span className="workspace-breadcrumb">
+              <nav className="workspace-breadcrumb" aria-label="当前位置">
                 <button
                   className="navigation-mobile-toggle"
                   aria-label="展开或收起功能导航"
@@ -682,15 +682,17 @@ export default function Home() {
                   ☰
                 </button>
                 <span>{roles[me.role]}</span>
-                <ChevronRight size={14} />
+                <ChevronRight size={14} aria-hidden="true" />
                 {currentGroup && currentGroup.label !== pageTitle && (
                   <>
                     <span>{currentGroup.label}</span>
-                    <ChevronRight size={14} />
+                    <ChevronRight size={14} aria-hidden="true" />
                   </>
                 )}
-                <strong>{pageTitle}</strong>
-              </span>
+                <h1 id="workspace-page-title" aria-current="page" title={pageTitle}>
+                  {pageTitle}
+                </h1>
+              </nav>
               <div>
                 <AuxiliaryNavigation
                   items={[...relatedActions, ...auxiliary]}
@@ -712,27 +714,20 @@ export default function Home() {
                 </button>
               </div>
             </header>
-            <main className="content">
-              <DuplicateTitleMarker />
-              <div className="heading">
-                <h1>
-                  {tab === "工作台" && me.role === "regulator"
-                    ? "运营总览"
-                    : pageTitle}
-                </h1>
-                {parentView && (
-                  <div className="workspace-page-actions">
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() => navigateWorkspace(parentView)}
-                    >
-                      <ArrowLeft size={14} aria-hidden="true" />
-                      {parentView.label}
-                    </button>
-                  </div>
-                )}
-              </div>
+            <main className="content" aria-labelledby="workspace-page-title">
+              <DuplicateTitleMarker title={pageTitle} />
+              {parentView && (
+                <div className="workspace-page-actions">
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={() => navigateWorkspace(parentView)}
+                  >
+                    <ArrowLeft size={14} aria-hidden="true" />
+                    {parentView.label}
+                  </button>
+                </div>
+              )}
               {error && (
                 <p className="error" role="alert">
                   {error}

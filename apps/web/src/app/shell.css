@@ -35,6 +35,7 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    margin: 0;
     color: var(--color-ink-500);
     font-size: var(--text-dense);
   }
@@ -42,10 +43,14 @@
     flex: none;
     color: var(--color-ink-400);
   }
-  .prototype-workspace .workspace-breadcrumb strong {
+  .prototype-workspace .workspace-breadcrumb h1 {
+    min-width: 0;
+    margin: 0;
     overflow: hidden;
     color: var(--color-ink-900);
+    font-size: inherit;
     font-weight: var(--weight-semibold);
+    line-height: var(--leading-dense);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -172,23 +177,15 @@
   .prototype-workspace .content {
     max-width: calc(1600px + 2 * var(--space-6));
     margin-inline: auto;
-    padding: var(--space-6) var(--space-6) var(--space-10);
+    padding: var(--space-3) var(--space-6) var(--space-10);
   }
-  .prototype-workspace .heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    min-height: 36px;
-    margin: 0 0 var(--space-5);
+  /* Alternate views stay mounted, but a group of hidden panes takes no grid row. */
+  .record-pane-group:not(:has(> :not([hidden]))) {
+    display: none;
   }
-  .prototype-workspace .heading h1 {
-    margin: 0;
-    color: var(--color-ink-900);
-    font-size: var(--text-page);
-    font-weight: var(--weight-semibold);
-    line-height: 1.4;
-    letter-spacing: 0;
+
+  .prototype-workspace .workspace-page-actions {
+    margin-bottom: var(--space-4);
   }
 
   /* Drawer navigation for tablets and phones */
@@ -212,10 +209,12 @@
     }
     .prototype-workspace .navigation-mobile-toggle {
       display: inline-grid;
+      flex: none;
       place-items: center;
       width: 36px;
       height: 36px;
       min-height: 36px;
+      margin: 0;
       padding: 0;
       border: 0;
       background: none;
@@ -238,7 +237,8 @@
       padding-inline: var(--space-4);
     }
     .prototype-workspace .content {
-      padding: var(--space-5) var(--space-4) var(--space-8);
+      padding-inline: var(--space-4);
+      padding-bottom: var(--space-8);
     }
   }
   @media (max-width: 599px) {
@@ -259,13 +259,14 @@
       display: none;
     }
     .prototype-workspace .content {
-      padding: var(--space-4) var(--space-3) var(--space-8);
+      padding-inline: var(--space-3);
     }
-    .prototype-workspace .heading {
-      margin-bottom: var(--space-4);
-    }
-    .prototype-workspace .heading h1 {
-      font-size: var(--text-title);
+    .prototype-workspace .workspace-breadcrumb h1 {
+      display: -webkit-box;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
     .page-refresh-notice {
       right: var(--space-3);

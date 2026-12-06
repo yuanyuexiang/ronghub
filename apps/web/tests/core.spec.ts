@@ -278,6 +278,7 @@ test("operator material submission and regulator approval across browser context
       op.getByRole("region", { name: "申请详情工作区", exact: true }),
     ).toContainText("待审核");
     await expect(op.getByLabel("上传申请材料")).toHaveCount(0);
+    await navigateWorkspace(reg, "运营总览与多维度数据筛选");
     await reg.getByRole("button", { name: /^接入审核 / }).click();
     await expect(reg.getByLabel("筛选申请状态")).toHaveValue("submitted");
     await expect(

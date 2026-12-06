@@ -150,6 +150,10 @@
     color: var(--color-primary-600);
     font-weight: var(--weight-semibold);
   }
+  :where(.workspace main.content)
+    .business-stack > :is(.business-view-navigation, .alert-workspace-nav) {
+    margin-block-start: 0;
+  }
   /* A tab bar inside a card lines up with the card's text inset. */
   :where(.workspace main.content)
     .panel

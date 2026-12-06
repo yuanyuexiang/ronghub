@@ -3919,9 +3919,6 @@
       text-align: left;
     }
   }
-  .protocol-panel {
-    padding: 24px;
-  }
   .protocol-intro {
     display: flex;
     align-items: flex-start;
@@ -4078,9 +4075,6 @@
     color: var(--color-ink-500);
   }
   @media (max-width: 599px) {
-    .protocol-panel {
-      padding: 14px;
-    }
     .protocol-card {
       align-items: flex-start;
       flex-direction: column;

@@ -306,7 +306,7 @@ export function SubsidyPanel({
           {error}
         </p>
       )}
-      <div className="record-pane" hidden={!!detail}>
+      <div className="record-pane record-pane-group" hidden={!!detail}>
         <div className="record-pane" hidden={view !== "annual"}>
           {canCreate && role === "operator" && (
             <SubsidyAnnual

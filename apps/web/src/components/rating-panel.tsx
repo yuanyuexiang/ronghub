@@ -743,7 +743,7 @@ export function RatingPanel({
           {error}
         </p>
       )}
-      <div className="record-pane" hidden={!!detail}>
+      <div className="record-pane record-pane-group" hidden={!!detail}>
         <WorkspaceViews
           label="星级评价业务视图"
           value={view}

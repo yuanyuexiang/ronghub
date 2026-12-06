@@ -148,42 +148,40 @@ export function RatingIndicatorCatalogue({
       className="prototype-indicator-catalogue"
       aria-label="分类评价指标"
     >
-      {!detail && (
+      {configure && !detail && (
         <div className="prototype-query rating-catalogue-toolbar">
-          {configure && (
-            <div className="action-row rating-catalogue-actions">
-              {standard && (
-                <>
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => configure(standard, { kind: "categories" })}
-                  >
-                    分类权重配置
-                  </button>
-                  <button
-                    type="button"
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => configure(standard, { kind: "thresholds" })}
-                  >
-                    星级配置
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || indicators.length >= 50}
-                onClick={() =>
-                  configure(standard, standard ? { kind: "add" } : undefined)
-                }
-              >
-                新增指标
-              </button>
-            </div>
-          )}
+          <div className="action-row rating-catalogue-actions">
+            {standard && (
+              <>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => configure(standard, { kind: "categories" })}
+                >
+                  分类权重配置
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => configure(standard, { kind: "thresholds" })}
+                >
+                  星级配置
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || indicators.length >= 50}
+              onClick={() =>
+                configure(standard, standard ? { kind: "add" } : undefined)
+              }
+            >
+              新增指标
+            </button>
+          </div>
         </div>
       )}
       {standard && detail ? (

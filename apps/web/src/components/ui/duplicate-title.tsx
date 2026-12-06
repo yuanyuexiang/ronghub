@@ -3,18 +3,22 @@
 import { useEffect } from "react";
 
 /**
- * MASTER 4.2: a card title that only repeats the page H1 is not shown again. The heading
- * stays in the accessibility tree (screen readers and keyboard focus still reach it); it is
- * only hidden visually through `data-duplicate-title`.
+ * MASTER 4.2: card titles matching the workspace breadcrumb title stay
+ * accessible through their heading semantics and are hidden visually.
  */
-export function DuplicateTitleMarker({ scope = "main.content" }: { scope?: string }) {
+export function DuplicateTitleMarker({
+  title,
+  scope = "main.content",
+}: {
+  title: string;
+  scope?: string;
+}) {
   useEffect(() => {
     const root = document.querySelector(scope);
     if (!root) return;
     let frame = 0;
     const mark = () => {
       frame = 0;
-      const title = root.querySelector("h1")?.textContent?.trim();
       for (const heading of root.querySelectorAll<HTMLElement>(".panel-title > :is(h2, h3)")) {
         const duplicate = Boolean(title) && heading.textContent?.trim() === title;
         if (duplicate) heading.dataset.duplicateTitle = "";
@@ -31,6 +35,6 @@ export function DuplicateTitleMarker({ scope = "main.content" }: { scope?: strin
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [scope]);
+  }, [scope, title]);
   return null;
 }

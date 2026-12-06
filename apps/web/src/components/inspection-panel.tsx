@@ -232,7 +232,7 @@ export function InspectionPanel({
           {error}
         </p>
       )}
-      <div className="record-pane" hidden={!!detail}>
+      <div className="record-pane record-pane-group" hidden={!!detail}>
         <div className="record-pane" hidden={view !== "create"}>
           {canAssign && role === "regulator" && view === "create" && (
             <InspectionTaskForm
