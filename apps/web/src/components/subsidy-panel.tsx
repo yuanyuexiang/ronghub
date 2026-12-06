@@ -11,11 +11,14 @@ import { useRecordFocus } from "./use-record-focus";
 import { usePageRefresh } from "./page-refresh";
 import { SubsidyDeviceCalculation } from "./subsidy-device-calculation";
 import { SubsidyStatistics } from "./subsidy-statistics";
+import { RegulatorSubsidyStatistics } from "./subsidy-stat-views";
 import { SubsidyDeviceDays } from "./subsidy-device-days";
 import { SubsidyPolicyDetail } from "./subsidy-policy-detail";
 import { SubsidyPolicyForm } from "./subsidy-policy-form";
 import { SubsidyAnnual } from "./subsidy-annual";
 import { SubsidyEvidence } from "./subsidy-evidence";
+import { SubsidyReview } from "./subsidy-review";
+import { SubsidyRuleSettings } from "./subsidy-rule-settings";
 import { BusinessExports } from "./business-exports";
 import {
   SubsidyBatchReview,
@@ -225,6 +228,61 @@ export function SubsidyPanel({
       setDetail(await api.detail(c.id));
     });
   }
+  // Cents as integers keep the adjustment exact (CLAUDE.md: money stays out of floats).
+  function cents(value: string) {
+    const [whole, fraction = ""] = value.trim().split(".");
+    return BigInt(whole || "0") * BigInt(100) + BigInt((fraction + "00").slice(0, 2));
+  }
+  function money(value: bigint) {
+    const sign = value < BigInt(0) ? "-" : "";
+    const abs = value < BigInt(0) ? -value : value;
+    return `${sign}${abs / BigInt(100)}.${String(abs % BigInt(100)).padStart(2, "0")}`;
+  }
+  async function decide(
+    result: "approve" | "reject" | null,
+    actual: string,
+    note: string,
+  ) {
+    if (!detail) return false;
+    const current = detail;
+    let done = false;
+    await run(async () => {
+      let version = current.version;
+      const delta = cents(actual || current.adjusted_amount) - cents(current.adjusted_amount);
+      if (canAdjust && result !== "reject" && delta !== BigInt(0)) {
+        const adjusted = await api.action(current.id, {
+          action: "adjust",
+          version,
+          comment: note,
+          delta: money(delta),
+        });
+        version = adjusted.version;
+      }
+      if (result)
+        await api.action(current.id, { action: result, version, comment: note, delta: "0.00" });
+      await load();
+      setDetail(await api.detail(current.id));
+      done = true;
+    });
+    return done;
+  }
+  async function disburse(note: string) {
+    if (!detail) return false;
+    const current = detail;
+    let done = false;
+    await run(async () => {
+      await api.action(current.id, {
+        action: "record_disbursement",
+        version: current.version,
+        comment: note,
+        delta: "0.00",
+      });
+      await load();
+      setDetail(await api.detail(current.id));
+      done = true;
+    });
+    return done;
+  }
   async function act(action: string) {
     if (!detail) return;
     await run(async () => {
@@ -267,6 +325,100 @@ export function SubsidyPanel({
             />
           )}
         </div>
+        {role === "regulator" && view === "policies" && (
+          <SubsidyRuleSettings
+            policies={policies}
+            editable={canPolicies && globalScope}
+            busy={busy}
+            onSave={async (body) => {
+              let ok = false;
+              await run(async () => {
+                await api.policy(body);
+                await load();
+                ok = true;
+              });
+              return ok;
+            }}
+            history={
+              <>
+                {canPolicies && globalScope && (
+                  <div className="action-row rule-history-actions">
+                    <button
+                      className="outline"
+                      disabled={busy}
+                      onClick={() => setShowPolicy(!showPolicy)}
+                    >
+                      新增政策版本
+                    </button>
+                  </div>
+                )}
+          {showPolicy && globalScope && (
+                  <SubsidyPolicyForm
+                    busy={busy}
+                    onSave={async (body) => {
+                      await run(async () => {
+                        await api.policy(body);
+                        await load();
+                        setShowPolicy(false);
+                      });
+                    }}
+                  />
+                )}
+                <div className="table-wrap">
+                  <table className="subsidy-policy-table">
+                    <thead>
+                      <tr>
+                        {["政策名称", "版本", "单位标准", "有效期", "类型"].map(
+                          (h) => (
+                            <th key={h}>{h}</th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {policies.map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.name}</td>
+                          <td>
+                            {p.code} / V{p.version}
+                          </td>
+                          <td>¥ {p.rate} / kWh</td>
+                          <td>
+                            {p.effective_from} 至 {p.effective_to}
+                          </td>
+                          <td>
+                            <em className="amber">
+                              {p.calculation_basis === "demo_device_day_v2"
+                                ? "设备日演示核算"
+                                : p.claim_supported
+                                  ? "旧站级演示"
+                                  : "设备规则 · 暂不可申报"}
+                            </em>
+                            <button
+                              className="outline"
+                              aria-label={`查看设备规则 ${p.code} V${p.version}`}
+                              onClick={() => setPolicyDetail(p)}
+                            >
+                              查看规则
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!policies.length && <p className="empty">暂无政策版本</p>}
+                </div>
+                {policyDetail && (
+                  <SubsidyPolicyDetail
+                    policy={policyDetail}
+                    onClose={() => setPolicyDetail(null)}
+                  />
+                )}
+              </>
+            }
+          />
+        )}
+        {role !== "regulator" && (
         <section className="panel" hidden={view !== "policies"}>
           <div className="panel-title">
             <div>
@@ -433,9 +585,14 @@ export function SubsidyPanel({
             </>
           )}
         </section>
+        )}
 
         <div className="record-pane" hidden={view !== "statistics"}>
-          <SubsidyStatistics />
+          {role === "regulator" ? (
+            view === "statistics" && <RegulatorSubsidyStatistics key={routeView} />
+          ) : (
+            <SubsidyStatistics />
+          )}
         </div>
         {view === "energy" &&
           (routeView === "energy.device" ||
@@ -669,7 +826,84 @@ export function SubsidyPanel({
           </div>
           <QueuePagination queue={queue} label="补贴" busy={busy} />
         </div>
-        {detail && (
+        {detail && role === "regulator" && (
+          <div
+            className="record-detail business-record-detail"
+            role="region"
+            aria-label="补贴申请详情"
+          >
+            <SubsidyReview
+              key={detail.id}
+              claim={detail}
+              statusLabel={statuses[detail.status] ?? detail.status}
+              stationName={
+                claims.find((claim) => claim.id === detail.id)?.station_name ??
+                `场站 #${detail.station_id}`
+              }
+              operatorName={
+                claims.find((claim) => claim.id === detail.id)?.operator_name ??
+                `运营商 #${detail.operator_id}`
+              }
+              busy={busy}
+              canReview={canReview}
+              canAdjust={canAdjust}
+              canDisburse={canDisburse}
+              error={error}
+              onClose={closeDetail}
+              onDecide={decide}
+              onDisburse={disburse}
+              evidence={
+                <>
+                  <SubsidyEvidence
+                    key={`evidence-${detail.id}`}
+                    claim={detail}
+                    csrf={csrf}
+                    canEdit={false}
+                    canMaterials={false}
+                    parentBusy={operationBusy || batchOpen || batchBusy}
+                    onDirty={setEvidenceDirty}
+                    onBusy={setEvidenceBusy}
+                    onReady={setEvidenceReady}
+                    onUpdated={async () => setDetail(await api.detail(detail.id))}
+                  />
+                  {detail.snapshot?.device_calculation && (
+                    <SubsidyDeviceCalculation
+                      key={`devices-${detail.id}`}
+                      claimId={detail.id}
+                      reviewed={["approved", "rejected", "disbursed"].includes(detail.status)}
+                      calculation={detail.snapshot.device_calculation}
+                    />
+                  )}
+                  {!detail.snapshot?.device_calculation && detail.snapshot?.details && (
+                    <div className="table-wrap">
+                      <table aria-label="按日电量核算明细">
+                        <thead>
+                          <tr>
+                            <th>日期</th>
+                            <th>电量（度）</th>
+                            <th>单价（元/度）</th>
+                            <th>金额（元）</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detail.snapshot.details.map((d) => (
+                            <tr key={d.energy_id}>
+                              <td>{d.day}</td>
+                              <td>{d.kwh}</td>
+                              <td>{d.rate}</td>
+                              <td>{d.amount}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              }
+            />
+          </div>
+        )}
+        {detail && role !== "regulator" && (
           <div
             className="record-detail business-record-detail"
             aria-label="补贴申请详情"

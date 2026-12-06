@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app.application_evidence import ApplicationContact, normalize_payload
 from app.authorization import APPLICATION_ACTIONS, authorize_business_write, require
@@ -29,6 +30,13 @@ active_materials = (
     .correlate(StationApplication)
     .scalar_subquery()
 )
+_open = aliased(StationApplication)
+# Prototype Vs68hP1nx note: 接入变更 / 验收申请 grey out while the station has an
+# unfinished application, which is also when creating one would be refused.
+station_open = exists().where(
+    _open.station_id == StationApplication.station_id,
+    _open.status.in_(["draft", "submitted", "rejected"]),
+)
 
 
 def application_rows():
@@ -40,6 +48,8 @@ def application_rows():
             Operator.name,
             last_submit.label("last_submitted_at"),
             active_materials.label("active_material_count"),
+            Station.status.label("station_status"),
+            station_open.label("station_has_open_application"),
         )
         .join(Station, Station.id == StationApplication.station_id)
         .join(Operator, Operator.id == StationApplication.operator_id)
@@ -47,7 +57,7 @@ def application_rows():
 
 
 def record_output(row):
-    a, station_name, station_address, operator_name, submitted, materials = row
+    a, station_name, station_address, operator_name, submitted, materials, status, busy = row
     return {
         **output(a),
         "station_name": station_name,
@@ -55,6 +65,8 @@ def record_output(row):
         "operator_name": operator_name,
         "last_submitted_at": submitted.isoformat() if submitted else None,
         "active_material_count": materials,
+        "station_status": status,
+        "station_has_open_application": bool(busy),
     }
 
 
@@ -201,7 +213,7 @@ def export_applications(user: SnapshotActor, db: SnapshotDB, filters: Filters):
             "最近提交时间(带时区)",
         ]
     )
-    for a, name, address, operator, submitted, materials in rows:
+    for a, name, address, operator, submitted, materials, _status, _open_now in rows:
         writer.writerow(
             [
                 csv_cell(value)

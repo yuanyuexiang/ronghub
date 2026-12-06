@@ -43,6 +43,7 @@ def query(
     start_at: datetime | None = None,
     end_at: datetime | None = None,
     category: Category | None = None,
+    metric: str = "",
 ):
     if user.role not in {"regulator", "operator"}:
         raise HTTPException(403, "无权访问告警")
@@ -89,4 +90,7 @@ def query(
         stmt = stmt.where(AlertEvent.opened_at < end_at)
     if category:
         stmt = stmt.where(category_expression() == category)
+    # Prototype 告警原因: the frozen rule metric each event was raised under.
+    if metric.strip():
+        stmt = stmt.where(AlertEvent.rule_snapshot["metric"].as_string() == metric.strip())
     return stmt

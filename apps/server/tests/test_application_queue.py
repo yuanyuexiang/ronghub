@@ -138,6 +138,7 @@ def test_latest_real_submission_material_count_and_scoped_export(accounts):
         station = db.get(Station, stations[0])
         station.name = "=Queue-export-" + secrets.token_hex(6)
         address = station.address
+        status = station.status
         entries = [
             StationApplication(
                 station_id=sid,
@@ -207,6 +208,9 @@ def test_latest_real_submission_material_count_and_scoped_export(accounts):
         assert submitted not in {row["id"] for row in missing}
         assert client.get(path, params={"materials": "x"}).status_code == 422
         assert rows[submitted]["station_address"] == address
+        # Both rows share a station with unfinished applications (prototype Vs68hP1nx note).
+        assert rows[draft]["station_has_open_application"] is True
+        assert rows[submitted]["station_status"] == status
         assert outside not in rows
         window = {"submitted_from": "2026-11-20", "submitted_to": "2026-11-20"}
         filtered = client.get(path, params=window)

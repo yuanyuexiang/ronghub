@@ -15,6 +15,19 @@ from app.scopes import station_scope
 router = APIRouter(prefix="/api/v1/inspection-plans", tags=["inspection-plans"])
 
 
+def matching(stmt, user, q):
+    """Candidate stations in scope, optionally narrowed by station or operator name."""
+    stmt = station_scope(stmt, user)
+    if q.strip():
+        stmt = stmt.where(
+            or_(
+                Station.name.icontains(q.strip(), autoescape=True),
+                Operator.name.icontains(q.strip(), autoescape=True),
+            )
+        )
+    return stmt
+
+
 def finish(db, user, row):
     result = plans.InspectionPlanDetail.model_validate(plans.output(db, user, row))
     db.commit()
@@ -56,21 +69,17 @@ def stations(
     db: SnapshotDB,
     response: Response,
     q: str = Query("", max_length=150),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
 ):
     plans.planner(db, user)
     response.headers["Cache-Control"] = "no-store"
-    stmt = station_scope(
-        select(Station, Operator.name).join(Operator, Operator.id == Station.operator_id), user
+    stmt = matching(
+        select(Station, Operator.name).join(Operator, Operator.id == Station.operator_id), user, q
     )
-    if q.strip():
-        stmt = stmt.where(
-            or_(
-                Station.name.icontains(q.strip(), autoescape=True),
-                Operator.name.icontains(q.strip(), autoescape=True),
-            )
-        )
+    if operator_id is not None:
+        stmt = stmt.where(Station.operator_id == operator_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(stmt.order_by(Station.id).offset((page - 1) * page_size).limit(page_size))
     return {
@@ -78,6 +87,7 @@ def stations(
             {
                 "id": station.id,
                 "name": station.name,
+                "operator_id": station.operator_id,
                 "operator_name": company,
                 "district": station.district,
             }
@@ -87,6 +97,29 @@ def stations(
         "page": page,
         "page_size": page_size,
     }
+
+
+@router.get("/operators", response_model=plans.InspectionPlanOperatorList)
+def operators(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    q: str = Query("", max_length=150),
+):
+    """Operators owning candidate stations, for the 运营商 → 场站 target tree."""
+    plans.planner(db, user)
+    response.headers["Cache-Control"] = "no-store"
+    stmt = matching(
+        select(Operator.id, Operator.name, func.count(Station.id)).join(
+            Operator, Operator.id == Station.operator_id
+        ),
+        user,
+        q,
+    )
+    rows = db.execute(
+        stmt.group_by(Operator.id, Operator.name).order_by(Operator.name, Operator.id)
+    )
+    return {"items": [{"id": i, "name": name, "stations": count} for i, name, count in rows]}
 
 
 @router.get("/{plan_id}", response_model=plans.InspectionPlanDetail)

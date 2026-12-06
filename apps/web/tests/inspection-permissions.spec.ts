@@ -26,6 +26,9 @@ async function open(page: Page, id: number, operator: boolean) {
     has: page.getByTitle(`TASK-${id}`, { exact: true }),
   });
   await row.getByRole("button", { name: "详情", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: new RegExp(`^TASK-${id} ·`) }),
+  ).toBeVisible();
   return row;
 }
 test("inspection evidence, reply and closure can be assigned independently", async ({
@@ -64,11 +67,16 @@ test("inspection evidence, reply and closure can be assigned independently", asy
     expect(created.status()).toBe(201);
     const task = await created.json();
     await open(materials, task.id, true);
+    await materials.getByRole("button", { name: "执行", exact: true }).click();
+    const upload = materials.getByRole("region", {
+      name: "执行反馈",
+      exact: true,
+    });
     await expect(
       materials.getByLabel("巡检处理说明", { exact: true }),
     ).toHaveCount(0);
     await expect(
-      materials.getByRole("button", { name: "提交整改回复", exact: true }),
+      upload.getByRole("button", { name: "保存", exact: true }),
     ).toHaveCount(0);
     await materials.getByLabel("上传整改材料", { exact: true }).setInputFiles({
       name: "独立材料.pdf",
@@ -79,6 +87,7 @@ test("inspection evidence, reply and closure can be assigned independently", asy
       materials.getByRole("link", { name: "独立材料.pdf", exact: true }),
     ).toBeVisible();
     const replyRow = await open(reply, task.id, true);
+    await reply.getByRole("button", { name: "执行", exact: true }).click();
     await expect(reply.getByLabel("上传整改材料", { exact: true })).toHaveCount(
       0,
     );
@@ -98,7 +107,8 @@ test("inspection evidence, reply and closure can be assigned independently", asy
       .getByLabel("巡检填报执行时间", { exact: true })
       .fill("2026-11-01T10:00");
     await reply
-      .getByRole("button", { name: "提交整改回复", exact: true })
+      .getByRole("region", { name: "执行反馈", exact: true })
+      .getByRole("button", { name: "保存", exact: true })
       .click();
     await expect(replyRow).toContainText("待复核");
     await expect(reply.getByLabel("巡检处理说明", { exact: true })).toHaveCount(
@@ -108,22 +118,20 @@ test("inspection evidence, reply and closure can be assigned independently", asy
     await expect(
       close.getByRole("button", { name: "下发任务", exact: true }),
     ).toHaveCount(0);
-    await expect(
-      close.getByRole("button", { name: "退回补充整改", exact: true }),
-    ).toHaveCount(0);
     await expect(close.getByLabel("上传整改材料", { exact: true })).toHaveCount(
       0,
     );
-    await close
-      .getByLabel("巡检处理说明", { exact: true })
+    await close.getByRole("button", { name: "复核", exact: true }).click();
+    const verdict = close.getByRole("dialog", { name: "巡检复核", exact: true });
+    // A close-only post cannot return the task; closing is the only result.
+    await expect(verdict.getByLabel("退回补充", { exact: true })).toHaveCount(0);
+    await expect(verdict.getByLabel("通过并关闭", { exact: true })).toBeChecked();
+    await verdict
+      .getByLabel("巡检复核说明", { exact: true })
       .fill("核验证据，关闭任务");
-    await close
-      .getByRole("button", { name: "复核关闭任务", exact: true })
-      .click();
+    await verdict.getByRole("button", { name: "保存", exact: true }).click();
     await expect(closeRow).toContainText("已关闭");
-    await expect(close.getByLabel("巡检处理说明", { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(verdict).toHaveCount(0);
     await close.screenshot({
       path: "test-results/inspection-close-only.png",
       fullPage: true,

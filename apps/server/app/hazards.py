@@ -87,6 +87,16 @@ class HazardCandidate(BaseModel):
     district: str
 
 
+class HazardOperator(BaseModel):
+    id: int
+    name: str
+    stations: int
+
+
+class HazardOperators(BaseModel):
+    items: list[HazardOperator]
+
+
 class HazardCandidates(BaseModel):
     items: list[HazardCandidate]
     total: int
@@ -120,7 +130,9 @@ def access(db, user, case_id, *, lock=False):
 
 def summary(row, at=None):
     at = at or now()
-    result = {field: getattr(row, field) for field in HazardSummary.model_fields if field != "overdue"}
+    result = {
+        field: getattr(row, field) for field in HazardSummary.model_fields if field != "overdue"
+    }
     result["overdue"] = row.status == "tracking" and row.progress != "completed" and row.due_at < at
     return result
 

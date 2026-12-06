@@ -457,6 +457,19 @@ def test_api_typed_device_lines_are_paged_scoped_and_original_publication_is_fro
         )
         assert other.get(path + "/device-lines").status_code == 404
         assert reg.get(path + "/device-lines").status_code == 200
+        # Prototype agcD3RUmq 设备运行明细: device-day lines summed per device.
+        summary = reg.get(path + "/devices")
+        assert summary.status_code == 200, summary.text
+        calculation = detail.json()["snapshot"]["device_calculation"]
+        devices = summary.json()
+        assert devices["stars"] == 5
+        assert devices["star_coefficient"] == calculation["star_coefficient"]
+        assert sum(item["days"] for item in devices["items"]) == 2
+        assert sum(Decimal(item["kwh"]) for item in devices["items"]) == Decimal("42.125")
+        assert sum(Decimal(item["calculated_amount"]) for item in devices["items"]) == Decimal(
+            calculation["pre_coefficient_amount"]
+        )
+        assert other.get(path + "/devices").status_code == 404
         body = {
             "code": "v2-api-" + secrets.token_hex(6),
             "version": 1,
@@ -792,6 +805,16 @@ def test_subsidy_statistics_whole_period_frozen_rows_and_unallocated_adjustments
         assert len(options.json()["items"]) == 1
         assert client.get(path + "&page_size=101").status_code == 422
         assert client.get(path.replace("2026-11-02", "2026-10-01")).status_code == 422
+        # Prototype CjzkIq2xP 补贴明细: one row per station and day for the cross table.
+        daily = client.get(path.replace("device_day", "station_day")).json()
+        assert daily["total"] == 2
+        assert {row["day"] for row in daily["items"]} == {"2026-11-01", "2026-11-02"}
+        assert all(row["equipment_id"] is None for row in daily["items"])
+        operator = options.json()["items"][0]["id"]
+        chosen = client.get(path + f"&operator_ids={operator},{operator + 100000}")
+        assert chosen.json()["total"] == 2
+        assert client.get(path + "&operator_ids=999999999").json()["total"] == 0
+        assert client.get(path + "&operator_ids=1;2").status_code == 422
 
 
 def test_subsidy_statistics_rejects_missing_lines_and_does_not_read_current_energy(data):

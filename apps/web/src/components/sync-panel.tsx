@@ -1,4 +1,5 @@
 "use client";
+import { requestKey } from "../lib/request-key";
 import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
@@ -88,7 +89,7 @@ export function SyncPanel({ csrf }: { csrf: string }) {
       const retry = pendingRef.current !== null;
       const body = pendingRef.current || {
         operator_id: Number(oid),
-        request_key: crypto.randomUUID(),
+        request_key: requestKey(),
       };
       remember(body);
       const result = await typedApi.POST("/api/v1/sync/tasks", {

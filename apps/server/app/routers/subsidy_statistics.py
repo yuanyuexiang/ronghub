@@ -27,6 +27,8 @@ class Filters(BaseModel):
     dimension: statistics.Dimension = "operator"
     status: statistics.Status = "accepted"
     operator_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
+    # Prototype 394U07opk 运营商（多选）: comma-separated operator ids.
+    operator_ids: Annotated[str, Query(max_length=2000, pattern=r"^(\d{1,10}(,\d{1,10})*)?$")] = ""
     station_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
 
     @model_validator(mode="after")
@@ -34,6 +36,11 @@ class Filters(BaseModel):
         if self.start_date > self.end_date or (self.end_date - self.start_date).days > 365:
             raise HTTPException(422, "统计范围最多366天且结束不早于开始")
         return self
+
+    def query(self):
+        values = self.model_dump(exclude={"operator_ids"})
+        values["operator_ids"] = [int(item) for item in self.operator_ids.split(",") if item]
+        return values
 
 
 @router.get("", response_model=statistics.StatisticPage)
@@ -45,7 +52,7 @@ def listing(
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
 ):
-    rows, totals = statistics.collect(db, user, **filters.model_dump())
+    rows, totals = statistics.collect(db, user, **filters.query())
     response.headers["Cache-Control"] = "no-store"
     return statistics.StatisticPage(
         items=rows[(page - 1) * page_size : page * page_size],
@@ -67,7 +74,7 @@ def listing(
 )
 def export(user: SnapshotActor, db: SnapshotDB, filters: Annotated[Filters, Depends()]):
     require(db, user, "subsidy.read")
-    rows, totals = statistics.collect(db, user, **filters.model_dump())
+    rows, totals = statistics.collect(db, user, **filters.query())
     if len(rows) > 10000:
         raise HTTPException(422, "统计分组超过10000条，请缩小范围；未导出部分结果")
     stream = io.StringIO(newline="")

@@ -11,6 +11,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { ConfiguredObservations } from "./configured-observations";
 import { AlertPeriodFacts } from "./alert-period-facts";
 import { AlertConfiguration } from "./alert-configuration";
+import { AlertRuleTable } from "./alert-rule-table";
 import { usePageRefresh } from "./page-refresh";
 import {
   useBusinessQueue,
@@ -729,16 +730,32 @@ export function AlertPanel({
           (rulesWorkspace && configurationView === "notifications")
         }
       >
-        <AlertConfiguration
-          key={category}
-          role={role}
-          csrf={csrf}
-          selectedCategory={
-            rulesWorkspace && configurationView !== "notifications"
-              ? configurationView
-              : null
-          }
-        />
+        {rulesWorkspace && configurationView !== "notifications" && (
+          <AlertRuleTable
+            key={configurationView}
+            group={configurationView === "station_metric" ? "station" : "device"}
+            csrf={csrf}
+            role={role}
+          />
+        )}
+        {/* On 告警配置 the versioned form and judgement preview are folded; the tree stays
+            the same everywhere so unsaved drafts survive workspace switches. */}
+        <details
+          className={`prototype-related alert-advanced${rulesWorkspace ? "" : " plain"}`}
+          open={rulesWorkspace ? undefined : true}
+        >
+          <summary>高级配置：规则版本与判断预览</summary>
+          <div className="prototype-related-body">
+            <AlertConfiguration
+              key={category}
+              role={role}
+              csrf={csrf}
+              selectedCategory={
+                rulesWorkspace && configurationView !== "notifications" ? configurationView : null
+              }
+            />
+          </div>
+        </details>
         <details className="prototype-related">
           <summary>历史阈值规则与样本验证</summary>
           <div className="prototype-related-body">

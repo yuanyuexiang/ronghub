@@ -59,8 +59,9 @@ const labels: Record<string, string> = {
   onsite: "参考场地实际收费标准",
   unknown: "未提供",
 };
-const label = (value: string | null) =>
+export const sourceLabel = (value: string | null | undefined) =>
   value == null ? "未提供" : labels[value] || value;
+const label = sourceLabel;
 function SourceInfo({ value }: { value: Profile | null }) {
   if (!value) return <p className="muted">当前岗位未获场站资料读取权限。</p>;
   const f = value.facilities;

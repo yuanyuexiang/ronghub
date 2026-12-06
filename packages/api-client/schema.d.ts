@@ -1483,6 +1483,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hazards/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operators
+         * @description Prototype uXPpap2YI 目标运营商: operators owning candidate stations.
+         */
+        get: operations["operators_api_v1_hazards_operators_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hazards/stations": {
         parameters: {
             query?: never;
@@ -1614,6 +1634,26 @@ export interface paths {
         put?: never;
         /** Create */
         post: operations["create_api_v1_inspection_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection-plans/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operators
+         * @description Operators owning candidate stations, for the 运营商 → 场站 target tree.
+         */
+        get: operations["operators_api_v1_inspection_plans_operators_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3464,6 +3504,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subsidy/claims/{claim_id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Devices
+         * @description Frozen device-day lines summed per device; the star coefficient gives 实际补贴.
+         */
+        get: operations["devices_api_v1_subsidy_claims__claim_id__devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subsidy/device-days": {
         parameters: {
             query?: never;
@@ -4352,6 +4412,48 @@ export interface components {
             total: number;
             /** Unmatched Order Groups */
             unmatched_order_groups: number;
+        };
+        /**
+         * ClaimDeviceSummary
+         * @description Prototype agcD3RUmq 设备运行明细: one row per device over the claim period.
+         */
+        ClaimDeviceSummary: {
+            /** Actual Amount */
+            actual_amount: string;
+            /** Calculated Amount */
+            calculated_amount: string;
+            /** Days */
+            days: number;
+            /** Eligible Days */
+            eligible_days: number;
+            /** Equipment Code */
+            equipment_code: string;
+            /**
+             * Equipment Type
+             * @enum {string}
+             */
+            equipment_type: "dc" | "ac" | "swapping" | "unknown";
+            /** Fault Pct */
+            fault_pct: string | null;
+            /** Kwh */
+            kwh: string;
+            /** Name */
+            name: string | null;
+            /** Offline Pct */
+            offline_pct: string | null;
+            /** Power Kw */
+            power_kw: string | null;
+            /** Production Date */
+            production_date: string | null;
+        };
+        /** ClaimDeviceSummaryList */
+        ClaimDeviceSummaryList: {
+            /** Items */
+            items: components["schemas"]["ClaimDeviceSummary"][];
+            /** Star Coefficient */
+            star_coefficient: string;
+            /** Stars */
+            stars: number;
         };
         /** ClaimInput */
         ClaimInput: {
@@ -6037,6 +6139,20 @@ export interface components {
             performed_at: string | null;
             rich_document: components["schemas"]["RichDocument-Output"] | null;
         };
+        /** HazardOperator */
+        HazardOperator: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Stations */
+            stations: number;
+        };
+        /** HazardOperators */
+        HazardOperators: {
+            /** Items */
+            items: components["schemas"]["HazardOperator"][];
+        };
         /** HazardPage */
         HazardPage: {
             /** Items */
@@ -6308,6 +6424,23 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** InspectionPlanOperatorList */
+        InspectionPlanOperatorList: {
+            /** Items */
+            items: components["schemas"]["InspectionPlanOperatorOption"][];
+        };
+        /**
+         * InspectionPlanOperatorOption
+         * @description One node of the prototype's 运营商 → 场站 target tree, counted within scope.
+         */
+        InspectionPlanOperatorOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Stations */
+            stations: number;
+        };
         /** InspectionPlanPage */
         InspectionPlanPage: {
             /** Items */
@@ -6327,6 +6460,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Operator Id */
+            operator_id: number;
             /** Operator Name */
             operator_name: string;
         };
@@ -6373,6 +6508,8 @@ export interface components {
             accessible: boolean;
             /** District */
             district: string | null;
+            /** Operator Id */
+            operator_id?: number | null;
             /** Operator Name */
             operator_name: string | null;
             /** Recipient Changed */
@@ -10123,10 +10260,17 @@ export interface components {
             rule_version: string;
             /** Station Address */
             station_address: string;
+            /**
+             * Station Has Open Application
+             * @default false
+             */
+            station_has_open_application: boolean;
             /** Station Id */
             station_id: number;
             /** Station Name */
             station_name: string;
+            /** Station Status */
+            station_status?: string | null;
             /** Status */
             status: string;
             /** Version */
@@ -10178,10 +10322,17 @@ export interface components {
             rule_version: string;
             /** Station Address */
             station_address: string;
+            /**
+             * Station Has Open Application
+             * @default false
+             */
+            station_has_open_application: boolean;
             /** Station Id */
             station_id: number;
             /** Station Name */
             station_name: string;
+            /** Station Status */
+            station_status?: string | null;
             /** Status */
             status: string;
             /** Version */
@@ -10479,7 +10630,7 @@ export interface components {
              * Dimension
              * @enum {string}
              */
-            dimension: "operator" | "station" | "equipment" | "device_day";
+            dimension: "operator" | "station" | "equipment" | "device_day" | "station_day";
             /** End Date */
             end_date: string;
             /** Items */
@@ -12033,6 +12184,7 @@ export interface operations {
                 category?: ("station_metric" | "device_charging" | "device_offline" | "device_fault" | "energy_power" | "unconnected_device" | "unknown") | null;
                 rule_id?: number | null;
                 record_id?: number | null;
+                metric?: string;
                 start_at?: string | null;
                 end_at?: string | null;
                 page?: number;
@@ -12852,6 +13004,7 @@ export interface operations {
                 category?: ("station_metric" | "device_charging" | "device_offline" | "device_fault" | "energy_power" | "unconnected_device" | "unknown") | null;
                 rule_id?: number | null;
                 record_id?: number | null;
+                metric?: string;
             };
             header?: never;
             path?: never;
@@ -19659,10 +19812,89 @@ export interface operations {
             };
         };
     };
+    operators_api_v1_hazards_operators_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HazardOperators"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     candidates_api_v1_hazards_stations_get: {
         parameters: {
             query?: {
                 q?: string;
+                operator_id?: number | null;
                 page?: number;
                 page_size?: number;
             };
@@ -20378,10 +20610,89 @@ export interface operations {
             };
         };
     };
+    operators_api_v1_inspection_plans_operators_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionPlanOperatorList"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     stations_api_v1_inspection_plans_stations_get: {
         parameters: {
             query?: {
                 q?: string;
+                operator_id?: number | null;
                 page?: number;
                 page_size?: number;
             };
@@ -20793,6 +21104,7 @@ export interface operations {
                 execution_state?: "" | "reported" | "not_reported" | "unknown";
                 created_from?: string | null;
                 created_to?: string | null;
+                operator_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -20958,6 +21270,7 @@ export interface operations {
                 execution_state?: "" | "reported" | "not_reported" | "unknown";
                 created_from?: string | null;
                 created_to?: string | null;
+                operator_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -30457,6 +30770,84 @@ export interface operations {
             };
         };
     };
+    devices_api_v1_subsidy_claims__claim_id__devices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimDeviceSummaryList"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listing_api_v1_subsidy_device_days_get: {
         parameters: {
             query: {
@@ -31265,9 +31656,10 @@ export interface operations {
                 page_size?: number;
                 start_date: string;
                 end_date: string;
-                dimension?: "operator" | "station" | "equipment" | "device_day";
+                dimension?: "operator" | "station" | "equipment" | "device_day" | "station_day";
                 status?: "accepted" | "approved" | "disbursed" | "submitted" | "draft";
                 operator_id?: number | null;
+                operator_ids?: string;
                 station_id?: number | null;
             };
             header?: never;
@@ -31348,9 +31740,10 @@ export interface operations {
             query: {
                 start_date: string;
                 end_date: string;
-                dimension?: "operator" | "station" | "equipment" | "device_day";
+                dimension?: "operator" | "station" | "equipment" | "device_day" | "station_day";
                 status?: "accepted" | "approved" | "disbursed" | "submitted" | "draft";
                 operator_id?: number | null;
+                operator_ids?: string;
                 station_id?: number | null;
             };
             header?: never;

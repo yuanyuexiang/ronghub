@@ -14,6 +14,7 @@ import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
 import { QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { AccessProgress } from "./access-progress";
+import { AccessReview } from "./access-review";
 import { DraftEditor } from "./draft-editor";
 import { Attachments } from "./attachments";
 import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
@@ -375,11 +376,11 @@ export function ApplicationPanel({
         setError(e instanceof Error ? e.message : "请求失败");
     }
   }
-  async function act(action: string) {
-    if (!detail || busy || materialBusy || editorBusy) return;
+  async function act(action: string, note = comment): Promise<string | null> {
+    if (!detail || busy || materialBusy || editorBusy) return "当前申请正在处理中";
     if (action === "submit" && editorDirty) {
       setError("请先保存申请信息后再提交");
-      return;
+      return "请先保存申请信息后再提交";
     }
     const selectedSequence = detailSequence.current;
     setBusy(true);
@@ -392,7 +393,7 @@ export function ApplicationPanel({
           body: {
             action,
             version: detail.version,
-            comment,
+            comment: note,
             review_token:
               action === "submit" &&
               review?.applicationId === detail.id &&
@@ -406,9 +407,12 @@ export function ApplicationPanel({
       if (!data) throw new Error(apiError(error, "处理失败"));
       await load();
       if (detailSequence.current === selectedSequence) await open(detail.id);
+      return null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "处理失败");
+      const message = e instanceof Error ? e.message : "处理失败";
+      setError(message);
       setMaterialRevision((old) => old + 1);
+      return message;
     } finally {
       setBusy(false);
     }
@@ -944,14 +948,55 @@ export function ApplicationPanel({
                           </RowLink>
                         )}
                         {canCreate && a.kind === "access" && a.status === "approved" && (
-                          <RowLink
-                            disabled={busy || materialBusy || editorBusy || listLoading}
-                            onClick={() =>
-                              startDraft({ id: a.station_id, name: a.station_name, kind: "change" })
-                            }
-                          >
-                            接入变更
-                          </RowLink>
+                          // Prototype Vs68hP1nx note: 接入变更 greys out while the station has an
+                          // application in progress; 验收申请 also once acceptance has passed.
+                          <>
+                            <RowLink
+                              disabled={
+                                busy ||
+                                materialBusy ||
+                                editorBusy ||
+                                listLoading ||
+                                a.station_has_open_application
+                              }
+                              title={
+                                a.station_has_open_application
+                                  ? "该场站有审核中或未完成的申请"
+                                  : undefined
+                              }
+                              onClick={() =>
+                                startDraft({ id: a.station_id, name: a.station_name, kind: "change" })
+                              }
+                            >
+                              接入变更
+                            </RowLink>
+                            <RowLink
+                              disabled={
+                                busy ||
+                                materialBusy ||
+                                editorBusy ||
+                                listLoading ||
+                                a.station_has_open_application ||
+                                a.station_status !== "access_approved"
+                              }
+                              title={
+                                a.station_status !== "access_approved"
+                                  ? "竣工验收已通过"
+                                  : a.station_has_open_application
+                                    ? "该场站有审核中或未完成的申请"
+                                    : undefined
+                              }
+                              onClick={() =>
+                                startDraft({
+                                  id: a.station_id,
+                                  name: a.station_name,
+                                  kind: "acceptance",
+                                })
+                              }
+                            >
+                              验收申请
+                            </RowLink>
+                          </>
                         )}
                       </div>
                     </td>
@@ -1013,7 +1058,11 @@ export function ApplicationPanel({
                           disabled={busy || materialBusy || editorBusy}
                           onClick={() => open(a.id)}
                         >
-                          {progressOnly ? "查看进展" : "查看处理"}
+                          {progressOnly
+                            ? "查看进展"
+                            : canReview && a.status === "submitted"
+                              ? "审核"
+                              : "详情"}
                         </button>
                       </div>
                     </td>
@@ -1070,7 +1119,28 @@ export function ApplicationPanel({
             )}
           </div>
         </div>
-        {detail && (
+        {detail && role !== "operator" && (
+          <div
+            className="application-detail record-detail"
+            role="region"
+            aria-label="申请详情工作区"
+          >
+            {error && (
+              <p className="error application-list-note" role="alert">
+                {error}
+              </p>
+            )}
+            <AccessReview
+              key={detail.id}
+              detail={detail}
+              canDecide={canReview && role === "regulator"}
+              busy={busy}
+              onClose={closeDetail}
+              onDecide={(action, note) => act(action, note)}
+            />
+          </div>
+        )}
+        {detail && role === "operator" && (
           <div
             className="application-detail record-detail"
             role="region"
@@ -1105,11 +1175,7 @@ export function ApplicationPanel({
               >
                 ← 返回申请列表
               </button>
-              <span>
-                {role === "operator"
-                  ? "场站申请 / 申请详情"
-                  : "接入管理 / 申请详情"}
-              </span>
+              <span>场站申请 / 申请详情</span>
             </div>
             <div className="panel-title">
               <div>
@@ -1238,16 +1304,9 @@ export function ApplicationPanel({
                 <p className="muted">
                   操作受角色、所属企业和记录状态共同约束。
                 </p>
-                {(role === "operator" &&
-                  ((canSubmit &&
-                    ["draft", "rejected"].includes(detail.status)) ||
-                    (canWithdraw &&
-                      ["draft", "submitted", "rejected"].includes(
-                        detail.status,
-                      )))) ||
-                (role === "regulator" &&
-                  canReview &&
-                  detail.status === "submitted") ? (
+                {(canSubmit && ["draft", "rejected"].includes(detail.status)) ||
+                (canWithdraw &&
+                  ["draft", "submitted", "rejected"].includes(detail.status)) ? (
                   <label>
                     处理意见
                     <textarea
@@ -1255,11 +1314,7 @@ export function ApplicationPanel({
                       value={comment}
                       onChange={(e) => setComment(e.target.value)}
                       maxLength={2000}
-                      placeholder={
-                        role === "regulator"
-                          ? "审核操作必须填写意见"
-                          : "可填写提交或撤回说明"
-                      }
+                      placeholder="可填写提交或撤回说明"
                     />
                   </label>
                 ) : (
@@ -1309,36 +1364,6 @@ export function ApplicationPanel({
                       >
                         撤回申请
                       </button>
-                    )}
-                  {canReview &&
-                    role === "regulator" &&
-                    detail.status === "submitted" && (
-                      <>
-                        <button
-                          disabled={
-                            busy ||
-                            materialBusy ||
-                            editorBusy ||
-                            !comment.trim()
-                          }
-                          className="outline"
-                          onClick={() => act("approve")}
-                        >
-                          审核通过
-                        </button>
-                        <button
-                          disabled={
-                            busy ||
-                            materialBusy ||
-                            editorBusy ||
-                            !comment.trim()
-                          }
-                          className="outline"
-                          onClick={() => act("reject")}
-                        >
-                          驳回申请
-                        </button>
-                      </>
                     )}
                 </div>
                 <h3>处理记录</h3>

@@ -1,4 +1,5 @@
 "use client";
+import { AcceptanceReviewDialog } from "./access-review";
 
 import {
   useCallback,
@@ -94,6 +95,8 @@ export function StationDirectory({
     [pageSize, setPageSize] = useState(10);
   const [pendingReviews, setPendingReviews] = useState<Record<number, string[]>>({});
   const [confirming, setConfirming] = useState<{ row: Row; kind: string } | null>(null);
+  // Prototype Vs68hP1nx: 竣工验收 reviews in a dialog over the station list.
+  const [accepting, setAccepting] = useState<Row | null>(null);
   const [acting, setActing] = useState(false);
   const [districts, setDistricts] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]),
@@ -329,7 +332,9 @@ export function StationDirectory({
                 key="acceptance"
                 disabled={!waiting("acceptance")}
                 title={waiting("acceptance") ? undefined : "该场站没有待审核的竣工验收申请"}
-                onClick={() => onApplication(row.id, row.name, "acceptance")}
+                onClick={() =>
+                  csrf ? setAccepting(row) : onApplication(row.id, row.name, "acceptance")
+                }
               >
                 竣工验收
               </RowLink>,
@@ -588,6 +593,18 @@ export function StationDirectory({
         prevLabel="场站上一页"
         nextLabel="场站下一页"
       />
+      {accepting && csrf && (
+        <AcceptanceReviewDialog
+          stationId={accepting.id}
+          stationName={accepting.name}
+          csrf={csrf}
+          onClose={() => setAccepting(null)}
+          onDone={() => {
+            setAccepting(null);
+            void load(new AbortController().signal);
+          }}
+        />
+      )}
       {confirming && (
         <ConfirmDialog
           busy={acting}

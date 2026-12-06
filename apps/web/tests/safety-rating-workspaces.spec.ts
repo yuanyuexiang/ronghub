@@ -70,7 +70,7 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
       .filter({
         has: op.getByTitle(`TASK-${value.task_ids[0]}`, { exact: true }),
       })
-      .getByRole("button", { name: "详情", exact: true })
+      .getByRole("button", { name: "执行", exact: true })
       .click();
     await expect(
       op.getByLabel("巡检检索名称", { exact: true }),
@@ -105,6 +105,10 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
       .click();
     // Offline-duration events sit under the 设备离线告警 tab (prototype dbqFMGSjf).
     await openAlertTab(reg, "设备离线告警");
+    // Prototype 告警原因 offers only the reasons this tab's events can carry.
+    await expect(
+      reg.getByLabel("告警原因", { exact: true }).locator("option"),
+    ).toHaveText(["全部", "设备离线超时"]);
     await expect(
       pagerTotal(reg, 25),
     ).toBeVisible();

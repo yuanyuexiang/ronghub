@@ -1,4 +1,9 @@
-import { returnToBusinessList } from "./business-workspace";
+import {
+  disburseSubsidy,
+  openPolicyHistory,
+  returnToBusinessList,
+  reviewSubsidy,
+} from "./business-workspace";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -44,6 +49,7 @@ test("device claim freezes historical evidence through materials review and disb
     await login(reg, "regulator");
     await navigateWorkspace(reg, "补贴申请记录");
     await navigateWorkspace(reg, "补贴规则配置");
+    await openPolicyHistory(reg);
     await reg
       .getByRole("button", { name: "新增政策版本", exact: true })
       .click();
@@ -140,16 +146,20 @@ test("device claim freezes historical evidence through materials review and disb
       })
       .getByRole("button", { name: "详情", exact: true })
       .click();
-    for (const button of ["通过补贴审核", "登记发放状态（不付款）"]) {
-      await reg
-        .getByLabel("补贴处理意见")
-        .fill("核对冻结设备及历史公示依据，仅登记状态");
+    // Prototype agcD3RUmq 设备运行明细: one row per device with the star coefficient applied.
+    const devices = reg.getByRole("region", { name: "设备运行明细", exact: true });
+    await expect(devices).toContainText("42.125");
+    await expect(
+      reg.getByRole("region", { name: "补贴信息", exact: true }),
+    ).toContainText("5.05 元");
+    for (const step of [reviewSubsidy, disburseSubsidy]) {
       const changed = reg.waitForResponse((r) =>
         r.url().endsWith(`/claims/${claim.id}/actions`),
       );
-      await reg.getByRole("button", { name: button, exact: true }).click();
+      await step(reg, "核对冻结设备及历史公示依据，仅登记状态");
       expect((await changed).status()).toBe(200);
     }
+    await reg.getByText(/^办理记录（\d+）$/).click();
     const final = await (
       await reg.request.get(`/api/v1/subsidy/claims/${claim.id}`)
     ).json();
@@ -180,19 +190,19 @@ test("device claim freezes historical evidence through materials review and disb
       original.snapshot.device_calculation,
     );
     await returnToBusinessList(reg, "补贴");
+    // Prototype 394U07opk 运营商统计 → bOtGdDlAu 场站统计 → CjzkIq2xP 补贴明细.
+    const company = (
+      await (await reg.request.get("/api/v1/subsidy/statistics/operators")).json()
+    ).items.find((item: { id: number }) => item.id === claim.operator_id);
     await navigateWorkspace(reg, "运营商统计");
-    const statistics = reg.getByRole("region", {
-      name: "补贴统计",
-      exact: true,
-    });
-    await pickStation(reg, "补贴统计场站", station);
+    const statistics = reg.getByRole("region", { name: "运营商统计", exact: true });
+    await expect(statistics.getByLabel("补贴统计周期", { exact: true })).toHaveValue(
+      "month",
+    );
+    await statistics.getByLabel("补贴统计时间", { exact: true }).fill("2026-11");
     await statistics
-      .getByLabel("补贴统计开始日期", { exact: true })
-      .fill("2026-11-01");
-    await statistics
-      .getByLabel("补贴统计结束日期", { exact: true })
-      .fill("2026-11-02");
-    await statistics.getByRole("button", { name: "查询补贴统计" }).click();
+      .getByRole("button", { name: "查询运营商统计", exact: true })
+      .click();
     await expect(
       statistics.getByRole("columnheader", {
         name: "统一社会信用代码",
@@ -200,56 +210,44 @@ test("device claim freezes historical evidence through materials review and disb
       }),
     ).toBeVisible();
     await statistics
-      .getByRole("button", { name: "查看场站统计", exact: true })
+      .getByRole("button", { name: `场站统计 ${company.name}`, exact: true })
+      .click();
+    const stations = reg.getByRole("region", { name: "场站统计", exact: true });
+    await expect(stations.getByLabel("场站统计开始日期", { exact: true })).toHaveValue(
+      "2026-11-01",
+    );
+    const own = stations.getByRole("row").filter({ hasText: station.name });
+    await expect(own).toContainText("5.05");
+    await stations.getByLabel("场站统计维度", { exact: true }).selectOption("equipment");
+    await stations
+      .getByRole("button", { name: "查询场站统计", exact: true })
       .click();
     await expect(
-      statistics.getByRole("heading", { name: "场站补贴统计", exact: true }),
-    ).toBeVisible();
-    await statistics
-      .getByRole("button", { name: "查看设备日明细", exact: true })
-      .click();
-    await expect(statistics.getByRole("row")).toHaveCount(3);
-    await statistics
-      .getByRole("button", { name: "返回场站统计", exact: true })
-      .click();
-    await statistics
+      stations.getByRole("table", { name: "电桩补贴统计", exact: true }),
+    ).toContainText("4.21");
+    expect(
+      await stations.getByRole("link", { name: "导出", exact: true }).getAttribute("href"),
+    ).toContain("dimension=equipment");
+    await stations
       .getByRole("button", { name: "返回运营商统计", exact: true })
       .click();
-    for (const dimension of [
-      "operator",
-      "station",
-      "equipment",
-      "device_day",
-    ]) {
-      await statistics
-        .getByLabel("补贴统计维度", { exact: true })
-        .selectOption(dimension);
-      await statistics
-        .getByRole("button", { name: "查询补贴统计", exact: true })
-        .click();
-      await expect(statistics.getByRole("table")).toContainText("4.21");
-      await expect(statistics).toContainText("匹配申请 1 份");
-      await expect(statistics.getByRole("row")).toHaveCount(
-        dimension === "device_day" ? 3 : 2,
-      );
-    }
-    await statistics
-      .getByLabel("补贴统计维度", { exact: true })
-      .selectOption("operator");
-    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(statistics).toContainText("设备日明细");
-    const downloading = reg.waitForEvent("download");
-    await statistics
-      .getByRole("button", { name: "导出补贴统计CSV", exact: true })
-      .click();
-    const download = await downloading;
-    const stream = await download.createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-    const csv = Buffer.concat(chunks).toString("utf8");
-    expect(csv).toContain("device_day");
-    expect(csv).toContain("browser-device");
-    await statistics.screenshot({
+    await expect(statistics).toBeVisible();
+    await navigateWorkspace(reg, "补贴明细");
+    const detail = reg.getByRole("region", { name: "补贴明细", exact: true });
+    await detail
+      .getByLabel("补贴明细运营商", { exact: true })
+      .selectOption(String(claim.operator_id));
+    await detail.getByLabel("补贴明细开始日期", { exact: true }).fill("2026-11-01");
+    await detail.getByLabel("补贴明细结束日期", { exact: true }).fill("2026-11-02");
+    await detail.getByRole("button", { name: "查询补贴明细", exact: true }).click();
+    const cross = detail.getByRole("table", { name: "场站补贴明细", exact: true });
+    await expect(
+      cross.getByRole("columnheader", { name: station.name, exact: true }),
+    ).toBeVisible();
+    await expect(cross.getByRole("row").filter({ hasText: "2026-11-01" })).toContainText(
+      "度 /",
+    );
+    await detail.screenshot({
       path: "../../.backups/subsidy-statistics-browser.png",
     });
     await reg.screenshot({

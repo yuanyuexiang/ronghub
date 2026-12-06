@@ -47,31 +47,24 @@ test("private notification channels and recipients freeze masked simulation hist
       name: "告警通知配置",
       exact: true,
     });
-    await panel
-      .getByRole("button", { name: "配置通知 设备充电告警", exact: true })
-      .click();
-    const pref = panel.getByRole("form", { name: "通知类型表单", exact: true });
-    await pref
-      .getByLabel("类型站内通知开关", { exact: true })
-      .selectOption("off");
-    await pref.getByLabel("类型短信通知开关", { exact: true }).check();
-    await manager
-      .getByRole("button", { name: "刷新数据", exact: true })
-      .click();
-    await expect(
-      pref.getByLabel("类型站内通知开关", { exact: true }),
-    ).toHaveValue("off");
-    let preferenceSaved = manager.waitForResponse(
-      (r) =>
-        r.url().endsWith("/notifications/preferences/device_charging") &&
-        r.request().method() === "PUT",
-    );
-    await pref
-      .getByRole("button", { name: "保存通知类型", exact: true })
-      .click();
-    const firstPreference = await preferenceSaved;
-    expect(firstPreference.status()).toBe(200);
-    version = (await firstPreference.json()).version;
+    // Prototype Eey5nrtxa: each category's switches save at once.
+    const setSwitch = async (name: string, on: boolean) => {
+      const control = panel.getByRole("switch", { name, exact: true });
+      await expect(control).toBeEnabled();
+      if ((await control.getAttribute("aria-checked")) === String(on)) return null;
+      const saved = manager.waitForResponse(
+        (r) =>
+          r.url().endsWith("/notifications/preferences/device_charging") &&
+          r.request().method() === "PUT",
+      );
+      await control.click();
+      const response = await saved;
+      expect(response.status()).toBe(200);
+      await expect(control).toHaveAttribute("aria-checked", String(on));
+      return (await response.json()).version as number;
+    };
+    version = (await setSwitch("站内通知 设备充电告警", false)) ?? version;
+    version = (await setSwitch("短信通知 设备充电告警", true)) ?? version;
     await panel
       .getByRole("button", { name: "新增告警接收人", exact: true })
       .click();
@@ -241,24 +234,8 @@ test("private notification channels and recipients freeze masked simulation hist
     await expect(panel.locator(".alert-recipient-table")).not.toContainText(
       marker,
     );
-    await panel
-      .getByRole("button", { name: "配置通知 设备充电告警", exact: true })
-      .click();
-    await pref
-      .getByLabel("类型站内通知开关", { exact: true })
-      .selectOption("on");
-    await pref.getByLabel("类型短信通知开关", { exact: true }).uncheck();
-    preferenceSaved = manager.waitForResponse(
-      (r) =>
-        r.url().endsWith("/notifications/preferences/device_charging") &&
-        r.request().method() === "PUT",
-    );
-    await pref
-      .getByRole("button", { name: "保存通知类型", exact: true })
-      .click();
-    const nextPreference = await preferenceSaved;
-    expect(nextPreference.status()).toBe(200);
-    version = (await nextPreference.json()).version;
+    version = (await setSwitch("站内通知 设备充电告警", true)) ?? version;
+    version = (await setSwitch("短信通知 设备充电告警", false)) ?? version;
     const next = await manager.request.post(
       "/api/v1/alerts/configured-observations",
       {

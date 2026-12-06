@@ -90,6 +90,23 @@ def test_export_matches_category_list_and_scopes_without_phone_data(setup, accou
                 ).json()["total"]
                 == 0
             )
+            # Prototype 告警原因 filters on the frozen rule metric.
+            metric = client.get("/api/v1/alerts", params=params).json()["items"]
+            if metric:
+                same = metric[0]["rule_snapshot"]["metric"]
+                assert (
+                    client.get("/api/v1/alerts", params={**params, "metric": same}).json()["total"]
+                    == 1
+                )
+                assert (
+                    client.get(
+                        "/api/v1/alerts", params={**params, "metric": "station_fault"}
+                    ).json()["total"]
+                    == 0
+                )
+            assert (
+                client.get("/api/v1/alerts", params={**params, "metric": "x;y"}).status_code == 422
+            )
     finally:
         for client in clients:
             client.close()

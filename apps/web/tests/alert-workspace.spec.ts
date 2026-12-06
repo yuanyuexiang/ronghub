@@ -1,4 +1,10 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import {
+  navigateWorkspace,
+  openAdvancedAlertConfig,
+  test,
+  expect,
+  type Page,
+} from "./fixtures";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
@@ -58,6 +64,7 @@ for (const width of [1440, 768]) {
       fullPage: true,
     });
     await choose("规则配置");
+    await openAdvancedAlertConfig(page);
     await page
       .getByRole("button", { name: "新增分级规则", exact: true })
       .click();

@@ -11,6 +11,8 @@ export function InspectionMaterials({
   parentBusy,
   onBusy,
   onImages,
+  only,
+  title = "整改图片与材料",
 }: {
   taskId: number;
   version: number;
@@ -19,6 +21,9 @@ export function InspectionMaterials({
   parentBusy: boolean;
   onBusy: (busy: boolean) => void;
   onImages?: (images: { id: number; url: string; label: string }[]) => void;
+  /** "pending" lists unsubmitted uploads; a reply id lists what that reply froze. */
+  only?: "pending" | number;
+  title?: string | null;
 }) {
   const [busy, setBusy] = useState(false),
     lock = useRef(false);
@@ -37,10 +42,14 @@ export function InspectionMaterials({
     },
     [taskId, version],
   );
-  const { items, loading, error, setError, reload } = usePrivateMaterials(read);
+  const { items: all, loading, error, setError, reload } = usePrivateMaterials(read);
+  const items =
+    only === undefined
+      ? all
+      : all.filter((item) => item.action_id === (only === "pending" ? null : only));
   useEffect(() => {
     onImages?.(
-      items
+      all
         .filter(
           (item) =>
             item.action_id === null &&
@@ -52,7 +61,7 @@ export function InspectionMaterials({
           label: item.filename,
         })),
     );
-  }, [items, taskId, onImages]);
+  }, [all, taskId, onImages]);
   useEffect(() => () => onImages?.([]), [onImages]);
   async function run(operation: () => Promise<void>) {
     if (lock.current || parentBusy) return;
@@ -101,11 +110,13 @@ export function InspectionMaterials({
   }
   const disabled = busy || loading || parentBusy;
   return (
-    <section className="materials">
-      <h3>整改图片与材料</h3>
-      <p className="muted">
-        每项任务最多30份，单份5MiB；支持PNG、JPG、PDF。回复后按处理记录冻结保留。
-      </p>
+    <section className={title ? "materials" : "materials bare"}>
+      {title && <h3>{title}</h3>}
+      {editable && (
+        <p className="muted">
+          每项任务最多30份，单份5MiB；支持PNG、JPG、PDF。回复后按处理记录冻结保留。
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -124,8 +135,9 @@ export function InspectionMaterials({
             {a.filename}
           </a>
           <small>
-            {Math.ceil(a.size / 1024)}KB ·{" "}
-            {a.action_id === null ? "待提交" : `回复记录 #${a.action_id}`}
+            {Math.ceil(a.size / 1024)}KB
+            {only === undefined &&
+              ` · ${a.action_id === null ? "待提交" : `回复记录 #${a.action_id}`}`}
           </small>
           {editable && a.action_id === null && (
             <button
@@ -140,7 +152,7 @@ export function InspectionMaterials({
         </div>
       ))}
       {!loading && !error && !items.length && (
-        <p className="muted">暂无整改材料</p>
+        <p className="muted">{only === "pending" ? "尚未上传证明材料" : "暂无整改材料"}</p>
       )}
       {editable && (
         <label>

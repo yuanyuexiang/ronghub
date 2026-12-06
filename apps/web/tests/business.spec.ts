@@ -1,4 +1,8 @@
-import { returnToBusinessList } from "./business-workspace";
+import {
+  disburseSubsidy,
+  returnToBusinessList,
+  reviewSubsidy,
+} from "./business-workspace";
 import { subsidyZip } from "./subsidy-fixture";
 import { pickStation } from "./station";
 import { navigateWorkspace, test, expect, Page } from "./fixtures";
@@ -165,17 +169,13 @@ test("subsidy snapshot approval and association rating publication", async ({
       }),
     });
     await regRow.getByRole("button", { name: "详情" }).click();
-    await reg.getByLabel("补贴处理意见").fill("演示核算依据已核验");
-    await reg
-      .getByRole("button", { name: "通过补贴审核", exact: true })
-      .click();
+    await reviewSubsidy(reg, "演示核算依据已核验");
     await expect(regRow).toContainText("已审定");
     const snapshot = await (
       await reg.request.get(`/api/v1/subsidy/claims/${claim.id}`)
     ).json();
     expect(snapshot.base_amount).toBe("4.20");
-    await reg.getByLabel("补贴处理意见").fill("演示发放凭证，不触发支付");
-    await reg.getByRole("button", { name: "登记发放状态（不付款）" }).click();
+    await disburseSubsidy(reg, "演示发放凭证，不触发支付");
     await expect(regRow).toContainText("已登记发放");
     await reg.screenshot({
       path: "test-results/subsidy-review.png",
@@ -497,7 +497,9 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     const row = op.getByRole("row", { includeHidden: true }).filter({
       has: op.getByTitle(`TASK-${task.id}`, { exact: true }),
     });
-    await row.getByRole("button", { name: "详情" }).click();
+    // Prototype TfiUbrD0_: the row's 执行 opens the 执行反馈 panel beside the record.
+    await row.getByRole("button", { name: "执行", exact: true }).click();
+    const feedback = op.getByRole("region", { name: "执行反馈", exact: true });
     await op.getByLabel("巡检处理说明").fill("上传期间保留整改说明");
     let releaseUpload!: () => void, arrived!: () => void;
     const holdUpload = new Promise<void>((resolve) => {
@@ -526,7 +528,7 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     try {
       await uploadArrived;
       await expect(
-        op.getByRole("button", { name: "提交整改回复", exact: true }),
+        feedback.getByRole("button", { name: "保存", exact: true }),
       ).toBeDisabled();
       await expect(
         op.getByRole("button", { name: "关闭任务详情", exact: true }),
@@ -584,9 +586,10 @@ test("inspection assignment, enterprise reply and regulator review", async ({
       "已完成设备防护整改",
     );
     await expect(
-      op.getByRole("button", { name: "提交整改回复", exact: true }),
+      feedback.getByRole("button", { name: "保存", exact: true }),
     ).toBeEnabled();
-    await op.getByRole("button", { name: "提交整改回复" }).click();
+    await feedback.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(feedback).toHaveCount(0);
     await expect(row).toContainText("待复核");
     await reg.getByRole("button", { name: "查询巡检记录", exact: true }).click();
     const regRow = reg.getByRole("row", { includeHidden: true }).filter({
@@ -598,23 +601,23 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     ).toBeVisible();
     await expect(reg.getByText("现场执行人", { exact: true })).toBeVisible();
     await expect(reg.getByText("13800000001", { exact: true })).toBeVisible();
-    await expect(
-      reg
-        .getByRole("article")
-        .filter({ hasText: "现场执行人" })
-        .locator("strong"),
-    ).toHaveText("已完成设备防护整改");
-    await expect(
-      reg.getByRole("article").filter({ hasText: "现场执行人" }).locator("img"),
-    ).toBeVisible();
+    const result = reg.getByRole("region", { name: "巡检执行结果", exact: true });
+    await expect(result.locator("strong")).toHaveText("已完成设备防护整改");
+    await expect(result.locator("img")).toBeVisible();
     const evidence = reg.getByRole("link", { name: "整改照片.png" });
     await expect(evidence).toBeVisible();
     expect(
       (await reg.request.get((await evidence.getAttribute("href"))!)).status(),
     ).toBe(200);
-    await reg.getByLabel("巡检处理说明").fill("演示核查确认");
-    await reg.getByRole("button", { name: "复核关闭任务" }).click();
+    await reg.getByRole("button", { name: "复核", exact: true }).click();
+    const review = reg.getByRole("dialog", { name: "巡检复核", exact: true });
+    await review.getByLabel("通过并关闭", { exact: true }).check();
+    await review.getByLabel("巡检复核说明", { exact: true }).fill("演示核查确认");
+    await review.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(review).toHaveCount(0);
     await expect(regRow).toContainText("已关闭");
+    await expect(result).toContainText("复核意见");
+    await expect(result).toContainText("演示核查确认");
     await reg.screenshot({
       path: "test-results/inspection-review.png",
       fullPage: true,
@@ -625,10 +628,9 @@ test("inspection assignment, enterprise reply and regulator review", async ({
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    await reg
-      .getByRole("article")
-      .filter({ hasText: "现场执行人" })
-      .screenshot({ path: "test-results/inspection-execution-mobile.png" });
+    await result.screenshot({
+      path: "test-results/inspection-execution-mobile.png",
+    });
   } finally {
     await regContext.close();
     await opContext.close();

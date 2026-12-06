@@ -280,40 +280,62 @@ test("operator material submission and regulator approval across browser context
     const review = reg
       .getByRole("row")
       .filter({ hasText: `APP-${application.id}` });
-    await review.getByRole("button", { name: "查看处理" }).click();
-    const frozen = reg.getByRole("article", {
-      name: "冻结送审内容",
+    await review.getByRole("button", { name: "审核", exact: true }).click();
+    // Prototype ODCdMnxE-: the review page shows what was submitted, block by block.
+    const reviewPage = reg.getByRole("region", {
+      name: "申请详情工作区",
       exact: true,
     });
-    await expect(frozen).toContainText("上传后未保存说明");
-    await expect(frozen).toContainText("浏览器申请联系人");
-    await expect(frozen).toContainText("13800000001");
-    await expect(frozen).toContainText("提交前资料变更校验：已通过");
     await expect(
-      frozen.getByRole("link", { name: "验收材料.pdf", exact: true }),
+      reviewPage.getByRole("heading", { name: "接入审核", exact: true }),
     ).toBeVisible();
+    await expect(
+      reviewPage.getByRole("region", { name: "申请内容", exact: true }),
+    ).toContainText("上传后未保存说明");
+    const contact = reviewPage.getByRole("region", {
+      name: "联系人信息（平台推送）",
+      exact: true,
+    });
+    await expect(contact).toContainText("浏览器申请联系人");
+    await expect(contact).toContainText("13800000001");
+    const proof = reviewPage
+      .getByRole("region", { name: "申请材料", exact: true })
+      .getByRole("link", { name: "验收材料.pdf", exact: true });
+    await expect(proof).toBeVisible();
     const proofDownload = await reg.request.get(
-      (await frozen
-        .getByRole("link", { name: "验收材料.pdf", exact: true })
-        .getAttribute("href")) as string,
+      (await proof.getAttribute("href")) as string,
     );
     expect(proofDownload.status()).toBe(200);
     expect((await proofDownload.body()).toString()).toBe(
       "%PDF-1.4\nBrowser fixture material",
     );
-    await reg.getByLabel("处理意见").fill("演示验收：资料核验通过");
+    // Version history stays one click away in the folded 办理记录.
+    await reviewPage.getByText(/^办理记录（\d+）$/).click();
+    await expect(
+      reviewPage.getByRole("article", { name: "冻结送审内容", exact: true }),
+    ).toContainText("提交前资料变更校验：已通过");
+    await reviewPage.getByRole("button", { name: "审核", exact: true }).click();
+    const dialog = reg.getByRole("dialog", { name: "接入场站审核", exact: true });
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("请选择审核结果");
+    await dialog.getByLabel("驳回", { exact: true }).check();
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "驳回时请填写备注，说明驳回原因",
+    );
+    await dialog.getByLabel("通过", { exact: true }).check();
+    await dialog.getByLabel("审核备注").fill("演示审核：资料核验通过");
     const approvalDone = reg.waitForResponse(
       (r) =>
         r.url().endsWith(`/api/v1/applications/${application.id}/actions`) &&
         r.request().method() === "POST",
     );
-    await reg.getByRole("button", { name: "审核通过", exact: true }).click();
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
     const approvedResponse = await approvalDone;
     expect(approvedResponse.status()).toBe(200);
     expect((await approvedResponse.json()).status).toBe("approved");
-    await expect(
-      reg.getByRole("region", { name: "申请详情工作区", exact: true }),
-    ).toContainText("已通过");
+    await expect(dialog).toHaveCount(0);
+    await expect(reviewPage).toContainText("已通过");
     await reg.screenshot({
       path: "test-results/regulator-approval.png",
       fullPage: true,

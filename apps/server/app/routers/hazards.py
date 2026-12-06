@@ -107,24 +107,15 @@ def statement(user, selected, at):
     return stmt
 
 
-@router.get("/stations", response_model=hazards.HazardCandidates)
-def candidates(
-    user: SnapshotActor,
-    db: SnapshotDB,
-    response: Response,
-    q: str = Query("", max_length=150),
-    page: int = Query(1, ge=1, le=2147483647),
-    page_size: int = Query(20, ge=1, le=100),
-):
+def targets(db, user, response, stmt, q):
+    """Stations a regulator may register a hazard against: in scope, enabled operator."""
     require(db, user, "hazards.read")
     require(db, user, "hazards.create")
     if user.role != "regulator":
         raise HTTPException(403, "仅监管可选取督办目标")
     response.headers["Cache-Control"] = "no-store"
     stmt = station_scope(
-        select(Station, Operator.name)
-        .join(Operator, Operator.id == Station.operator_id)
-        .where(Operator.enabled.is_(True)),
+        stmt.join(Operator, Operator.id == Station.operator_id).where(Operator.enabled.is_(True)),
         user,
     )
     if q.strip():
@@ -134,6 +125,39 @@ def candidates(
                 Operator.name.icontains(q.strip(), autoescape=True),
             )
         )
+    return stmt
+
+
+@router.get("/operators", response_model=hazards.HazardOperators)
+def operators(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    q: str = Query("", max_length=150),
+):
+    """Prototype uXPpap2YI 目标运营商: operators owning candidate stations."""
+    stmt = targets(
+        db, user, response, select(Operator.id, Operator.name, func.count(Station.id)), q
+    )
+    rows = db.execute(
+        stmt.group_by(Operator.id, Operator.name).order_by(Operator.name, Operator.id)
+    )
+    return {"items": [{"id": i, "name": name, "stations": count} for i, name, count in rows]}
+
+
+@router.get("/stations", response_model=hazards.HazardCandidates)
+def candidates(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    q: str = Query("", max_length=150),
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
+    page: int = Query(1, ge=1, le=2147483647),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    stmt = targets(db, user, response, select(Station, Operator.name), q)
+    if operator_id is not None:
+        stmt = stmt.where(Station.operator_id == operator_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = db.execute(stmt.order_by(Station.id).offset((page - 1) * page_size).limit(page_size))
     return {

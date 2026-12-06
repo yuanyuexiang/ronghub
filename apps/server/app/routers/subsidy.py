@@ -32,7 +32,11 @@ from app.models import (
 )
 from app.reporting import SnapshotDB
 from app.scopes import records as scoped_records
-from app.subsidy_execution_contracts import DeviceLinePage, DeviceLineResponse
+from app.subsidy_execution_contracts import (
+    ClaimDeviceSummaryList,
+    DeviceLinePage,
+    DeviceLineResponse,
+)
 from app.subsidy_rules import DeviceExecutableRules, DeviceSubsidyRules
 
 router = APIRouter(prefix="/api/v1/subsidy", tags=["subsidy"])
@@ -412,6 +416,80 @@ def device_lines(
         "page": page,
         "page_size": page_size,
     }
+
+
+@router.get("/claims/{claim_id}/devices", response_model=ClaimDeviceSummaryList)
+def devices(claim_id: int, user: SnapshotActor, db: SnapshotDB):
+    """Frozen device-day lines summed per device; the star coefficient gives 实际补贴."""
+    claim, stmt = device_lines_statement(
+        db, user, claim_id, {"equipment_type": "", "equipment_code": "", "eligibility": ""}
+    )
+    calculation = claim.snapshot["device_calculation"]
+    coefficient = Decimal(calculation["star_coefficient"])
+    totals = {}
+    for (line,) in db.execute(stmt.with_only_columns(SubsidyDeviceLine.snapshot)):
+        source = line["source"]
+        row = totals.setdefault(
+            source["equipment_external_id"],
+            {
+                "name": source.get("equipment_name"),
+                "type": source.get("equipment_type", "unknown"),
+                "power": source.get("power_kw"),
+                "produced": source.get("production_date"),
+                "days": 0,
+                "eligible": 0,
+                "kwh": Decimal(0),
+                "amount": Decimal(0),
+                "measured": {"fault": [0, 0], "offline": [0, 0]},
+            },
+        )
+        row["days"] += 1
+        row["kwh"] += Decimal(str(source.get("energy_kwh") or 0))
+        if line.get("eligible"):
+            row["eligible"] += 1
+            row["amount"] += Decimal(str(line["amount"]))
+        for axis in ("fault", "offline"):
+            if (
+                source.get("metric_basis") == "calendar_day_seconds_v1"
+                and source.get(axis + "_observed_seconds") == 86400
+                and source.get(axis + "_unknown_seconds") == 0
+            ):
+                row["measured"][axis][0] += source.get(axis + "_seconds") or 0
+                row["measured"][axis][1] += 86400
+
+    def pct(pair):
+        if not pair[1]:
+            return None
+        return str((Decimal(pair[0]) * 100 / Decimal(pair[1])).quantize(Decimal("0.01")))
+
+    def money(value):
+        return str(value.quantize(Decimal("0.01"), rounding="ROUND_HALF_UP"))
+
+    return {
+        "stars": calculation["rating"]["stars"],
+        "star_coefficient": calculation["star_coefficient"],
+        "items": [
+            {
+                "equipment_code": code,
+                "name": row["name"],
+                "equipment_type": row["type"],
+                "power_kw": row["power"],
+                "production_date": row["produced"],
+                "days": row["days"],
+                "eligible_days": row["eligible"],
+                "kwh": str(row["kwh"]),
+                "fault_pct": pct(row["measured"]["fault"]),
+                "offline_pct": pct(row["measured"]["offline"]),
+                "calculated_amount": money(row["amount"]),
+                "actual_amount": money(money_decimal(row["amount"]) * coefficient),
+            }
+            for code, row in sorted(totals.items())
+        ],
+    }
+
+
+def money_decimal(value):
+    return value.quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
 
 
 @router.post("/claims/{claim_id}/actions", response_model=SubsidyClaimResponse)

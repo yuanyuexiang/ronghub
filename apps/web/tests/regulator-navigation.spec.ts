@@ -110,7 +110,7 @@ test("page actions stay inside their business workspace and auxiliary tools stay
     ).toHaveCount(0);
   await navigateWorkspace(page, "巡检任务管理");
   await expect(
-    page.getByRole("button", { name: "巡检计划", exact: true }),
+    page.getByRole("button", { name: "新增", exact: true }),
   ).toBeVisible();
   await navigateWorkspace(page, "告警数据");
   await page.getByRole("tab", { name: "设备离线告警", exact: true }).click();
@@ -176,18 +176,20 @@ test("subsidy statistics keeps only the real third-level menu and station drill-
   await expect(
     page.getByRole("navigation", { name: "补贴业务视图" }),
   ).toHaveCount(0);
-  await expect(page.getByLabel("补贴统计维度", { exact: true })).toHaveValue(
-    "operator",
+  // Prototype 394U07opk enters on the current month.
+  await expect(page.getByLabel("补贴统计周期", { exact: true })).toHaveValue(
+    "month",
   );
-  await page
-    .getByLabel("补贴统计维度", { exact: true })
-    .selectOption("station");
+  await page.getByLabel("补贴统计周期", { exact: true }).selectOption("year");
   const response = page.waitForResponse(
     (r) =>
       new URL(r.url()).pathname === "/api/v1/subsidy/statistics" &&
-      new URL(r.url()).searchParams.get("dimension") === "station",
+      new URL(r.url()).searchParams.get("dimension") === "operator" &&
+      new URL(r.url()).searchParams.get("start_date")!.endsWith("-01-01"),
   );
-  await page.getByRole("button", { name: "查询补贴统计", exact: true }).click();
+  await page
+    .getByRole("button", { name: "查询运营商统计", exact: true })
+    .click();
   expect((await response).status()).toBe(200);
   await expect(page).toHaveURL(/view=statistics.operator/);
   await expect(

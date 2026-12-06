@@ -139,7 +139,7 @@ export async function navigateWorkspace(
     系统操作日志: ["操作日志"],
     监管协议: ["监管协议开发"],
     充电时段: ["充电时段统计"],
-    巡检计划创建: ["巡检计划"],
+    巡检计划创建: ["新增"],
   };
   const names: (string | RegExp)[] = [
     name,
@@ -264,4 +264,11 @@ export function pagerTotal(scope: Page | Locator, total: number) {
 export async function expandQuery(scope: Page | Locator) {
   const toggle = scope.getByRole("button", { name: "展开", exact: true }).first();
   if (await toggle.isVisible().catch(() => false)) await toggle.click();
+}
+
+/** Regulator 告警配置 keeps rule versions and judgement preview in a folded panel. */
+export async function openAdvancedAlertConfig(page: Page) {
+  const fold = page.locator("details.alert-advanced:visible");
+  if ((await fold.count()) && (await fold.getAttribute("open")) === null)
+    await fold.locator(":scope > summary").click();
 }

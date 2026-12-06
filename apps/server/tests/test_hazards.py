@@ -220,6 +220,16 @@ def test_scope_explicit_target_disabled_and_invalid_deadline(case, accounts):
         )
     candidates = c["clients"][0].get("/api/v1/hazards/stations", params={"q": c["task"]["title"]})
     assert candidates.status_code == 200
+    # Prototype uXPpap2YI: 目标运营商 first, then that operator's 隐患站点.
+    tree = c["clients"][0].get("/api/v1/hazards/operators").json()["items"]
+    owner = c["hazard_body"]["operator_id"]
+    node = next(item for item in tree if item["id"] == owner)
+    owned = c["clients"][0].get(
+        "/api/v1/hazards/stations", params={"operator_id": owner, "page_size": 100}
+    )
+    assert owned.json()["total"] == node["stations"]
+    assert {item["operator_id"] for item in owned.json()["items"]} == {owner}
+    assert c["hazard_body"]["station_id"] in {item["id"] for item in owned.json()["items"]}
 
 
 def test_overdue_clock_completion_and_closure_are_separate(case):
@@ -357,6 +367,7 @@ def test_district_and_independent_grants_never_expand_existing_profiles(case):
             == 0
         )
         assert c["clients"][0].get("/api/v1/hazards/stations").json()["total"] == 0
+        assert c["clients"][0].get("/api/v1/hazards/operators").json()["items"] == []
     finally:
         with SessionLocal.begin() as db:
             db.get(User, uid).allowed_districts = original
@@ -377,6 +388,7 @@ def test_district_and_independent_grants_never_expand_existing_profiles(case):
         assert action(c, item, "close").status_code == 403
         assert c["clients"][0].get("/api/v1/hazards/export").status_code == 403
         assert c["clients"][0].get("/api/v1/hazards/stations").status_code == 403
+        assert c["clients"][0].get("/api/v1/hazards/operators").status_code == 403
         with SessionLocal.begin() as db:
             db.get(RoleProfile, profile_id).permissions = [
                 "stations.read",

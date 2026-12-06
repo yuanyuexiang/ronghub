@@ -50,6 +50,7 @@ class InspectionPlanVersion(BaseModel):
 class InspectionPlanTarget(BaseModel):
     station_id: int
     station_name: str | None
+    operator_id: int | None = None
     operator_name: str | None
     district: str | None
     accessible: bool
@@ -87,8 +88,21 @@ class InspectionPlanPage(BaseModel):
 class InspectionPlanStationOption(BaseModel):
     id: int
     name: str
+    operator_id: int
     operator_name: str
     district: str
+
+
+class InspectionPlanOperatorOption(BaseModel):
+    """One node of the prototype's 运营商 → 场站 target tree, counted within scope."""
+
+    id: int
+    name: str
+    stations: int
+
+
+class InspectionPlanOperatorList(BaseModel):
+    items: list[InspectionPlanOperatorOption]
 
 
 class InspectionPlanStationPage(BaseModel):
@@ -169,6 +183,7 @@ def output(db, user, row):
             {
                 "station_id": saved["station_id"],
                 "station_name": station.name if station is not None else None,
+                "operator_id": station.operator_id if station is not None else None,
                 "operator_name": company,
                 "district": station.district if station is not None else None,
                 "accessible": match is not None,

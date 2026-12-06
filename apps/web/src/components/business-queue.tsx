@@ -37,6 +37,7 @@ export type QueueQuery = {
   execution_state?: InspectionExecution;
   created_from?: string;
   created_to?: string;
+  operator_id?: string;
   submitted_from?: string;
   submitted_to?: string;
   period_from?: string;
@@ -139,6 +140,7 @@ export function inspectionQueueParams(
     execution_state: query.execution_state || undefined,
     created_from: query.created_from || undefined,
     created_to: query.created_to || undefined,
+    operator_id: query.operator_id ? Number(query.operator_id) : undefined,
   };
 }
 export async function loadInspectionQueue(

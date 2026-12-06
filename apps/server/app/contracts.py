@@ -171,6 +171,8 @@ class StationApplicationRecord(BaseModel):
     created_at: str
     last_submitted_at: str | None
     active_material_count: int
+    station_status: str | None = None
+    station_has_open_application: bool = False
 
 
 class StationApplicationHistory(BaseModel):

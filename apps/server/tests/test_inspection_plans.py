@@ -578,3 +578,33 @@ def test_other_author_cannot_update_delete_or_publish_another_creators_draft(cas
         == 404
     )
     assert read(c, identifier).json()["version"] == 1 and task_count(c) == 0
+
+
+def test_operator_tree_groups_scoped_candidates_and_filters_stations_by_operator(case):
+    c = case
+    query = "tree-option-" + str(c["reg"])
+    with SessionLocal.begin() as db:
+        for index, identifier in enumerate(c["stations"]):
+            db.get(Station, identifier).name = f"{query}-{index}"
+        owners = {db.get(Station, identifier).operator_id for identifier in c["stations"]}
+        kept = db.get(Station, c["stations"][0]).district
+    client = c["clients"][0]
+    tree = client.get(f"/api/v1/inspection-plans/operators?q={query}").json()["items"]
+    assert {node["id"] for node in tree} == owners
+    assert sum(node["stations"] for node in tree) == len(c["stations"])
+    for node in tree:
+        page = client.get(
+            f"/api/v1/inspection-plans/stations?q={query}&operator_id={node['id']}&page_size=100"
+        ).json()
+        assert page["total"] == node["stations"]
+        assert {item["operator_id"] for item in page["items"]} == {node["id"]}
+    with SessionLocal.begin() as db:
+        db.get(Station, c["stations"][1]).district = "outside-current-scope"
+        db.get(User, c["reg"]).allowed_districts = [kept]
+    tree = client.get(f"/api/v1/inspection-plans/operators?q={query}").json()["items"]
+    assert sum(node["stations"] for node in tree) == len(c["stations"]) - 1
+    identifier = create(c).json()["id"]
+    assert save(c, identifier, body(c, station_ids=[c["stations"][0]])).status_code == 200
+    target = read(c, identifier).json()["targets"][0]
+    assert target["operator_id"] in owners
+    assert c["clients"][1].get("/api/v1/inspection-plans/operators").status_code == 403

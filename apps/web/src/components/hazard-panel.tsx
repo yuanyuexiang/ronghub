@@ -1,5 +1,4 @@
 "use client";
-import { FilePicker } from "./ui/file-picker";
 import {
   useWorkspaceLeave,
   type LeaveGuardRegistrar,
@@ -11,11 +10,11 @@ import type { paths } from "@ronghub/api-schema";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { RichEditor } from "./rich-editor";
-import { RichContent, type RichDocument } from "./rich-document";
+import type { RichDocument } from "./rich-document";
+import { HazardCreate } from "./hazard-create";
+import { HazardDetailView } from "./hazard-detail";
 
 type Detail = ApiSchemas["HazardDetail"];
-type Candidate = ApiSchemas["HazardCandidate"];
 type Query = NonNullable<
   paths["/api/v1/hazards"]["get"]["parameters"]["query"]
 >;
@@ -24,12 +23,6 @@ const progressName = {
   not_started: "未开始",
   in_progress: "整改中",
   completed: "企业已填报完成",
-};
-const actionName = {
-  publish: "登记发布",
-  start: "开始整改",
-  reply: "完成反馈",
-  close: "关闭跟踪",
 };
 function clock(value: string | null) {
   return value
@@ -42,129 +35,6 @@ async function read<T>(
   const { data, error } = await request;
   if (data === undefined) throw new Error(apiError(error, "隐患督办操作失败"));
   return data;
-}
-
-function HazardTarget({
-  selected,
-  onSelect,
-  disabled,
-}: {
-  selected: Candidate | null;
-  onSelect: (item: Candidate) => void;
-  disabled: boolean;
-}) {
-  const [draft, setDraft] = useState(""),
-    [q, setQ] = useState(""),
-    [page, setPage] = useState(1);
-  const [data, setData] = useState<ApiSchemas["HazardCandidates"] | null>(null),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    read(
-      typedApi.GET("/api/v1/hazards/stations", {
-        params: { query: { q, page } },
-        signal: controller.signal,
-        cache: "no-store",
-      }),
-    )
-      .then((value) => {
-        if (!controller.signal.aborted) setData(value);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setData(null);
-          setError(error instanceof Error ? error.message : "目标读取失败");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [q, page]);
-  return (
-    <section className="hazard-target" aria-label="督办目标选择">
-      <h4>选择隐患场站</h4>
-      <p className="muted">
-        仅显示授权范围内场站。目标企业须为所选场站当前归属运营商；跨企业委派规则待确认。
-      </p>
-      <div className="filter-row">
-        <label>
-          场站或运营商
-          <input
-            aria-label="督办目标检索"
-            value={draft}
-            disabled={disabled}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className="outline"
-          disabled={disabled || loading}
-          onClick={() => {
-            setQ(draft);
-            setPage(1);
-          }}
-        >
-          查找督办目标
-        </button>
-      </div>
-      {selected && (
-        <p className="notice">
-          已选：{selected.name} · {selected.operator_name}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      <div className="hazard-target-options" aria-busy={loading}>
-        {data?.items.map((item) => (
-          <button
-            type="button"
-            className="outline"
-            key={item.id}
-            disabled={disabled || loading}
-            aria-pressed={selected?.id === item.id}
-            onClick={() => onSelect(item)}
-          >
-            <strong>{item.name}</strong>
-            <span>
-              {item.operator_name} · {item.district}
-            </span>
-          </button>
-        ))}
-        {!loading && data?.total === 0 && <p>没有符合条件的授权场站</p>}
-      </div>
-      <div className="pagination">
-        <span>
-          目标第{page}页 · 共{data?.total ?? 0}条
-        </span>
-        <button
-          type="button"
-          className="outline"
-          disabled={disabled || loading || page === 1}
-          onClick={() => setPage((p) => p - 1)}
-        >
-          督办目标上一页
-        </button>
-        <button
-          type="button"
-          className="outline"
-          disabled={
-            disabled || loading || !data || page * data.page_size >= data.total
-          }
-          onClick={() => setPage((p) => p + 1)}
-        >
-          督办目标下一页
-        </button>
-      </div>
-    </section>
-  );
 }
 
 export function HazardPanel({
@@ -200,57 +70,51 @@ export function HazardPanel({
   const [exporting, setExporting] = useState(false),
     exportLock = useRef(false);
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<Candidate | null>(null),
-    [target, setTarget] = useState("");
-  const [title, setTitle] = useState(""),
-    [description, setDescription] = useState(""),
-    [requirement, setRequirement] = useState<RichDocument | null>(null),
-    [severity, setSeverity] = useState<"normal" | "major">("normal"),
-    [due, setDue] = useState("");
+  const [registrationDirty, setRegistrationDirty] = useState(false);
+  // Prototype 42I-QEKz9: 整改 opens the 整改反馈 panel beside the record.
+  const [replyOpen, setReplyOpen] = useState(false);
   const [rowClose, setRowClose] = useState<ApiSchemas["HazardSummary"] | null>(null),
     [rowCloseReason, setRowCloseReason] = useState("");
   const [comment, setComment] = useState(""),
     [document, setDocument] = useState<RichDocument | null>(null),
     [name, setName] = useState(""),
     [phone, setPhone] = useState(""),
-    [performed, setPerformed] = useState(""),
-    [closing, setClosing] = useState(false);
+    [performed, setPerformed] = useState("");
   const dirty = Boolean(
     comment.trim() || name.trim() || phone.trim() || performed,
   );
   const workspaceRef = useRecordFocus(creating ? -1 : detail?.id);
-  const registrationDirty =
-    creating &&
-    Boolean(
-      selected ||
-      title.trim() ||
-      description.trim() ||
-      due ||
-      severity === "major",
-    );
   const canLeave = useWorkspaceLeave(
-    dirty || registrationDirty,
+    dirty || (creating && registrationDirty),
     busy,
     registerLeaveGuard,
   );
-  function clearRegistration() {
-    setCreating(false);
-    setTitle("");
-    setDescription("");
-    setRequirement(null);
-    setSeverity("normal");
-    setDue("");
-    setSelected(null);
-    setTarget("");
-  }
+  // 刷新数据 also reloads an open record, keeping any unsaved feedback in place.
+  const openId = detail?.id;
+  const firstRefresh = useRef(refresh);
+  useEffect(() => {
+    if (openId === undefined || firstRefresh.current === refresh) return;
+    firstRefresh.current = refresh;
+    const controller = new AbortController();
+    typedApi
+      .GET("/api/v1/hazards/{case_id}", {
+        params: { path: { case_id: openId } },
+        signal: controller.signal,
+        cache: "no-store",
+      })
+      .then(({ data }) => {
+        if (data && !controller.signal.aborted) setDetail(data);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [refresh, openId]);
   function closeDetail() {
     if (!canLeave()) return;
     detailRequest.current?.abort();
     clearReply();
-    setPendingDetail(null);
+    setReplyOpen(false);
     setDetail(null);
   }
-  const [pendingDetail, setPendingDetail] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -290,7 +154,6 @@ export function HazardPanel({
     setName("");
     setPhone("");
     setPerformed("");
-    setClosing(false);
   }
   async function run(operation: () => Promise<void>) {
     if (lock.current) return;
@@ -307,12 +170,8 @@ export function HazardPanel({
       setBusy(false);
     }
   }
-  async function open(id: number, discard = false) {
+  async function open(id: number, withReply = false) {
     if (busy) return;
-    if (dirty && !discard) {
-      setPendingDetail(id);
-      return;
-    }
     detailRequest.current?.abort();
     const controller = new AbortController();
     detailRequest.current = controller;
@@ -327,7 +186,7 @@ export function HazardPanel({
       if (!controller.signal.aborted) {
         setDetail(value);
         clearReply();
-        setPendingDetail(null);
+        setReplyOpen(withReply);
       }
     });
   }
@@ -356,9 +215,10 @@ export function HazardPanel({
       setMessage("跟踪已关闭，停止后续超期跟踪。");
     });
   }
-  async function submit(action: "start" | "reply" | "close") {
-    if (!detail) return;
+  async function submit(action: "start" | "reply" | "close", reason?: string) {
+    if (!detail) return false;
     const current = detail;
+    let done = false;
     await run(async () => {
       const value = await read(
         typedApi.POST("/api/v1/hazards/{case_id}/actions", {
@@ -367,8 +227,9 @@ export function HazardPanel({
           body: {
             version: current.version,
             action,
-            comment: action === "start" ? "企业确认开始整改" : comment,
-            rich_document: action === "start" ? null : document,
+            comment:
+              action === "start" ? "企业确认开始整改" : action === "close" ? (reason ?? "") : comment,
+            rich_document: action === "reply" ? document : null,
             ...(action === "reply"
               ? {
                   contact: { name, phone },
@@ -381,7 +242,11 @@ export function HazardPanel({
         }),
       );
       setDetail(value);
-      clearReply();
+      if (action !== "start") {
+        clearReply();
+        setReplyOpen(false);
+      }
+      done = true;
       setRevision((r) => r + 1);
       setMessage(
         action === "close"
@@ -391,6 +256,7 @@ export function HazardPanel({
             : "已开始整改。",
       );
     });
+    return done;
   }
   async function upload(file: File) {
     if (!detail) return;
@@ -499,149 +365,27 @@ export function HazardPanel({
       aria-label="隐患督办工作区"
     >
       {canCreate && role === "regulator" && creating && (
-        <section
-          className="hazard-create record-detail"
-          aria-label="登记新隐患"
-        >
-          <div className="panel-title">
-            <h2>登记新隐患</h2>
-            <button
-              type="button"
-              className="outline"
-              disabled={busy}
-              onClick={() => {
-                if (!canLeave()) return;
-                clearRegistration();
-                setError("");
-              }}
-            >
-              返回督办列表
-            </button>
-          </div>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (dirty) {
-                setError("请先保留或明确放弃当前督办反馈，再登记新隐患");
-                return;
-              }
-              if (!selected) {
-                setError("请选择隐患场站");
-                return;
-              }
-              void run(async () => {
-                const value = await read(
-                  typedApi.POST("/api/v1/hazards", {
-                    headers: { "x-csrf-token": csrf },
-                    body: {
-                      station_id: selected.id,
-                      operator_id: Number(target),
-                      title,
-                      description,
-                      rich_document: requirement,
-                      severity,
-                      due_at: new Date(due).toISOString(),
-                    },
-                  }),
-                );
-                setDetail(value);
-                clearRegistration();
-                clearReply();
-                setPage(1);
-                setRevision((r) => r + 1);
-                setMessage("隐患已登记发布，进入跟踪中。");
-              });
-            }}
-          >
-            <fieldset disabled={busy}>
-              <HazardTarget
-                selected={selected}
-                disabled={busy}
-                onSelect={(item) => {
-                  setSelected(item);
-                  setTarget("");
-                }}
-              />
-              <div className="form-grid">
-                <label>
-                  隐患名称
-                  <input
-                    aria-label="督办隐患名称"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    maxLength={150}
-                    required
-                  />
-                </label>
-                <label>
-                  目标运营商（请确认）
-                  <select
-                    aria-label="督办目标运营商"
-                    value={target}
-                    onChange={(e) => setTarget(e.target.value)}
-                    required
-                  >
-                    <option value="">请选择目标运营商</option>
-                    {selected && (
-                      <option value={selected.operator_id}>
-                        {selected.operator_name}
-                      </option>
-                    )}
-                  </select>
-                </label>
-                <label>
-                  隐患分级
-                  <select
-                    aria-label="督办隐患分级"
-                    value={severity}
-                    onChange={(e) =>
-                      setSeverity(
-                        e.target.value === "major" ? "major" : "normal",
-                      )
-                    }
-                  >
-                    <option value="normal">一般</option>
-                    <option value="major">重大（挂牌督办）</option>
-                  </select>
-                </label>
-                <label>
-                  整改期限（设备本地时间）
-                  <input
-                    aria-label="督办整改期限"
-                    type="datetime-local"
-                    value={due}
-                    onChange={(e) => setDue(e.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-              <p>隐患说明（最多4000字）</p>
-              <RichEditor
-                label="督办隐患说明"
-                document={requirement}
-                body={description}
-                articleId={null}
-                images={[]}
-                disabled={busy}
-                onChange={(value, plain) => {
-                  setRequirement(value);
-                  setDescription(plain);
-                }}
-              />
-              <button
-                disabled={busy || !selected || !target || !description.trim()}
-                type="submit"
-              >
-                {busy ? "正在登记…" : "登记并发布督办"}
-              </button>
-            </fieldset>
-          </form>
-        </section>
+        <HazardCreate
+          csrf={csrf}
+          parentBusy={busy}
+          onDirty={setRegistrationDirty}
+          onBack={() => {
+            if (!canLeave()) return;
+            setCreating(false);
+            setRegistrationDirty(false);
+            setError("");
+          }}
+          onCreated={(value) => {
+            setCreating(false);
+            setRegistrationDirty(false);
+            setDetail(value);
+            clearReply();
+            setReplyOpen(false);
+            setPage(1);
+            setRevision((r) => r + 1);
+            setMessage("隐患已登记发布，进入跟踪中。");
+          }}
+        />
       )}
       <div className="record-pane" hidden={!!detail || creating}>
         <div className="section-heading panel-title">
@@ -868,10 +612,10 @@ export function HazardPanel({
                             关闭
                           </RowLink>
                         )}
-                        {role === "operator" && (
+                        {role === "operator" && (canReply || canMaterials) && (
                           <RowLink
                             disabled={busy || loading || item.status !== "tracking"}
-                            onClick={() => void open(item.id)}
+                            onClick={() => void open(item.id, true)}
                           >
                             整改
                           </RowLink>
@@ -926,297 +670,37 @@ export function HazardPanel({
           {message}
         </p>
       )}
-      {dirty && (
-        <button
-          type="button"
-          className="outline"
-          disabled={busy}
-          onClick={() => {
-            clearReply();
-            setPendingDetail(null);
-          }}
-        >
-          放弃当前督办反馈
-        </button>
-      )}
-      {pendingDetail !== null && (
-        <div className="notice" role="alert">
-          <p>当前反馈有未保存修改，切换后将放弃这些输入，已上传材料仍保留。</p>
-          <button
-            className="outline"
-            disabled={busy}
-            onClick={() => setPendingDetail(null)}
-          >
-            保留督办反馈
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => void open(pendingDetail, true)}
-          >
-            放弃反馈并切换督办
-          </button>
-        </div>
-      )}
       {detail && (
-        <section
-          className="hazard-detail record-detail business-record-detail"
-          aria-label="隐患督办详情"
-        >
-          <div className="section-heading panel-title">
-            <div>
-              <span className="eyebrow">HAZ-{detail.id}</span>
-              <h2>{detail.title}</h2>
-            </div>
-            <button
-              className="outline"
-              disabled={busy}
-              onClick={() => void open(detail.id)}
-            >
-              重新载入督办详情
-            </button>
-            <button className="outline" disabled={busy} onClick={closeDetail}>
-              返回督办列表
-            </button>
-          </div>
-          <div className="hazard-facts">
-            <div>
-              <span>企业整改</span>
-              <strong>{progressName[detail.progress]}</strong>
-            </div>
-            <div>
-              <span>监管跟踪</span>
-              <strong>
-                {detail.status === "tracking" ? "跟踪中" : "已关闭"}
-              </strong>
-            </div>
-            <div>
-              <span>目标运营商</span>
-              <strong>{detail.operator_name}</strong>
-            </div>
-            <div>
-              <span>整改期限（北京）</span>
-              <strong>{clock(detail.due_at)}</strong>
-            </div>
-          </div>
-          <p className="muted">
-            登记时场站：{detail.station_name}
-            。名称为登记快照，归属变更不会自动委派到其他企业。关闭时间（北京）：
-            {clock(detail.closed_at)}
-          </p>
-          <RichContent
-            document={detail.rich_document}
-            body={detail.description}
-            articleId={0}
-            manage={false}
-          />
-          <section className="materials" aria-label="督办证明材料">
-            <h4>证明材料</h4>
-            <p className="muted">
-              PNG、JPG、PDF，单份5MiB，最多30份。每次反馈须提交本次新材料，已归档材料不覆盖。
-            </p>
-            {detail.materials.map((item) => (
-              <div className="material-row" key={item.id}>
-                <a
-                  href={`/api/v1/hazards/${detail.id}/attachments/${item.id}/download`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {item.filename}
-                </a>
-                <span>
-                  {item.action_id === null
-                    ? "本次未提交"
-                    : `已归档 · 动作${item.action_id}`}
-                </span>
-                {canMaterials &&
-                  role === "operator" &&
-                  detail.status === "tracking" &&
-                  item.action_id === null && (
-                    <button
-                      className="outline"
-                      disabled={busy}
-                      onClick={() => void remove(item.id)}
-                    >
-                      删除督办材料 {item.filename}
-                    </button>
-                  )}
-              </div>
-            ))}
-            {canMaterials &&
-              role === "operator" &&
-              detail.status === "tracking" && (
-                <label>
-                  上传督办证明材料
-                  <FilePicker
-                    type="file"
-                    aria-label="上传督办证明材料"
-                    accept=".png,.jpg,.jpeg,.pdf"
-                    disabled={busy}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) void upload(file);
-                    }}
-                  />
-                </label>
-              )}
-          </section>
-          {role === "operator" && canReply && detail.status === "tracking" && (
-            <section className="hazard-feedback">
-              <h4>企业整改反馈</h4>
-              {detail.progress === "not_started" && (
-                <button
-                  className="outline"
-                  disabled={busy || dirty}
-                  onClick={() => void submit("start")}
-                >
-                  确认开始整改
-                </button>
-              )}
-              <p className="muted">
-                提交表示企业填报已完成；监管仍继续跟踪。执行信息按实际情况填写，不由系统时间代替。
-              </p>
-              <fieldset disabled={busy}>
-                <div className="form-grid">
-                  <label>
-                    执行联系人
-                    <input
-                      aria-label="督办执行联系人"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      maxLength={100}
-                    />
-                  </label>
-                  <label>
-                    联系方式
-                    <input
-                      aria-label="督办执行联系方式"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      maxLength={80}
-                    />
-                  </label>
-                  <label>
-                    完成时间（设备本地时间）
-                    <input
-                      aria-label="督办完成时间"
-                      type="datetime-local"
-                      value={performed}
-                      onChange={(e) => setPerformed(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <RichEditor
-                  label="督办整改结果"
-                  document={document}
-                  body={comment}
-                  articleId={null}
-                  images={images}
-                  disabled={busy}
-                  onChange={(value, plain) => {
-                    setDocument(value);
-                    setComment(plain);
-                  }}
-                />
-                <button
-                  disabled={
-                    busy ||
-                    !name.trim() ||
-                    !phone.trim() ||
-                    !performed ||
-                    !comment.trim() ||
-                    pending.length === 0
-                  }
-                  onClick={() => void submit("reply")}
-                >
-                  提交完成反馈
-                </button>
-              </fieldset>
-            </section>
-          )}
-          {role === "regulator" && canClose && detail.status === "tracking" && (
-            <section className="hazard-close">
-              <h4>关闭监管跟踪</h4>
-              <p className="muted">
-                可独立于企业整改进度关闭。请填写依据；关闭不代表企业已完成，也不补填完成时间。
-              </p>
-              <label>
-                关闭依据
-                <textarea
-                  aria-label="督办关闭依据"
-                  value={comment}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setComment(e.target.value);
-                    setDocument(null);
-                    setClosing(false);
-                  }}
-                  maxLength={4000}
-                />
-              </label>
-              <button
-                className="outline"
-                disabled={busy || !comment.trim()}
-                onClick={() => setClosing(true)}
-              >
-                关闭督办跟踪
-              </button>
-              {closing && (
-                <div
-                  role="alertdialog"
-                  aria-label="关闭督办确认"
-                  className="notice"
-                >
-                  <p>
-                    关闭后不再进行跟踪告警，企业不能继续回复或上传材料。确认关闭？
-                  </p>
-                  <button
-                    className="outline"
-                    disabled={busy}
-                    onClick={() => setClosing(false)}
-                  >
-                    取消关闭督办
-                  </button>
-                  <button disabled={busy} onClick={() => void submit("close")}>
-                    确认关闭督办
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          <section className="hazard-history" aria-label="督办办理记录">
-            <h4>办理记录</h4>
-            {detail.history.map((item) => (
-              <article key={item.id}>
-                <div className="section-heading">
-                  <strong>{actionName[item.action]}</strong>
-                  <span>{clock(item.created_at)}（北京）</span>
-                </div>
-                <RichContent
-                  document={item.rich_document}
-                  body={item.comment}
-                  articleId={0}
-                  manage={false}
-                  imageSource={(id) =>
-                    detail.materials.some(
-                      (material) =>
-                        material.id === id && material.action_id === item.id,
-                    )
-                      ? `/api/v1/hazards/${detail.id}/attachments/${id}/download`
-                      : undefined
-                  }
-                />
-                {item.action === "reply" && (
-                  <p className="muted">
-                    执行联系人：{item.contact?.name ?? "未留存"} · 联系方式：
-                    {item.contact?.phone ?? "未留存"} ·
-                    用户填报完成时间（北京）：{clock(item.performed_at)}
-                  </p>
-                )}
-              </article>
-            ))}
-          </section>
-        </section>
+        <HazardDetailView
+          detail={detail}
+          role={role}
+          busy={busy}
+          canReply={canReply}
+          canMaterials={canMaterials}
+          canClose={canClose}
+          replyOpen={replyOpen}
+          reply={{ comment, document, name, phone, performed }}
+          images={images}
+          onReplyChange={(next) => {
+            if (next.comment !== undefined) setComment(next.comment);
+            if (next.document !== undefined) setDocument(next.document);
+            if (next.name !== undefined) setName(next.name);
+            if (next.phone !== undefined) setPhone(next.phone);
+            if (next.performed !== undefined) setPerformed(next.performed);
+          }}
+          onBack={closeDetail}
+          onOpenReply={() => setReplyOpen(true)}
+          onCancelReply={() => {
+            if (dirty && !window.confirm("整改反馈尚未保存，确定关闭？")) return;
+            clearReply();
+            setReplyOpen(false);
+          }}
+          onStart={() => void submit("start")}
+          onSubmitReply={() => void submit("reply")}
+          onUpload={(file) => void upload(file)}
+          onRemove={(id) => void remove(id)}
+          onCloseCase={(reason) => submit("close", reason)}
+        />
       )}
     </section>
   );

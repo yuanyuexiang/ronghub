@@ -63,3 +63,35 @@ export async function returnToBusinessList(page: Page, module: string) {
   }
   await expect(button).not.toBeVisible();
 }
+
+/** Prototype agcD3RUmq: 审核 opens a dialog with 审核结果, 实际补贴金额 and 备注. */
+export async function reviewSubsidy(page: Page, note: string, result = "通过") {
+  await page
+    .getByRole("region", { name: "补贴申请详情", exact: true })
+    .getByRole("button", { name: "审核", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "补贴审核", exact: true });
+  await dialog.getByLabel(result, { exact: true }).check();
+  await dialog.getByLabel("补贴审核备注", { exact: true }).fill(note);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** 确认发放 records the disbursement state only; no payment is made. */
+export async function disburseSubsidy(page: Page, note: string) {
+  await page
+    .getByRole("region", { name: "补贴申请详情", exact: true })
+    .getByRole("button", { name: "确认发放", exact: true })
+    .click();
+  const confirm = page.getByRole("alertdialog", { name: "确认发放", exact: true });
+  await confirm.getByLabel("发放凭证说明", { exact: true }).fill(note);
+  await confirm.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+}
+
+/** Prototype S7th1L3LL keeps other policy versions in the folded 历史版本. */
+export async function openPolicyHistory(page: Page) {
+  const fold = page.locator("details.rule-history");
+  if ((await fold.getAttribute("open")) === null)
+    await fold.locator(":scope > summary").click();
+}

@@ -1,4 +1,5 @@
 import { subsidyZip } from "./subsidy-fixture";
+import { reviewSubsidy } from "./business-workspace";
 import { navigateWorkspace, test, expect, Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -92,20 +93,23 @@ test("review-only staff can approve but cannot adjust, edit policy or record dis
       })
       .getByRole("button", { name: "详情", exact: true })
       .click();
-    await expect(
-      reg.getByRole("button", { name: "登记金额调整", exact: true }),
-    ).toHaveCount(0);
-    await expect(reg.getByLabel("补贴调整差额")).toHaveCount(0);
-    await reg.getByLabel("补贴处理意见").fill("仅审核权限核验，按原金额审定");
+    // A review-only post cannot change the actual subsidy in the review dialog.
+    await reg
+      .getByRole("region", { name: "补贴申请详情", exact: true })
+      .getByRole("button", { name: "审核", exact: true })
+      .click();
+    await expect(reg.getByLabel("实际补贴金额", { exact: true })).toHaveCount(0);
+    await reg
+      .getByRole("dialog", { name: "补贴审核", exact: true })
+      .getByRole("button", { name: "取消", exact: true })
+      .click();
     const approved = reg.waitForResponse((r) =>
       r.url().endsWith(`/claims/${record.id}/actions`),
     );
-    await reg
-      .getByRole("button", { name: "通过补贴审核", exact: true })
-      .click();
+    await reviewSubsidy(reg, "仅审核权限核验，按原金额审定");
     expect((await approved).status()).toBe(200);
     await expect(
-      reg.getByRole("button", { name: "登记发放状态（不付款）", exact: true }),
+      reg.getByRole("button", { name: "确认发放", exact: true }),
     ).toHaveCount(0);
     await reg.screenshot({
       path: "test-results/subsidy-review-only.png",

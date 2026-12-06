@@ -25,6 +25,9 @@ const TABS: [Category, string][] = [
   ["unconnected_device", "未接入设备上报"],
 ];
 const REASONS: Record<string, string> = {
+  device_temperature: "设备过温",
+  device_current: "设备过流",
+  device_leakage: "设备漏电",
   offline_minutes: "设备离线超时",
   station_utilization: "场站利用率异常",
   station_fault: "场站故障率超限",
@@ -131,7 +134,32 @@ function columns(category: Category): [string, (row: Row, index: number) => Reac
   }
 }
 
-const initial = { q: "", start: "", end: "", status: "", acknowledged: "", record_id: "" };
+const initial = {
+  q: "",
+  start: "",
+  end: "",
+  status: "",
+  acknowledged: "",
+  record_id: "",
+  metric: "",
+};
+/**
+ * Prototype 告警原因 options per tab, keyed by the rule metric events are frozen under.
+ * Fault, energy/power and unconnected-device events have no metric source yet.
+ */
+const TAB_REASONS: Partial<Record<Category, [string, string][]>> = {
+  station_metric: [
+    ["station_utilization", "场站利用率异常"],
+    ["station_fault", "场站故障率超限"],
+    ["station_offline", "场站离线率超限"],
+  ],
+  device_charging: [
+    ["device_temperature", "设备过温"],
+    ["device_current", "设备过流"],
+    ["device_leakage", "设备漏电"],
+  ],
+  device_offline: [["offline_minutes", "设备离线超时"]],
+};
 // Unsubmitted conditions survive a visit to 告警配置 and back, as before the rework.
 const remembered = { category: "station_metric" as Category, draft: initial, query: initial };
 
@@ -182,6 +210,7 @@ export function AlertEvents({
             acknowledged:
               query.acknowledged === "" ? undefined : query.acknowledged === "true",
             record_id: query.record_id ? Number(query.record_id) : undefined,
+            metric: query.metric || undefined,
             page,
             page_size: pageSize,
           },
@@ -234,8 +263,10 @@ export function AlertEvents({
             aria-selected={category === key}
             className={category === key ? "active" : undefined}
             onClick={() => {
+              // Reasons differ per tab, so a chosen reason does not carry over.
               setCategory(key);
-              setQuery({ ...draft });
+              setDraft({ ...draft, metric: "" });
+              setQuery({ ...draft, metric: "" });
               setPage(1);
             }}
           >
@@ -305,6 +336,23 @@ export function AlertEvents({
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
           />
         </label>
+        {TAB_REASONS[category] && (
+          <label>
+            告警原因
+            <select
+              aria-label="告警原因"
+              value={draft.metric}
+              onChange={(e) => setDraft({ ...draft, metric: e.target.value })}
+            >
+              <option value="">全部</option>
+              {TAB_REASONS[category]!.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="query-range">
           <span className="query-range-label">告警时间</span>
           <input aria-label="告警开始日期" type="date" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
@@ -334,6 +382,7 @@ export function AlertEvents({
                       acknowledged:
                         query.acknowledged === "" ? undefined : query.acknowledged === "true",
                       record_id: query.record_id ? Number(query.record_id) : undefined,
+                      metric: query.metric || undefined,
                     },
                   },
                   parseAs: "blob",

@@ -23,6 +23,7 @@ const dimensions: Record<Dimension, string> = {
   station: "场站",
   equipment: "设备",
   device_day: "设备日明细",
+  station_day: "场站日明细",
 };
 const statuses: Record<Status, string> = {
   accepted: "已审定及已登记发放",

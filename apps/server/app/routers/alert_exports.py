@@ -58,6 +58,7 @@ def export(
     category: Category | None = None,
     rule_id: int | None = Query(None, ge=1, le=9223372036854775807),
     record_id: int | None = Query(None, ge=1, le=9223372036854775807),
+    metric: str = Query("", max_length=60, pattern=r"^[a-z_]*$"),
 ):
     require(db, user, "alerts.read")
     export_window(start_at, end_at)
@@ -69,6 +70,7 @@ def export(
         category=category,
         rule_id=rule_id,
         record_id=record_id,
+        metric=metric,
         start_at=start_at,
         end_at=end_at,
     )

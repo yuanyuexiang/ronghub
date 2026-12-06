@@ -1,4 +1,10 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import {
+  navigateWorkspace,
+  openAdvancedAlertConfig,
+  test,
+  expect,
+  type Page,
+} from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,6 +24,7 @@ async function login(page: Page, name: string) {
     name === "operator_a" ? "企业告警" : "告警数据",
   );
   await navigateWorkspace(page, "规则配置");
+  await openAdvancedAlertConfig(page);
 }
 test("multi-level rule form previews exact evidence, preserves drafts, copies immutable versions and archives safely", async ({
   browser,
@@ -180,5 +187,80 @@ test("multi-level rule form previews exact evidence, preserves drafts, copies im
       ],
       { cwd: "../server" },
     );
+  }
+});
+
+test("prototype device charging table adds, toggles, revises and deletes a rule through dialogs", async ({
+  page,
+}) => {
+  const name = "浏览器设备告警-" + randomBytes(5).toString("hex");
+  const owned = "browser-alertcfg-" + randomBytes(8).toString("hex");
+  let code = "";
+  // New rules get a generated code; rename it so the local fixture can clean it up.
+  await page.route("**/api/v1/alerts/configured-rules", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    const body = request.postDataJSON();
+    if (String(body.code).startsWith("device-")) body.code = owned;
+    await route.continue({ postData: JSON.stringify(body) });
+  });
+  try {
+    await login(page, "regulator");
+    await page
+      .getByRole("navigation", { name: "告警配置分类" })
+      .getByRole("button", { name: "设备充电告警", exact: true })
+      .click();
+    const table = page.getByRole("region", { name: "设备充电告警", exact: true });
+    await table.getByRole("button", { name: "新增", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "新增告警配置", exact: true });
+    await dialog.getByLabel("告警配置名称", { exact: true }).fill(name);
+    await dialog.getByLabel("设备过流", { exact: true }).check();
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("告警级别最少填写一项");
+    await dialog.getByLabel("一般触发阈值", { exact: true }).fill("110");
+    await dialog.getByLabel("重大触发阈值", { exact: true }).fill("130");
+    await dialog.getByLabel("恢复阈值", { exact: true }).fill("90");
+    const created = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/alerts/configured-rules") &&
+        r.request().method() === "POST",
+    );
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    code = (await response.json()).code;
+    const row = table.getByRole("row").filter({ hasText: name });
+    await expect(row).toContainText("一般 ≥ 110");
+    await expect(row).toContainText("重大 ≥ 130");
+    const toggle = row.getByRole("switch", { name: `启用 ${name}` });
+    const enabled = await toggle.getAttribute("aria-checked");
+    await toggle.click();
+    await expect(toggle).not.toHaveAttribute("aria-checked", enabled!);
+    await row.getByRole("button", { name: `修改 ${name}`, exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "修改告警配置", exact: true });
+    await edit.getByLabel("一般触发阈值", { exact: true }).fill("115");
+    await edit.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(row).toContainText("一般 ≥ 115");
+    const versions = (
+      await (
+        await page.request.get("/api/v1/alerts/configured-rules", {
+          params: { q: code, page_size: 100 },
+        })
+      ).json()
+    ).items.filter((item: { code: string }) => item.code === code);
+    expect(versions.map((item: { version: number }) => item.version).sort()).toEqual([1, 2]);
+    await row.getByRole("button", { name: `删除 ${name}`, exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "提示", exact: true });
+    await expect(confirm).toContainText("删除后的配置将不再生效，是否继续？");
+    await confirm.getByRole("button", { name: "确认", exact: true }).click();
+    await expect(row).toHaveCount(0);
+  } finally {
+    if (code)
+      execFileSync(
+        "uv",
+        ["run", "python", "-m", "app.alert_configuration_fixture", "--code", code],
+        { cwd: "../server" },
+      );
   }
 });

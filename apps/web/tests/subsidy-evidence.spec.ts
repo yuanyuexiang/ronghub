@@ -1,4 +1,5 @@
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { reviewSubsidy } from "./business-workspace";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pickStation } from "./station";
@@ -133,6 +134,11 @@ test("subsidy statement and real ZIP freeze on submit and remain private in revi
       })
       .getByRole("button", { name: "详情", exact: true })
       .click();
+    // Prototype AGN6rzwsz 申请信息 shows the frozen note; the full packet stays in 办理记录.
+    await expect(
+      reg.getByRole("region", { name: "申请信息", exact: true }),
+    ).toContainText("修改尚未保存");
+    await reg.getByText(/^办理记录（\d+）$/).click();
     const review = reg.getByRole("region", {
       name: "补贴申请说明与材料",
       exact: true,
@@ -149,14 +155,11 @@ test("subsidy statement and real ZIP freeze on submit and remain private in revi
     const download = await reg.request.get((await link.getAttribute("href"))!);
     expect(download.status()).toBe(200);
     expect(await download.body()).toEqual(zip);
-    await reg
-      .getByLabel("补贴处理意见", { exact: true })
-      .fill("已核验说明与ZIP资料");
-    await reg
-      .getByRole("button", { name: "通过补贴审核", exact: true })
-      .click();
+    await reviewSubsidy(reg, "已核验说明与ZIP资料");
     await expect(
-      reg.getByText("已审定 · 版本 5", { exact: true }),
+      reg
+        .getByRole("region", { name: "补贴申请详情", exact: true })
+        .getByRole("heading", { name: "补贴详情", exact: true }),
     ).toBeVisible();
     const approved = await (
       await reg.request.get(`/api/v1/subsidy/claims/${claim.id}`)

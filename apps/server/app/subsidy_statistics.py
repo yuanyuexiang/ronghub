@@ -22,7 +22,9 @@ STATUSES = {
     "draft": ["draft"],
 }
 NOTICE = "演示申请统计；仅计完整落入查询范围的申请周期，不按天拆分金额。名称/信用代码取当前台账；设备名称及电量取冻结明细。设备金额为系数前汇算，不分摊星级系数及人工差额；非正式结算。"
-Dimension = Literal["operator", "station", "equipment", "device_day"]
+Dimension = Literal["operator", "station", "equipment", "device_day", "station_day"]
+# Dimensions summed from frozen device-day lines rather than whole claims.
+LINE_DIMENSIONS = {"equipment", "device_day", "station_day"}
 Status = Literal["accepted", "approved", "disbursed", "submitted", "draft"]
 
 
@@ -82,6 +84,7 @@ def collect(
     operator_id=None,
     station_id=None,
     *,
+    operator_ids=None,
     station_ids=None,
     separate_demo=False,
 ):
@@ -103,6 +106,8 @@ def collect(
     )
     if operator_id is not None:
         stmt = stmt.where(Operator.id == operator_id)
+    if operator_ids:
+        stmt = stmt.where(Operator.id.in_(operator_ids))
     if station_id is not None:
         stmt = stmt.where(Station.id == station_id)
     if station_ids is not None:
@@ -126,6 +131,7 @@ def collect(
     def group(key, claim, station, company, line=None):
         if key not in groups:
             is_device = line is not None
+            per_device = is_device and dimension != "station_day"
             groups[key] = {
                 "operator_id": company.id,
                 "operator_name": company.name,
@@ -134,10 +140,10 @@ def collect(
                 "station_name": station.name if dimension != "operator" else None,
                 "station_code": station.external_id if dimension != "operator" else None,
                 "source": station.source if dimension != "operator" else None,
-                "equipment_id": line.equipment_id if line else None,
-                "equipment_external_id": line.source.equipment_external_id if line else None,
-                "equipment_name": line.source.equipment_name if line else None,
-                "day": str(line.source.day) if dimension == "device_day" else None,
+                "equipment_id": line.equipment_id if per_device else None,
+                "equipment_external_id": line.source.equipment_external_id if per_device else None,
+                "equipment_name": line.source.equipment_name if per_device else None,
+                "day": str(line.source.day) if dimension in {"device_day", "station_day"} else None,
                 "claims": set(),
                 "device_rows": 0,
                 "eligible_kwh": Decimal(0),
@@ -187,7 +193,7 @@ def collect(
                 row = group(key, claim, station, company)
                 for field, value in values.items():
                     row[field] += value
-        if dimension in {"equipment", "device_day"} and device_claims:
+        if dimension in LINE_DIMENSIONS and device_claims:
             lines = list(
                 db.scalars(
                     select(SubsidyDeviceLine)
@@ -220,8 +226,8 @@ def collect(
                 key = (
                     company.id,
                     station.id,
-                    line.equipment_id,
-                    str(line.source.day) if dimension == "device_day" else "",
+                    0 if dimension == "station_day" else line.equipment_id,
+                    "" if dimension == "equipment" else str(line.source.day),
                 )
                 if separate_demo:
                     key += (claim.is_demo,)

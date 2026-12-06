@@ -13,12 +13,12 @@ import {
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RichEditor } from "./rich-editor";
-import { RichContent, type RichDocument } from "./rich-document";
+import type { RichDocument } from "./rich-document";
 import { InspectionExport } from "./inspection-export";
-import { InspectionPlans } from "./inspection-plans";
-import { InspectionMaterials } from "./inspection-materials";
+import { InspectionDrafts, InspectionTaskForm } from "./inspection-task-form";
+import { InspectionDetail } from "./inspection-detail";
 import { QueryBar, RowLink, TableToolbar } from "./list-kit";
 const stamp = (value: string) =>
   new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
@@ -28,12 +28,6 @@ const states: Record<string, string> = {
   replied: "待复核",
   returned: "退回补充",
   closed: "已关闭",
-};
-const actions: Record<string, string> = {
-  assign: "下发任务",
-  reply: "整改回复",
-  return: "退回补充",
-  close: "复核关闭",
 };
 export function InspectionPanel({
   role,
@@ -71,9 +65,49 @@ export function InspectionPanel({
     [materialBusy, setMaterialBusy] = useState(false),
     [error, setError] = useState("");
   const [view, setView] = useBusinessView("tasks");
+  // Prototype TfiUbrD0_: 执行 opens the 执行反馈 panel; mXzk 复核 is a dialog for regulators.
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [taskOrigin, setTaskOrigin] = useState("tasks");
   const [planDirty, setPlanDirty] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
+  // 新增 opens a blank form; 编辑 on a draft reopens it (prototype 3LqHbqAob).
+  const [editingPlan, setEditingPlan] = useState<{ id: number | null; key: number }>({
+    id: null,
+    key: 0,
+  });
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [published, setPublished] = useState("");
+  const [operators, setOperators] = useState<{ id: number; name: string }[] | null>(null);
+  useEffect(() => {
+    if (role !== "regulator") return;
+    const controller = new AbortController();
+    (async () => {
+      const listed = await typedApi.GET("/api/v1/operators", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (listed.data) return listed.data.items;
+      if (!canAssign) return null;
+      const tree = await typedApi.GET("/api/v1/inspection-plans/operators", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      return tree.data?.items ?? null;
+    })()
+      .then((items) => {
+        if (!controller.signal.aborted) setOperators(items);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [role, canAssign]);
+  const markPlanDirty = useCallback((value: boolean) => setPlanDirty(value), []);
+  const markPlanBusy = useCallback((value: boolean) => setPlanBusy(value), []);
+  function openForm(id: number | null) {
+    setPublished("");
+    setEditingPlan((old) => ({ id, key: old.key + 1 }));
+    setView("create");
+  }
   const workspaceRef = useRecordFocus(detail?.id, view);
   const dirty = Boolean(
     comment.trim() ||
@@ -105,6 +139,8 @@ export function InspectionPanel({
     if (!canLeave()) return;
     setView(taskOrigin);
     setDetail(null);
+    setReplyOpen(false);
+    setReviewOpen(false);
     setComment("");
     setCommentDocument(null);
     setContactName("");
@@ -139,7 +175,7 @@ export function InspectionPanel({
       setBusy(false);
     }
   }
-  async function act(action: string) {
+  async function act(action: string, review?: string) {
     if (!detail || busy || materialBusy) return;
     await run(async () => {
       read(
@@ -149,8 +185,8 @@ export function InspectionPanel({
           body: {
             action,
             version: detail.version,
-            comment,
-            rich_document: commentDocument,
+            comment: review ?? comment,
+            rich_document: review === undefined ? commentDocument : null,
             ...(action === "reply"
               ? {
                   contact:
@@ -172,7 +208,22 @@ export function InspectionPanel({
       setContactName("");
       setContactPhone("");
       setPerformedAt("");
+      setReplyOpen(false);
+      setReviewOpen(false);
     });
+  }
+  function closeReply() {
+    if (
+      (comment.trim() || contactName.trim() || contactPhone.trim() || performedAt) &&
+      !window.confirm("执行反馈尚未保存，确定关闭？")
+    )
+      return;
+    setComment("");
+    setCommentDocument(null);
+    setContactName("");
+    setContactPhone("");
+    setPerformedAt("");
+    setReplyOpen(false);
   }
   return (
     <section className="business-stack safety-workspace" ref={workspaceRef}>
@@ -182,27 +233,29 @@ export function InspectionPanel({
         </p>
       )}
       <div className="record-pane" hidden={!!detail}>
-        <div className="record-pane" hidden={view !== "plans"}>
-          {canAssign && role === "regulator" && (
-            <InspectionPlans
+        <div className="record-pane" hidden={view !== "create"}>
+          {canAssign && role === "regulator" && view === "create" && (
+            <InspectionTaskForm
+              key={editingPlan.key}
               csrf={csrf}
-              onBack={() => setView("tasks")}
-              onDirty={setPlanDirty}
-              onBusy={setPlanBusy}
+              planId={editingPlan.id}
               parentBusy={busy || materialBusy}
-              onPublished={load}
-              onOpenTask={(id) =>
-                run(async () => {
-                  setTaskOrigin("plans");
-                  setView("tasks");
-                  setDetail(await readDetail(id));
-                  setComment("");
-                  setCommentDocument(null);
-                  setContactName("");
-                  setContactPhone("");
-                  setPerformedAt("");
-                })
-              }
+              onDirty={markPlanDirty}
+              onBusy={markPlanBusy}
+              onBack={() => {
+                if (!canLeave()) return;
+                setPlanDirty(false);
+                setDraftRevision((n) => n + 1);
+                setView("tasks");
+              }}
+              onSaved={() => setDraftRevision((n) => n + 1)}
+              onPublished={(count) => {
+                setPlanDirty(false);
+                setDraftRevision((n) => n + 1);
+                setPublished(`已下发 ${count} 条巡检任务`);
+                setView("tasks");
+                queue.reset();
+              }}
             />
           )}
         </div>
@@ -353,16 +406,9 @@ export function InspectionPanel({
                   <select
                     aria-label="巡检筛选状态"
                     value={queue.draft.status}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      if (next === "pending_publish") setView("plans");
-                      else queue.setDraft({ ...queue.draft, status: next });
-                    }}
+                    onChange={(e) => queue.setDraft({ ...queue.draft, status: e.target.value })}
                   >
                     <option value="">全部</option>
-                    {role === "regulator" && canAssign && (
-                      <option value="pending_publish">待发布</option>
-                    )}
                     {Object.entries(states).map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -429,6 +475,23 @@ export function InspectionPanel({
                 }
               />
             </div>
+            {role === "regulator" && operators && (
+              <label>
+                目标运营商
+                <select
+                  aria-label="巡检目标运营商"
+                  value={queue.draft.operator_id || ""}
+                  onChange={(e) => queue.setDraft({ ...queue.draft, operator_id: e.target.value })}
+                >
+                  <option value="">全部</option>
+                  {operators.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               执行状态
               <select
@@ -457,9 +520,8 @@ export function InspectionPanel({
               <button
                 type="button"
                 className="primary"
-                aria-label="巡检计划"
                 disabled={busy || materialBusy || planBusy}
-                onClick={() => setView("plans")}
+                onClick={() => openForm(null)}
               >
                 新增
               </button>
@@ -479,6 +541,20 @@ export function InspectionPanel({
               </button>
             )}
           </TableToolbar>
+          {published && (
+            <p role="status" className="notice">
+              {published}
+            </p>
+          )}
+          {canAssign && role === "regulator" && (
+            <InspectionDrafts
+              csrf={csrf}
+              revision={draftRevision}
+              disabled={busy || materialBusy || planBusy}
+              onEdit={(id) => openForm(id)}
+              onChanged={() => setDraftRevision((n) => n + 1)}
+            />
+          )}
           {queue.error && (
             <p role="alert" className="error">
               {queue.error}
@@ -532,11 +608,8 @@ export function InspectionPanel({
                     </td>
                     <td>
                       {t.last_reported_performed_at ? stamp(t.last_reported_performed_at) : "—"}
-                      <small className="muted">
-                        截止 {t.due_at ? stamp(t.due_at) : "未设置期限"}
-                      </small>
-                      {t.last_reply_submitted_at && (
-                        <small className="muted">反馈提交 {stamp(t.last_reply_submitted_at)}</small>
+                      {!t.last_reported_performed_at && t.due_at && (
+                        <small className="muted">截止 {stamp(t.due_at)}</small>
                       )}
                     </td>
                     <td className="nowrap">
@@ -546,6 +619,7 @@ export function InspectionPanel({
                           onClick={() =>
                             run(async () => {
                             setTaskOrigin("tasks");
+                            setReplyOpen(false);
                             setDetail(await readDetail(t.id));
                             setComment("");
                             setCommentDocument(null);
@@ -557,21 +631,32 @@ export function InspectionPanel({
                         >
                           详情
                         </RowLink>
-                        {role === "operator" && canReply && (
+                        {role === "regulator" && canAssign && (
+                          <RowLink
+                            danger
+                            disabled
+                            title="已下发的巡检任务不能删除；未提交的草稿可在上方「草稿」中删除"
+                            onClick={() => undefined}
+                          >
+                            删除
+                          </RowLink>
+                        )}
+                        {role === "operator" && (canReply || canMaterials) && (
                           <RowLink
                             disabled={
                               busy || materialBusy || !["assigned", "returned"].includes(t.status)
                             }
                             onClick={() =>
                               run(async () => {
-                            setTaskOrigin("tasks");
-                            setDetail(await readDetail(t.id));
-                            setComment("");
-                            setCommentDocument(null);
-                            setContactName("");
-                            setContactPhone("");
-                            setPerformedAt("");
-                          })
+                                setTaskOrigin("tasks");
+                                setDetail(await readDetail(t.id));
+                                setComment("");
+                                setCommentDocument(null);
+                                setContactName("");
+                                setContactPhone("");
+                                setPerformedAt("");
+                                setReplyOpen(true);
+                              })
                             }
                           >
                             执行
@@ -590,273 +675,44 @@ export function InspectionPanel({
           <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} />
         </div>
         {detail && (
-          <div
-            className="record-detail business-record-detail"
-            aria-label="巡检任务详情"
-          >
-            <div className="panel-title">
-              <div>
-                <h2>
-                  TASK-{detail.id} · {detail.title}
-                </h2>
-                <p>{states[detail.status]}</p>
-              </div>
-              <button
-                className="outline"
-                disabled={busy || materialBusy}
-                onClick={closeDetail}
-              >
-                关闭任务详情
-              </button>
-            </div>
-            <section
-              className="inspection-requirement"
-              aria-label="已下发巡检要求"
-            >
-              <dl className="station-facts">
-                <div>
-                  <dt>场站</dt>
-                  <dd>
-                    {tasks.find((task) => task.id === detail.id)
-                      ?.station_name ?? `#${detail.station_id}`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>目标运营商</dt>
-                  <dd>
-                    {tasks.find((task) => task.id === detail.id)
-                      ?.operator_name ?? `#${detail.operator_id}`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>办理状态</dt>
-                  <dd>{states[detail.status]}</dd>
-                </div>
-                <div>
-                  <dt>任务期限</dt>
-                  <dd>
-                    {detail.due_at
-                      ? new Date(detail.due_at).toLocaleString("zh-CN", {
-                          timeZone: "Asia/Shanghai",
-                        })
-                      : "未设置"}
-                  </dd>
-                </div>
-              </dl>
-              <h3>巡检要求</h3>
-              <RichContent
-                document={detail.rich_document}
-                body={detail.description}
-                articleId={0}
-                manage={false}
-                imageSource={() => undefined}
-              />
-              <p className="muted">
-                下发时间：
-                {new Date(detail.created_at).toLocaleString("zh-CN", {
-                  timeZone: "Asia/Shanghai",
-                })}
-                （北京时间）
-              </p>
-            </section>
-            <div className="detail-grid">
-              <div>
-                <InspectionMaterials
-                  key={detail.id}
-                  taskId={detail.id}
-                  version={detail.version}
-                  csrf={csrf}
-                  parentBusy={busy}
-                  onBusy={setMaterialBusy}
-                  onImages={setImages}
-                  editable={
-                    canMaterials &&
-                    role === "operator" &&
-                    ["assigned", "returned"].includes(detail.status)
-                  }
-                />
-                <h3>处理记录</h3>
-                {detail.history?.map((a) => (
-                  <article key={a.id} className="timeline">
-                    <b>{actions[a.action]}</b>
-                    <RichContent
-                      document={a.rich_document}
-                      body={a.comment}
-                      articleId={0}
-                      manage={false}
-                      imageSource={(id) =>
-                        `/api/v1/inspections/${detail.id}/attachments/${id}/download`
-                      }
-                    />
-                    {a.action === "reply" && (
-                      <dl className="station-facts">
-                        <div>
-                          <dt>填报执行联系人</dt>
-                          <dd>{a.contact?.name || "未填报"}</dd>
-                        </div>
-                        <div>
-                          <dt>填报联系方式</dt>
-                          <dd>{a.contact?.phone || "未填报"}</dd>
-                        </div>
-                        <div>
-                          <dt>用户填报执行时间</dt>
-                          <dd>
-                            {a.performed_at
-                              ? new Date(a.performed_at).toLocaleString(
-                                  "zh-CN",
-                                  { timeZone: "Asia/Shanghai" },
-                                ) + "（北京时间）"
-                              : "未填报"}
-                          </dd>
-                        </div>
-                      </dl>
-                    )}
-                    <small>
-                      系统记录时间：
-                      {new Date(a.created_at).toLocaleString("zh-CN", {
-                        timeZone: "Asia/Shanghai",
-                      })}
-                      （北京时间）
-                    </small>
-                  </article>
-                ))}
-              </div>
-              <div>
-                {detail.status === "closed" ? (
-                  <p className="muted">任务已关闭，历史记录保留。</p>
-                ) : (role === "operator" &&
-                    canReply &&
-                    ["assigned", "returned"].includes(detail.status)) ||
-                  (role === "regulator" &&
-                    (canReturn || canClose) &&
-                    detail.status === "replied") ? (
-                  <>
-                    <div>
-                      <p>整改或复核说明（可读内容最多4000字）</p>
-                      <RichEditor
-                        key={`inspection-reply-${detail.id}-${detail.version}`}
-                        document={commentDocument}
-                        body={comment}
-                        articleId={null}
-                        images={role === "operator" ? images : []}
-                        label="巡检处理说明"
-                        imageHelp={
-                          role === "operator"
-                            ? "可插入本次未提交的整改图片；回复后图片随记录留存。"
-                            : "复核说明可使用文字格式、列表或表格。"
-                        }
-                        disabled={busy || materialBusy}
-                        onChange={(value, plain) => {
-                          setCommentDocument(value);
-                          setComment(plain);
-                        }}
-                      />
-                    </div>
-                    {role === "operator" && (
-                      <fieldset
-                        className="inspection-execution"
-                        disabled={busy || materialBusy}
-                      >
-                        <legend>本次执行信息</legend>
-                        <label>
-                          * 执行联系人
-                          <input
-                            aria-label="巡检执行联系人"
-                            required
-                            value={contactName}
-                            maxLength={100}
-                            onChange={(e) => setContactName(e.target.value)}
-                          />
-                        </label>
-                        <label>
-                          * 联系方式
-                          <input
-                            aria-label="巡检执行联系方式"
-                            required
-                            value={contactPhone}
-                            maxLength={80}
-                            onChange={(e) => setContactPhone(e.target.value)}
-                          />
-                        </label>
-                        <label>
-                          * 用户填报执行时间
-                          <input
-                            aria-label="巡检填报执行时间"
-                            required
-                            type="datetime-local"
-                            value={performedAt}
-                            onChange={(e) => setPerformedAt(e.target.value)}
-                          />
-                        </label>
-                        <p className="muted">
-                          新回复需填写联系人、联系方式及执行时间，并提交至少一份本次证明材料。时间按设备本地时区录入、按北京时间展示，不代表监管复核或正式完成认定；旧记录未留存时显示未知。
-                        </p>
-                      </fieldset>
-                    )}
-                    <div className="action-row">
-                      {canReply &&
-                        role === "operator" &&
-                        ["assigned", "returned"].includes(detail.status) && (
-                          <button
-                            className="outline"
-                            disabled={
-                              busy ||
-                              materialBusy ||
-                              !comment.trim() ||
-                              comment.length > 4000 ||
-                              !contactName.trim() ||
-                              !contactPhone.trim() ||
-                              !performedAt
-                            }
-                            onClick={() => act("reply")}
-                          >
-                            提交整改回复
-                          </button>
-                        )}
-                      {(canReturn || canClose) &&
-                        role === "regulator" &&
-                        detail.status === "replied" && (
-                          <>
-                            {canReturn && (
-                              <button
-                                className="outline"
-                                disabled={
-                                  busy ||
-                                  materialBusy ||
-                                  !comment.trim() ||
-                                  comment.length > 4000
-                                }
-                                onClick={() => act("return")}
-                              >
-                                退回补充整改
-                              </button>
-                            )}
-                            {canClose && (
-                              <button
-                                className="outline"
-                                disabled={
-                                  busy ||
-                                  materialBusy ||
-                                  !comment.trim() ||
-                                  comment.length > 4000
-                                }
-                                onClick={() => act("close")}
-                              >
-                                复核关闭任务
-                              </button>
-                            )}
-                          </>
-                        )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="muted">
-                    当前状态无可办理动作，可查阅任务和历史证据。
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
+          <InspectionDetail
+            detail={detail}
+            row={tasks.find((task) => task.id === detail.id)}
+            role={role}
+            csrf={csrf}
+            busy={busy}
+            materialBusy={materialBusy}
+            replyOpen={replyOpen}
+            reviewOpen={reviewOpen}
+            canReply={canReply}
+            canMaterials={canMaterials}
+            canReturn={canReturn}
+            canClose={canClose}
+            error={error}
+            reply={{
+              comment,
+              document: commentDocument,
+              contactName,
+              contactPhone,
+              performedAt,
+              images,
+            }}
+            onReplyChange={(next) => {
+              if (next.comment !== undefined) setComment(next.comment);
+              if (next.document !== undefined) setCommentDocument(next.document);
+              if (next.contactName !== undefined) setContactName(next.contactName);
+              if (next.contactPhone !== undefined) setContactPhone(next.contactPhone);
+              if (next.performedAt !== undefined) setPerformedAt(next.performedAt);
+            }}
+            onImages={setImages}
+            onMaterialBusy={setMaterialBusy}
+            onClose={closeDetail}
+            onOpenReply={() => setReplyOpen(true)}
+            onCloseReply={closeReply}
+            onOpenReview={() => setReviewOpen(true)}
+            onCloseReview={() => setReviewOpen(false)}
+            onAct={(action, review) => void act(action, review)}
+          />
         )}
       </section>
     </section>

@@ -72,7 +72,7 @@ test("remaining regulator primary views follow prototype business objects", asyn
   );
   await navigateWorkspace(page, "补贴规则配置");
   await expect(
-    page.getByRole("region", { name: "充换电补贴规则" }),
+    page.getByRole("region", { name: "补贴规则设置", exact: true }),
   ).toBeVisible();
   await navigateWorkspace(page, "电量数据");
   await expect(
@@ -138,7 +138,7 @@ test("publication filters, construction exports and alert configuration preserve
   );
   for (const leaf of ["运营商充电及补贴统计分析", "运营商统计"]) {
     await navigateWorkspace(page, leaf);
-    await expect(page.getByLabel("补贴统计维度")).toHaveValue("operator");
+    await expect(page.getByLabel("补贴统计周期")).toHaveValue("month");
   }
   for (const [leaf, name] of [
     ["建站统计（区域）", "区域名称"],

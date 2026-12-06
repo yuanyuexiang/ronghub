@@ -147,7 +147,7 @@ export function workspaceNavigation(
       group("智慧安全监管", [
         {
           ...item("巡检督办", "巡检任务管理", "tasks"),
-          matchViews: has("inspections.assign") ? ["plans", "quick"] : [],
+          matchViews: has("inspections.assign") ? ["create", "quick"] : [],
         },
         item("隐患督办", "隐患督办管理"),
       ]),

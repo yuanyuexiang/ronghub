@@ -1,4 +1,5 @@
 "use client";
+import { requestKey } from "../lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
@@ -185,7 +186,7 @@ export function ConfiguredObservations({
         if (periodic && (!start || !end)) throw new Error("请填写完整周期起止");
         if (!observed) throw new Error("请填写观测时间");
         payload = {
-          request_key: crypto.randomUUID(),
+          request_key: requestKey(),
           station_id: Number(station),
           rule_id: rule.id,
           equipment_id: periodic ? null : equipment!.id,

@@ -41,12 +41,7 @@ export function AlertNotifications({
     [contactLoading, setContactLoading] = useState(false),
     [q, setQ] = useState(""),
     [query, setQuery] = useState({ q: "", page: 1 });
-  const [preference, setPreference] = useState<{
-      original: Preference;
-      inApp: string;
-      sms: boolean;
-    } | null>(null),
-    [recipient, setRecipient] = useState<ReturnType<
+  const [recipient, setRecipient] = useState<ReturnType<
       typeof newRecipient
     > | null>(null),
     [busy, setBusy] = useState(false),
@@ -168,29 +163,23 @@ export function AlertNotifications({
       });
     return () => controller.abort();
   }, [active, showHistory, historyQuery, revision, refresh]);
-  async function savePreference() {
-    if (!preference) return;
+  // Prototype Eey5nrtxa: each switch saves at once. An unconfigured in-app switch follows
+  // the rules, which still gate in-app notices, so it shows as on.
+  async function toggle(row: Preference, field: "in_app" | "sms") {
     setBusy(true);
     setWriteError("");
+    const inApp = row.in_app_enabled ?? true;
     try {
-      if (!preference.inApp) throw new Error("请明确选择站内通知开关");
-      const result = await typedApi.PUT(
-        "/api/v1/alerts/notifications/preferences/{category}",
-        {
-          headers: { "x-csrf-token": csrf },
-          params: { path: { category: preference.original.category } },
-          body: {
-            version: preference.original.version,
-            in_app_enabled: preference.inApp === "on",
-            sms_enabled: preference.sms,
-          },
+      const result = await typedApi.PUT("/api/v1/alerts/notifications/preferences/{category}", {
+        headers: { "x-csrf-token": csrf },
+        params: { path: { category: row.category } },
+        body: {
+          version: row.version,
+          in_app_enabled: field === "in_app" ? !inApp : inApp,
+          sms_enabled: field === "sms" ? !row.sms_enabled : row.sms_enabled,
         },
-      );
-      if (!result.data)
-        throw new Error(
-          apiError(result.error, "保存失败；请核对配置版本，原输入保留"),
-        );
-      setPreference(null);
+      });
+      if (!result.data) throw new Error(apiError(result.error, "保存失败；请刷新后重试"));
       setRevision((v) => v + 1);
     } catch (reason) {
       setWriteError(reason instanceof Error ? reason.message : "保存失败");
@@ -294,128 +283,41 @@ export function AlertNotifications({
           {preferences && !preferenceError && (
             <>
               <p>{preferences.notice}</p>
-              <div className="table-wrap">
-                <table className="alert-notification-types">
-                  <thead>
-                    <tr>
-                      {[
-                        "通知类型",
-                        "站内通知",
-                        "短信意图",
-                        "版本 / 修改时间",
-                        "操作",
-                      ].map((label) => (
-                        <th key={label}>{label}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preferences.items.map((row) => (
-                      <tr key={row.category}>
-                        <td>{row.label}</td>
-                        <td>
-                          {row.in_app_enabled === null
-                            ? "沿用规则（未配置）"
-                            : row.in_app_enabled
-                              ? "开启"
-                              : "关闭"}
-                        </td>
-                        <td>{row.sms_enabled ? "开启" : "关闭"}</td>
-                        <td>
-                          {row.version || "未配置"}
-                          <small>
-                            {row.updated_at
-                              ? new Date(row.updated_at).toLocaleString(
-                                  "zh-CN",
-                                  { timeZone: "Asia/Shanghai" },
-                                )
-                              : "尚无类型配置记录"}
-                          </small>
-                        </td>
-                        <td>
-                          <button
-                            className="outline"
-                            disabled={busy}
-                            aria-label={`配置通知 ${row.label}`}
-                            onClick={() => {
-                              setPreference({
-                                original: row,
-                                inApp:
-                                  row.in_app_enabled === null
-                                    ? ""
-                                    : row.in_app_enabled
-                                      ? "on"
-                                      : "off",
-                                sms: row.sms_enabled,
-                              });
-                              setWriteError("");
-                            }}
-                          >
-                            配置
-                          </button>
-                        </td>
-                      </tr>
+              <h4 className="notification-types-title">通知类型配置</h4>
+              <div className="notification-type-grid" aria-label="通知类型配置" role="group">
+                {preferences.items.map((row) => (
+                  <article key={row.category} aria-label={row.label}>
+                    <h5>{row.label}</h5>
+                    {(
+                      [
+                        ["in_app", "站内通知", row.in_app_enabled ?? true],
+                        ["sms", "短信通知", row.sms_enabled],
+                      ] as const
+                    ).map(([field, name, on]) => (
+                      <div className="notification-switch" key={field}>
+                        <span>
+                          {name}
+                          {field === "in_app" && row.in_app_enabled === null && (
+                            <small className="muted">（沿用规则）</small>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={on}
+                          aria-label={`${name} ${row.label}`}
+                          className={`toggle-switch${on ? " on" : ""}`}
+                          disabled={busy}
+                          onClick={() => void toggle(row, field)}
+                        >
+                          <span />
+                        </button>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </article>
+                ))}
               </div>
             </>
-          )}
-          {preference && (
-            <form
-              className="notification-editor"
-              aria-label="通知类型表单"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void savePreference();
-              }}
-            >
-              <fieldset disabled={busy}>
-                <legend>
-                  {preference.original.label} · 配置版本{" "}
-                  {preference.original.version}
-                </legend>
-                <label>
-                  站内开关
-                  <select
-                    aria-label="类型站内通知开关"
-                    required
-                    value={preference.inApp}
-                    onChange={(e) =>
-                      setPreference({ ...preference, inApp: e.target.value })
-                    }
-                  >
-                    <option value="">请选择</option>
-                    <option value="on">开启</option>
-                    <option value="off">关闭</option>
-                  </select>
-                </label>
-                <label>
-                  <input
-                    aria-label="类型短信通知开关"
-                    type="checkbox"
-                    checked={preference.sms}
-                    onChange={(e) =>
-                      setPreference({ ...preference, sms: e.target.checked })
-                    }
-                  />
-                  开启短信意图（仅模拟/禁用回执）
-                </label>
-                <p className="muted">
-                  站内通知同时受规则开关和类型开关控制；短信独立按类型及启用名单匹配。配置冲突不会自动覆盖他人修改。
-                </p>
-                <div className="action-row">
-                  <button className="primary">保存通知类型</button>
-                  <button
-                    type="button"
-                    className="outline"
-                    onClick={() => setPreference(null)}
-                  >
-                    取消通知类型修改
-                  </button>
-                </div>
-              </fieldset>
-            </form>
           )}
           <div className="panel-title">
             <div>

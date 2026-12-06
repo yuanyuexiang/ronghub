@@ -1,4 +1,5 @@
 "use client";
+import { requestKey } from "../lib/request-key";
 import { FilePicker } from "./ui/file-picker";
 
 import { useEffect, useRef, useState } from "react";
@@ -117,7 +118,7 @@ export function SubsidyAnnual({
     setResult(null);
     setIntent({
       payload: {
-        request_key: crypto.randomUUID(),
+        request_key: requestKey(),
         application_year: year,
         policy_id: effectivePolicy.id,
         station_ids: selected.map((station) => station.id),

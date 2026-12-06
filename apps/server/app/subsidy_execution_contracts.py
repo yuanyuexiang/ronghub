@@ -80,3 +80,27 @@ class DeviceLinePage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class ClaimDeviceSummary(BaseModel):
+    """Prototype agcD3RUmq 设备运行明细: one row per device over the claim period."""
+
+    equipment_code: str
+    name: str | None
+    equipment_type: Literal["dc", "ac", "swapping", "unknown"]
+    power_kw: DecimalText | None
+    production_date: str | None
+    days: int
+    eligible_days: int
+    kwh: DecimalText
+    # Share of fully observed days' seconds; None when no day could be measured.
+    fault_pct: DecimalText | None
+    offline_pct: DecimalText | None
+    calculated_amount: DecimalText
+    actual_amount: DecimalText
+
+
+class ClaimDeviceSummaryList(BaseModel):
+    items: list[ClaimDeviceSummary]
+    stars: int
+    star_coefficient: DecimalText

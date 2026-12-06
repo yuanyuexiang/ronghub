@@ -26,6 +26,7 @@ class InspectionFilters(BaseModel):
     execution_state: Literal["", "reported", "not_reported", "unknown"]
     created_from: date | None
     created_to: date | None
+    operator_id: int | None = None
 
 
 def filters(
@@ -37,6 +38,7 @@ def filters(
     execution_state: Literal["", "reported", "not_reported", "unknown"] = "",
     created_from: date | None = None,
     created_to: date | None = None,
+    operator_id: int | None = Query(None, ge=1, le=2147483647),
 ):
     if created_to == date.max or (
         created_from is not None and created_to is not None and created_from > created_to
@@ -51,6 +53,7 @@ def filters(
         execution_state=execution_state,
         created_from=created_from,
         created_to=created_to,
+        operator_id=operator_id,
     )
 
 
@@ -92,6 +95,8 @@ def statement(user, selected, at):
         stmt = stmt.where(InspectionTask.severity == selected.severity)
     if selected.record_id is not None:
         stmt = stmt.where(InspectionTask.id == selected.record_id)
+    if selected.operator_id is not None:
+        stmt = stmt.where(InspectionTask.operator_id == selected.operator_id)
     overdue = and_(
         InspectionTask.status != "closed",
         InspectionTask.due_at.is_not(None),

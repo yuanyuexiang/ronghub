@@ -49,22 +49,36 @@ async function queue(page: Page, q: string) {
   await page.getByLabel("督办检索名称", { exact: true }).fill(q);
   await page.getByRole("button", { name: "查询督办", exact: true }).click();
 }
-async function create(page: Page, station: { name: string }) {
+async function create(
+  page: Page,
+  station: { name: string; station_id: number },
+) {
   await page.getByRole("button", { name: "登记新隐患", exact: true }).click();
-  await page.getByLabel("督办目标检索", { exact: true }).fill(station.name);
-  await page.getByRole("button", { name: "查找督办目标", exact: true }).click();
-  await page
-    .getByRole("region", { name: "督办目标选择", exact: true })
-    .getByRole("button")
-    .filter({ hasText: station.name })
-    .click();
+  // Prototype uXPpap2YI: 目标运营商 first, then that operator's 隐患站点.
+  const form = page.getByRole("region", { name: "登记新隐患", exact: true });
+  await form.getByRole("button", { name: "提交", exact: true }).click();
+  await expect(form.getByRole("alert")).toHaveText(
+    "请填写隐患名称、目标运营商、隐患站点、整改期限、隐患说明",
+  );
   await page
     .getByLabel("督办隐患名称", { exact: true })
     .fill("督办验收-" + station.name);
+  const candidate = (
+    await (
+      await page.request.get("/api/v1/hazards/stations", {
+        params: { q: station.name },
+      })
+    ).json()
+  ).items[0];
   await page
     .getByLabel("督办目标运营商", { exact: true })
-    .selectOption({ index: 1 });
-  await page.getByLabel("督办隐患分级", { exact: true }).selectOption("major");
+    .selectOption(String(candidate.operator_id));
+  const site = page.getByLabel("督办隐患站点", { exact: true });
+  await expect(site.locator(`option[value="${station.station_id}"]`)).toHaveCount(
+    1,
+  );
+  await site.selectOption(String(station.station_id));
+  await form.getByLabel("重大", { exact: true }).check();
   await page
     .getByLabel("督办整改期限", { exact: true })
     .fill("2030-01-01T10:00");
@@ -75,9 +89,7 @@ async function create(page: Page, station: { name: string }) {
     (r) =>
       r.url().endsWith("/api/v1/hazards") && r.request().method() === "POST",
   );
-  await page
-    .getByRole("button", { name: "登记并发布督办", exact: true })
-    .click();
+  await form.getByRole("button", { name: "提交", exact: true }).click();
   const response = await saved;
   expect(response.status()).toBe(201);
   const item = await response.json();
@@ -114,12 +126,19 @@ test("hazard completion keeps tracking until explicit regulator closure and isol
     const item = await create(reg, value);
     await queue(owner, value.name);
     const detail = await open(owner, item.id);
-    await detail
+    await expect(detail).toContainText("企业尚未提交整改反馈");
+    // Prototype 42I-QEKz9: 整改 opens the 整改反馈 panel beside the record.
+    await detail.getByRole("button", { name: "整改", exact: true }).click();
+    const feedback = detail.getByRole("region", {
+      name: "整改反馈",
+      exact: true,
+    });
+    await feedback
       .getByRole("button", { name: "确认开始整改", exact: true })
       .click();
     await expect(detail).toContainText("整改中");
     await expect(
-      detail.getByRole("button", { name: "提交完成反馈", exact: true }),
+      feedback.getByRole("button", { name: "保存", exact: true }),
     ).toBeDisabled();
     await detail.getByLabel("上传督办证明材料", { exact: true }).setInputFiles({
       name: "督办证据.pdf",
@@ -141,13 +160,19 @@ test("hazard completion keeps tracking until explicit regulator closure and isol
     await detail
       .getByLabel("督办整改结果", { exact: true })
       .fill("现场隐患已整改，企业填报完成但监管继续跟踪");
-    await detail
-      .getByRole("button", { name: "提交完成反馈", exact: true })
-      .click();
+    await feedback.getByRole("button", { name: "保存", exact: true }).click();
     await expect(owner.getByRole("status")).toContainText("监管跟踪仍继续");
-    await expect(detail).toContainText("企业已填报完成");
-    await expect(detail).toContainText("跟踪中");
-    await expect(detail).toContainText("验收执行人");
+    await expect(feedback).toHaveCount(0);
+    const tracking = detail.getByRole("region", {
+      name: "隐患跟踪",
+      exact: true,
+    });
+    await expect(tracking).toContainText("已完成");
+    await expect(tracking).toContainText("跟踪中");
+    await expect(tracking).toContainText("验收执行人");
+    await expect(
+      tracking.getByRole("link", { name: "督办证据.pdf", exact: true }),
+    ).toBeVisible();
     await expect(
       detail.getByRole("button", {
         name: "删除督办材料 督办证据.pdf",
@@ -174,36 +199,33 @@ test("hazard completion keeps tracking until explicit regulator closure and isol
       name: "隐患督办详情",
       exact: true,
     });
-    await regDetail
-      .getByRole("button", { name: "重新载入督办详情", exact: true })
-      .click();
-    await expect(regDetail).toContainText("企业已填报完成");
-    await regDetail
+    // The page refresh reloads the open record for the other side's progress.
+    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await expect(regDetail).toContainText("已完成");
+    await regDetail.getByRole("button", { name: "关闭督办", exact: true }).click();
+    const confirm = reg.getByRole("alertdialog", { name: "关闭督办", exact: true });
+    await confirm
       .getByLabel("督办关闭依据", { exact: true })
       .fill("核查证据后决定结束监管跟踪");
-    await regDetail
-      .getByRole("button", { name: "关闭督办跟踪", exact: true })
-      .click();
-    await regDetail
-      .getByRole("button", { name: "取消关闭督办", exact: true })
-      .click();
+    await confirm.getByRole("button", { name: "取消", exact: true }).click();
     await expect(regDetail).toContainText("跟踪中");
-    await regDetail
-      .getByRole("button", { name: "关闭督办跟踪", exact: true })
-      .click();
-    await regDetail
-      .getByRole("button", { name: "确认关闭督办", exact: true })
-      .click();
+    await regDetail.getByRole("button", { name: "关闭督办", exact: true }).click();
+    await confirm.getByRole("button", { name: "确认", exact: true }).click();
+    await expect(confirm.getByRole("alert")).toHaveText("请填写关闭依据");
+    await confirm
+      .getByLabel("督办关闭依据", { exact: true })
+      .fill("核查证据后决定结束监管跟踪");
+    await confirm.getByRole("button", { name: "确认", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
     await expect(regDetail).toContainText("已关闭");
-    await expect(regDetail).toContainText("企业已填报完成");
-    await detail
-      .getByRole("button", { name: "重新载入督办详情", exact: true })
-      .click();
+    await expect(regDetail).toContainText("核查证据后决定结束监管跟踪");
+    await owner.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await expect(detail).toContainText("已关闭");
     await expect(
-      detail.getByLabel("上传督办证明材料", { exact: true }),
+      detail.getByRole("button", { name: "整改", exact: true }),
     ).toHaveCount(0);
     await expect(
-      detail.getByRole("button", { name: "提交完成反馈", exact: true }),
+      detail.getByLabel("上传督办证明材料", { exact: true }),
     ).toHaveCount(0);
     await returnToBusinessList(reg, "督办");
     await reg
@@ -241,29 +263,22 @@ test("regulator can close an unstarted hazard without inventing execution facts 
       name: "隐患督办详情",
       exact: true,
     });
-    await detail
+    await detail.getByRole("button", { name: "关闭督办", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", {
+      name: "关闭督办",
+      exact: true,
+    });
+    await confirm
       .getByLabel("督办关闭依据", { exact: true })
       .fill("根据现场核查终止跟踪，不认定企业完成");
-    await detail
-      .getByRole("button", { name: "重新载入督办详情", exact: true })
-      .click();
+    // A page refresh behind the dialog keeps the unsaved reason.
+    await page.getByRole("button", { name: "刷新数据", exact: true }).click({
+      force: true,
+    });
     await expect(
-      page
-        .getByRole("region", { name: "隐患督办工作区", exact: true })
-        .getByRole("alert"),
-    ).toContainText("未保存修改");
-    await page
-      .getByRole("button", { name: "保留督办反馈", exact: true })
-      .click();
-    await expect(
-      detail.getByLabel("督办关闭依据", { exact: true }),
+      confirm.getByLabel("督办关闭依据", { exact: true }),
     ).toHaveValue("根据现场核查终止跟踪，不认定企业完成");
-    await detail
-      .getByRole("button", { name: "关闭督办跟踪", exact: true })
-      .click();
-    await detail
-      .getByRole("button", { name: "确认关闭督办", exact: true })
-      .click();
+    await confirm.getByRole("button", { name: "确认", exact: true }).click();
     await expect(detail).toContainText("未开始");
     await expect(detail).toContainText("已关闭");
     const actual = await (

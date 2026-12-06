@@ -405,7 +405,7 @@ def request_capability(request):
         if read:
             if parts == ["hazards", "export"]:
                 return "hazards.export"
-            if parts == ["hazards", "stations"]:
+            if parts in (["hazards", "stations"], ["hazards", "operators"]):
                 return "hazards.create"
             return "hazards.read"
         if "attachments" in parts:

@@ -1,4 +1,5 @@
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { openPolicyHistory } from "./business-workspace";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -33,6 +34,7 @@ test("complete device policy versions persist precise rules and remain outside l
     await navigateWorkspace(manager, "补贴申请记录");
     await navigateWorkspace(manager, "补贴规则配置");
     for (const version of [1, 2]) {
+      await openPolicyHistory(manager);
       await manager
         .getByRole("button", { name: "新增政策版本", exact: true })
         .click();
@@ -121,6 +123,7 @@ test("complete device policy versions persist precise rules and remain outside l
     ).toBe("1.200001");
     await navigateWorkspace(manager, "补贴申请记录");
     await navigateWorkspace(manager, "补贴规则配置");
+    await openPolicyHistory(manager);
     await manager
       .getByRole("button", { name: `查看设备规则 ${code} V2`, exact: true })
       .click();
@@ -164,4 +167,80 @@ test("complete device policy versions persist precise rules and remain outside l
       { cwd: "../server", stdio: "pipe" },
     );
   }
+});
+
+test("rule settings form saves the current rules as the next version of the same policy", async ({
+  page,
+}) => {
+  await login(page, "regulator");
+  await navigateWorkspace(page, "补贴规则配置");
+  const form = page.getByRole("region", { name: "补贴规则设置", exact: true });
+  await expect(form).toBeVisible();
+  const policies = (
+    await (await page.request.get("/api/v1/subsidy/policies")).json()
+  ).items as {
+    code: string;
+    version: number;
+    device_rules: unknown;
+    effective_from: string;
+    effective_to: string;
+    id: number;
+  }[];
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+  }).format(new Date());
+  const withRules = policies.filter((p) => p.device_rules);
+  const current =
+    withRules
+      .filter((p) => p.effective_from <= today && today <= p.effective_to)
+      .sort((a, b) => b.id - a.id)[0] ??
+    withRules.sort((a, b) => b.id - a.id)[0] ??
+    [...policies].sort((a, b) => b.id - a.id)[0];
+  await expect(form).toContainText(`${current.code} V${current.version}`);
+  await form.getByLabel("现行故障率门槛", { exact: true }).fill("abc");
+  await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(form.getByRole("alert")).toContainText("故障率门槛");
+  for (const [label, value] of [
+    ["现行故障率门槛", "8.5"],
+    ["现行离线率门槛", "20"],
+    ["现行充电补贴标准", "0.300000"],
+    ["现行换电补贴标准", "0.200000"],
+    ["现行无星系数", "1.0"],
+    ["现行一星系数", "1.0"],
+    ["现行二星系数", "1.0"],
+    ["现行三星系数", "1.0"],
+    ["现行四星系数", "1.1"],
+    ["现行五星系数", "1.300000"],
+  ])
+    await form.getByLabel(label, { exact: true }).fill(value);
+  await form.getByLabel("现行补贴生成周期", { exact: true }).selectOption("day");
+  // The payload is checked without writing a shared global version.
+  let body: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/subsidy/policies", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    body = route.request().postDataJSON();
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ ...current, ...body, id: 0, enabled: true, is_demo: true }),
+    });
+  });
+  await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(form.getByRole("status")).toContainText(
+    `${current.code} V${current.version + 1}`,
+  );
+  const latest = Math.max(
+    ...policies.filter((p) => p.code === current.code).map((p) => p.version),
+  );
+  expect(body).toMatchObject({
+    code: current.code,
+    version: latest + 1,
+    rate: "0.300000",
+    effective_from: today,
+    device_rules: {
+      generation_period: "day",
+      fault_rate_below: "8.5",
+      star_coefficients: { "5": "1.300000" },
+    },
+  });
 });

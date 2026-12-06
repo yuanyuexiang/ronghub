@@ -68,23 +68,35 @@ async function login(page: Page, name: string) {
     page.getByRole("button", { name: "退出登录", exact: true }),
   ).toBeVisible();
 }
-async function create(page: Page) {
+/** 新增 opens the prototype form; the first 保存草稿 creates the private draft. */
+async function openForm(page: Page) {
   await navigateWorkspace(page, "巡检计划创建");
-  const response = page.waitForResponse(
+  const form = page.getByRole("region", { name: "新增巡检任务", exact: true });
+  await expect(form).toBeVisible();
+  return form;
+}
+async function saveDraft(page: Page, form: ReturnType<Page["getByRole"]>) {
+  const created = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/v1/inspection-plans") &&
       r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "新建巡检计划", exact: true }).click();
-  const result = await response;
+  const saved = page.waitForResponse(
+    (r) =>
+      /\/api\/v1\/inspection-plans\/\d+$/.test(r.url()) &&
+      r.request().method() === "PUT",
+  );
+  await form.getByRole("button", { name: "保存草稿", exact: true }).click();
+  const result = await created;
   expect(result.status()).toBe(201);
+  expect((await saved).status()).toBe(200);
   return {
     id: (await result.json()).id as number,
     key: String(result.request().postDataJSON().request_key),
   };
 }
 
-test("private cross-page inspection draft preserves local edits and replays a lost publication receipt without duplicate tasks", async ({
+test("tree-selected inspection draft stays private, keeps local edits and replays a lost publication receipt without duplicate tasks", async ({
   browser,
 }) => {
   test.setTimeout(60_000); // Three roles, 21 owned station fixtures and explicit cleanup; action deadlines remain unchanged.
@@ -101,106 +113,79 @@ test("private cross-page inspection draft preserves local edits and replays a lo
     await login(owner, "operator_a");
     await login(outside, "operator_b");
     await navigateWorkspace(reg, "巡检任务管理");
-    plan = await create(reg);
-    await reg
-      .getByRole("button", { name: "关闭计划详情", exact: true })
-      .click();
-    await reg
-      .getByLabel("计划标题筛选", { exact: true })
-      .fill("尚未应用的列表筛选");
-    await reg
-      .getByRole("button", { name: `打开计划 PLAN-${plan.id}`, exact: true })
-      .click();
-    const region = reg.getByRole("region", {
-        name: "巡检计划与批量下发",
-        exact: true,
-      }),
-      detail = region.getByRole("region", {
-        name: "巡检计划详情",
-        exact: true,
-      });
+    const form = await openForm(reg);
+    await form.getByLabel("巡检任务名称", { exact: true }).fill(title);
+    await form
+      .getByLabel("巡检任务要求", { exact: true })
+      .fill("请完成设备现场巡检并提交证明材料");
+    // Prototype 3LqHbqAob: operators expand to their stations in one tree.
+    await form.getByLabel("检索任务站点", { exact: true }).fill(group);
+    await form.getByRole("button", { name: "检索", exact: true }).click();
+    const tree = form.getByRole("tree", { name: "运营商场站", exact: true });
+    await expect(tree.getByRole("button", { name: /^展开 / })).toHaveCount(1);
+    await expect(tree).toContainText("21 个场站");
+    await tree.getByRole("button", { name: /^展开 / }).click();
+    await expect(tree.getByRole("checkbox")).toHaveCount(22);
+    for (const item of [items[0], items[20]])
+      await tree
+        .getByRole("checkbox", {
+          name: `选择 ${item.name}（场站${item.station_id}）`,
+          exact: true,
+        })
+        .check();
+    const chosen = form.getByRole("region", {
+      name: "已选任务站点",
+      exact: true,
+    });
+    await expect(chosen).toContainText("已选 2 个场站");
+    await expect(chosen).toContainText(items[0].name);
+    await expect(chosen).toContainText(items[20].name);
+    // Checking the operator selects all of its matching stations; unchecking clears them.
+    const company = tree.getByRole("checkbox", { name: /^选择运营商 / });
+    await company.check();
+    await expect(chosen).toContainText("已选 21 个场站");
+    await company.uncheck();
+    await expect(chosen).toContainText("已选 0 个场站");
+    for (const item of [items[0], items[20]])
+      await tree
+        .getByRole("checkbox", {
+          name: `选择 ${item.name}（场站${item.station_id}）`,
+          exact: true,
+        })
+        .check();
+    await form
+      .getByLabel("巡检任务要求", { exact: true })
+      .fill("未保存的最终巡检要求");
+    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await expect(form.getByLabel("巡检任务要求", { exact: true })).toHaveText(
+      "未保存的最终巡检要求",
+    );
+    await expect(chosen).toContainText(items[20].name);
+    plan = await saveDraft(reg, form);
+    await expect(form.getByRole("status")).toContainText("草稿已保存");
+    const stored = await (
+      await reg.request.get(`/api/v1/inspection-plans/${plan.id}`)
+    ).json();
+    expect(stored.due_at).toBeNull();
+    expect(stored.targets).toHaveLength(2);
     expect(
       (await owner.request.get(`/api/v1/inspection-plans/${plan.id}`)).status(),
     ).toBe(403);
-    await detail.getByLabel("计划任务名称", { exact: true }).fill(title);
-    await detail
-      .getByLabel("计划巡检要求", { exact: true })
-      .fill("请完成设备现场巡检并提交证明材料");
-    const picker = detail.getByRole("region", {
-      name: "计划目标选择",
-      exact: true,
-    });
-    await picker.getByLabel("计划场站筛选", { exact: true }).fill(group);
-    await picker
-      .getByRole("button", { name: "筛选计划场站", exact: true })
-      .click();
-    await expect(picker).toHaveAttribute("aria-busy", "false");
-    await expect(picker.getByRole("checkbox")).toHaveCount(20);
-    await picker
-      .getByRole("checkbox", {
-        name: `选择 ${items[0].name}（场站${items[0].station_id}）`,
-        exact: true,
-      })
-      .check();
-    await picker
-      .getByRole("button", { name: "计划场站下一页", exact: true })
-      .click();
-    await expect(picker.getByRole("checkbox")).toHaveCount(1);
-    await picker
-      .getByRole("checkbox", {
-        name: `选择 ${items[20].name}（场站${items[20].station_id}）`,
-        exact: true,
-      })
-      .check();
-    const chosen = detail.getByRole("region", {
-      name: "已选计划场站",
-      exact: true,
-    });
-    await expect(chosen).toContainText(items[0].name);
-    await expect(chosen).toContainText(items[20].name);
-    await detail
-      .getByLabel("计划巡检要求", { exact: true })
-      .fill("未保存的最终巡检要求");
-    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(detail.getByLabel("计划巡检要求", { exact: true })).toHaveText(
-      "未保存的最终巡检要求",
-    );
-    await expect(
-      region.getByLabel("计划标题筛选", { exact: true }),
-    ).toHaveValue("尚未应用的列表筛选");
-    await expect(chosen).toContainText(items[0].name);
-    await expect(chosen).toContainText(items[20].name);
-    await expect(
-      detail.getByRole("button", { name: "批量下发巡检", exact: true }),
-    ).toBeDisabled();
-    const saved = reg.waitForResponse(
-      (r) =>
-        r.url().endsWith(`/api/v1/inspection-plans/${plan!.id}`) &&
-        r.request().method() === "PUT",
-    );
-    await detail
-      .getByRole("button", { name: "保存计划草稿", exact: true })
-      .click();
-    const savedResponse = await saved;
-    expect(savedResponse.status()).toBe(200);
-    expect((await savedResponse.json()).due_at).toBeNull();
-    await expect(detail).toContainText("内容已保存");
     const before = await owner.request.get("/api/v1/inspections", {
       params: { q: title },
     });
     expect((await before.json()).total).toBe(0);
-    await detail
-      .getByRole("button", { name: "关闭计划详情", exact: true })
+    await form.getByRole("button", { name: "返回", exact: true }).click();
+    const drafts = reg.getByRole("list", { name: "巡检任务草稿", exact: true });
+    await drafts
+      .getByRole("button", { name: `编辑草稿 ${title}`, exact: true })
       .click();
-    await region
-      .getByRole("button", { name: `打开计划 PLAN-${plan.id}`, exact: true })
-      .click();
-    await expect(detail.getByLabel("计划巡检要求", { exact: true })).toHaveText(
+    await expect(form.getByLabel("巡检任务要求", { exact: true })).toHaveText(
       "未保存的最终巡检要求",
     );
-    await expect(
-      detail.getByLabel("计划任务期限", { exact: true }),
-    ).toHaveValue("");
+    await expect(form.getByLabel("巡检任务期限", { exact: true })).toHaveValue(
+      "",
+    );
     let firstReceipt: { targets: { task_id: number }[] } | undefined,
       lost = false;
     const publishUrl = `**/api/v1/inspection-plans/${plan.id}/publish`;
@@ -217,10 +202,8 @@ test("private cross-page inspection draft preserves local edits and replays a lo
         });
       } else await route.continue();
     });
-    await detail
-      .getByRole("button", { name: "批量下发巡检", exact: true })
-      .click();
-    await expect(region.getByRole("alert")).toContainText("模拟下发回执丢失");
+    await form.getByRole("button", { name: "提交", exact: true }).click();
+    await expect(form.getByRole("alert")).toContainText("模拟下发回执丢失");
     expect(
       (
         await (
@@ -235,16 +218,14 @@ test("private cross-page inspection draft preserves local edits and replays a lo
         r.url().endsWith(`/inspection-plans/${plan!.id}/publish`) &&
         r.request().method() === "POST",
     );
-    await detail
-      .getByRole("button", { name: "批量下发巡检", exact: true })
-      .click();
+    await form.getByRole("button", { name: "提交", exact: true }).click();
     const replay = await repeated;
     expect(replay.status()).toBe(200);
     const receipt = await replay.json();
     expect(receipt.targets.map((t: { task_id: number }) => t.task_id)).toEqual(
       firstReceipt!.targets.map((t) => t.task_id),
     );
-    await expect(detail).toContainText("已下发2站");
+    await expect(reg.getByText("已下发 2 条巡检任务", { exact: true })).toBeVisible();
     await reg.unroute(publishUrl);
     expect(
       (
@@ -270,19 +251,19 @@ test("private cross-page inspection draft preserves local edits and replays a lo
         ).status(),
       ).toBe(404);
     }
-    await detail.screenshot({
-      path: "test-results/inspection-plan-desktop.png",
-    });
-    await detail
-      .getByRole("button", {
-        name: new RegExp(`办理任务 TASK-${receipt.targets[0].task_id} ·`),
-      })
-      .click();
+    await reg.getByLabel("巡检检索名称", { exact: true }).fill(title);
+    await reg.getByRole("button", { name: "查询巡检记录", exact: true }).click();
+    const rows = reg
+      .getByRole("table", { name: "巡检任务列表", exact: true })
+      .getByRole("row")
+      .filter({ hasText: title });
+    await expect(rows).toHaveCount(2);
     await expect(
-      reg.getByRole("heading", {
-        name: `TASK-${receipt.targets[0].task_id} · ${title}`,
-        exact: true,
-      }),
+      rows.first().getByRole("button", { name: "删除", exact: true }),
+    ).toBeDisabled();
+    await rows.first().getByRole("button", { name: "详情", exact: true }).click();
+    await expect(
+      reg.getByRole("heading", { name: new RegExp(`^TASK-\\d+ · ${title}$`) }),
     ).toBeVisible();
     await reg.setViewportSize({ width: 390, height: 844 });
     expect(
@@ -293,18 +274,16 @@ test("private cross-page inspection draft preserves local edits and replays a lo
     await reg
       .getByRole("button", { name: "关闭任务详情", exact: true })
       .click();
-    await expect(detail).toBeVisible();
-    await expect(detail).toContainText(title);
-    await detail.screenshot({
-      path: "test-results/inspection-plan-mobile.png",
-    });
+    await expect(
+      reg.getByLabel("巡检检索名称", { exact: true }),
+    ).toHaveValue(title);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     cleanup(items, plan);
   }
 });
 
-test("partial plan can clear rich content, protect unsaved navigation and delete without publishing", async ({
+test("partial draft can clear rich content, protect unsaved navigation and delete without publishing", async ({
   page,
 }) => {
   const group = "partial-" + randomBytes(5).toString("hex"),
@@ -313,27 +292,16 @@ test("partial plan can clear rich content, protect unsaved navigation and delete
   try {
     await login(page, "regulator");
     await navigateWorkspace(page, "巡检任务管理");
-    plan = await create(page);
-    const region = page.getByRole("region", {
-        name: "巡检计划与批量下发",
-        exact: true,
-      }),
-      detail = region.getByRole("region", {
-        name: "巡检计划详情",
-        exact: true,
-      });
-    await detail
-      .getByLabel("计划任务名称", { exact: true })
+    const form = await openForm(page);
+    await form
+      .getByLabel("巡检任务名称", { exact: true })
       .fill("浏览器巡检计划-" + group);
-    await detail
-      .getByLabel("计划巡检要求", { exact: true })
+    await form
+      .getByLabel("巡检任务要求", { exact: true })
       .fill("可以先保存的要求");
-    await detail
-      .getByRole("button", { name: "保存计划草稿", exact: true })
-      .click();
-    await expect(detail).toContainText("内容已保存");
-    await detail.getByLabel("计划任务名称", { exact: true }).fill("");
-    const requirementEditor = detail.getByLabel("计划巡检要求", {
+    plan = await saveDraft(page, form);
+    await form.getByLabel("巡检任务名称", { exact: true }).fill("");
+    const requirementEditor = form.getByLabel("巡检任务要求", {
       exact: true,
     });
     await requirementEditor.click();
@@ -345,49 +313,39 @@ test("partial plan can clear rich content, protect unsaved navigation and delete
         r.url().endsWith(`/api/v1/inspection-plans/${plan!.id}`) &&
         r.request().method() === "PUT",
     );
-    await detail
-      .getByRole("button", { name: "保存计划草稿", exact: true })
-      .click();
+    await form.getByRole("button", { name: "保存草稿", exact: true }).click();
     const clearedResponse = await cleared;
     expect(clearedResponse.status()).toBe(200);
     expect(clearedResponse.request().postDataJSON().description).toBe("");
     expect(clearedResponse.request().postDataJSON().rich_document).toBeNull();
-    await expect(detail).toContainText("内容已保存");
-    await expect(detail.getByLabel("计划巡检要求", { exact: true })).toHaveText(
-      "",
+    await expect(form.getByRole("status")).toContainText("草稿已保存");
+    // Submitting validates the prototype's required fields before any request.
+    await form.getByRole("button", { name: "提交", exact: true }).click();
+    await expect(form.getByRole("alert")).toHaveText(
+      "请填写任务名称、任务站点、巡检要求",
     );
-    await detail
-      .getByLabel("计划任务名称", { exact: true })
+    await form
+      .getByLabel("巡检任务名称", { exact: true })
       .fill("尚未保存的内容");
-    await region
-      .getByRole("button", { name: "关闭计划详情", exact: true })
-      .click();
-    await expect(region.getByRole("alert")).toContainText("未保存修改");
-    await region
-      .getByRole("button", { name: "保留当前内容", exact: true })
-      .click();
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await form.getByRole("button", { name: "返回", exact: true }).click();
     await expect(
-      detail.getByLabel("计划任务名称", { exact: true }),
+      form.getByLabel("巡检任务名称", { exact: true }),
     ).toHaveValue("尚未保存的内容");
-    await detail
-      .getByRole("button", { name: "重新载入已保存计划", exact: true })
+    page.once("dialog", (dialog) => dialog.accept());
+    await form.getByRole("button", { name: "返回", exact: true }).click();
+    await expect(form).toBeHidden();
+    const drafts = page.getByRole("list", { name: "巡检任务草稿", exact: true });
+    await drafts
+      .getByRole("button", { name: `删除草稿 PLAN-${plan.id}`, exact: true })
       .click();
-    await region
-      .getByRole("button", { name: "放弃修改并继续", exact: true })
+    await page
+      .getByRole("alertdialog", { name: "删除草稿", exact: true })
+      .getByRole("button", { name: "确认删除", exact: true })
       .click();
     await expect(
-      detail.getByLabel("计划任务名称", { exact: true }),
-    ).toHaveValue("");
-    await expect(detail.getByLabel("计划巡检要求", { exact: true })).toHaveText(
-      "",
-    );
-    await detail
-      .getByRole("button", { name: "删除计划草稿", exact: true })
-      .click();
-    await region
-      .getByRole("button", { name: "确认删除草稿", exact: true })
-      .click();
-    await expect(detail).toContainText("已删除");
+      drafts.getByRole("button", { name: `删除草稿 PLAN-${plan.id}`, exact: true }),
+    ).toHaveCount(0);
     const current = await (
       await page.request.get(`/api/v1/inspection-plans/${plan.id}`)
     ).json();
