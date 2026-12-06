@@ -52,19 +52,27 @@ function exportUrl(range: Range, dimension: Dimension, extra: Record<string, str
 }
 
 function useOperators() {
-  const [items, setItems] = useState<Operator[]>([]);
+  const [items, setItems] = useState<Operator[] | null>(null);
+  const [error, setError] = useState("");
   const revision = usePageRefresh();
   useEffect(() => {
     const controller = new AbortController();
+    setError("");
     typedApi
       .GET("/api/v1/subsidy/statistics/operators", { cache: "no-store", signal: controller.signal })
-      .then(({ data }) => {
-        if (data && !controller.signal.aborted) setItems(data.items);
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        if (!data) throw new Error(apiError(error, "运营商列表读取失败"));
+        setItems(data.items);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setError(error instanceof Error ? error.message : "运营商列表读取失败");
+        }
+      });
     return () => controller.abort();
   }, [revision]);
-  return items;
+  return { items, error };
 }
 
 function usePage(
@@ -73,7 +81,7 @@ function usePage(
   pageSize: number,
 ) {
   const [data, setData] = useState<ApiSchemas["StatisticPage"] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(request));
   const [error, setError] = useState("");
   const revision = usePageRefresh();
   useEffect(() => {
@@ -285,13 +293,17 @@ function StationStatistics({
             ))}
           </tbody>
         </table>
-        {!loading && !data?.items.length && <p className="empty">所选时间内没有补贴记录</p>}
+        {loading && !data && <p className="muted subsidy-stat-note" role="status">正在读取补贴统计…</p>}
+        {!loading && !error && data?.items.length === 0 && (
+          <p className="empty">所选时间内没有补贴记录</p>
+        )}
       </div>
       <p className="muted subsidy-stat-note">{NOTE}</p>
       <Pager
         page={page}
         pageSize={pageSize}
         total={data?.total ?? 0}
+        showTotal={data !== null}
         busy={loading}
         onPage={setPage}
         onPageSize={(size) => {
@@ -306,7 +318,8 @@ function StationStatistics({
 /** Prototype 394U07opk (运营商统计): enters on the current month. */
 function OperatorStatistics() {
   const canExport = useCapability("subsidy.export");
-  const operators = useOperators();
+  const { items, error: operatorError } = useOperators();
+  const operators = items ?? [];
   const [period, setPeriod] = useState<Period>("month");
   const [value, setValue] = useState(() => today().slice(0, 7));
   const [chosen, setChosen] = useState("");
@@ -376,9 +389,9 @@ function OperatorStatistics() {
             {applied.range.start} 至 {applied.range.end}
           </span>
         </TableToolbar>
-        {(problem || error) && (
+        {(problem || error || operatorError) && (
           <p className="error" role="alert">
-            {problem || error}
+            {problem || error || operatorError}
           </p>
         )}
         <div className="table-wrap">
@@ -409,13 +422,17 @@ function OperatorStatistics() {
               ))}
             </tbody>
           </table>
-          {!loading && !data?.items.length && <p className="empty">所选时间内没有补贴记录</p>}
+          {loading && !data && <p className="muted subsidy-stat-note" role="status">正在读取补贴统计…</p>}
+          {!loading && !error && data?.items.length === 0 && (
+            <p className="empty">所选时间内没有补贴记录</p>
+          )}
         </div>
         <p className="muted subsidy-stat-note">{NOTE}</p>
         <Pager
           page={page}
           pageSize={pageSize}
           total={data?.total ?? 0}
+          showTotal={data !== null}
           busy={loading}
           onPage={setPage}
           onPageSize={(size) => {
@@ -434,22 +451,22 @@ function OperatorStatistics() {
 /** Prototype CjzkIq2xP (补贴明细): dates down, stations or piles across, 「X 度 / Y 元」. */
 function SubsidyDetailCross() {
   const canExport = useCapability("subsidy.export");
-  const operators = useOperators();
+  const { items, error: operatorError } = useOperators();
   const revision = usePageRefresh();
   const [draft, setDraft] = useState({ ...monthRange(), operator: "", dimension: "station_day" as Dimension });
   const [applied, setApplied] = useState(draft);
   const [rows, setRows] = useState<Row[]>([]);
   const [truncated, setTruncated] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const seeded = useRef(false);
   useEffect(() => {
-    if (seeded.current || !operators.length) return;
+    if (seeded.current || !items?.length) return;
     seeded.current = true;
-    const first = String(operators[0].id);
+    const first = String(items[0].id);
     setDraft((old) => ({ ...old, operator: first }));
     setApplied((old) => ({ ...old, operator: first }));
-  }, [operators]);
+  }, [items]);
   useEffect(() => {
     if (!applied.operator) return;
     const controller = new AbortController();
@@ -511,6 +528,8 @@ function SubsidyDetailCross() {
     for (const row of rows) map.set(`${row.day}|${piles ? `e${row.equipment_id}` : `s${row.station_id}`}`, row);
     return map;
   }, [rows, piles]);
+  const operators = items ?? [];
+  const pending = !operatorError && (items === null || (operators.length > 0 && loading));
   const extra = { operator_id: applied.operator ? Number(applied.operator) : undefined };
   return (
     <section className="panel subsidy-stat-view" aria-label="补贴明细">
@@ -518,7 +537,7 @@ function SubsidyDetailCross() {
         <h2>补贴明细</h2>
       </div>
       <QueryBar
-        busy={loading}
+        busy={pending}
         searchLabel="查询补贴明细"
         resetLabel="重置补贴明细"
         onSearch={() => setApplied({ ...draft })}
@@ -586,13 +605,13 @@ function SubsidyDetailCross() {
           </a>
         )}
       </TableToolbar>
-      {error && (
+      {(error || operatorError) && (
         <p className="error" role="alert">
-          {error}
+          {error || operatorError}
         </p>
       )}
       {truncated && <p className="notice">明细超过 2000 条，仅显示前 2000 条，请缩小时间区间。</p>}
-      <div className="table-wrap subsidy-cross">
+      <div className="table-wrap subsidy-cross" role="region" aria-label="补贴明细表，可横向滚动" tabIndex={0}>
         <table aria-label={piles ? "电桩补贴明细" : "场站补贴明细"}>
           <thead>
             <tr>
@@ -609,14 +628,24 @@ function SubsidyDetailCross() {
                 {columns.map(([key]) => {
                   const cell = cells.get(`${day}|${key}`);
                   return (
-                    <td key={key}>{cell ? `${cell.eligible_kwh} 度 / ${cell.base_amount} 元` : "—"}</td>
+                    <td key={key} className="numeric-cell">
+                      {cell ? (
+                        <>
+                          <span>{cell.eligible_kwh} 度</span>
+                          <strong>{cell.base_amount} 元</strong>
+                        </>
+                      ) : "—"}
+                    </td>
                   );
                 })}
               </tr>
             ))}
           </tbody>
         </table>
-        {!loading && !rows.length && <p className="empty">所选时间内没有设备补贴明细</p>}
+        {pending && !rows.length && <p className="muted subsidy-stat-note" role="status">正在读取补贴明细…</p>}
+        {!pending && !error && !operatorError && !rows.length && (
+          <p className="empty">{operators.length ? "所选时间内没有设备补贴明细" : "暂无可查询的运营商"}</p>
+        )}
       </div>
       <p className="muted subsidy-stat-note">
         明细取设备日核算（星级系数前金额）；站级历史申请没有按日明细，不在此表展示。

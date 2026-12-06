@@ -1,6 +1,8 @@
 """Scoped read models for customer prototype workspaces; never invent missing source metrics."""
 
+from collections import defaultdict
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -9,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, case, exists, func, select, union_all
 from sqlalchemy import literal as sql_literal
 
+from app import subsidy_statistics
 from app.authorization import require
 from app.dependencies import SnapshotActor
 from app.models import ChargingOrder, Connector, EnergyRecord, Equipment, Operator, Station
@@ -244,8 +247,8 @@ def ranking(
 class DailyEnergyRow(BaseModel):
     day: str
     source: str
-    kwh: str
-    subsidy_amount: None = None
+    kwh: str | None
+    subsidy_amount: str | None = None
 
 
 class DailyEnergyPage(BaseModel):
@@ -269,12 +272,9 @@ def daily_energy(
     if start_date > end_date or (end_date - start_date).days > 365:
         raise HTTPException(422, "日期范围须有序且最多366天")
     ids = station_scope(select(Station.id), user)
-    # Prototype I5YBLIrIc lists one row per day (newest first). Each station reports
-    # through a single source, so a day's total sums every source; naming a source
-    # still narrows the total to that feed.
-    label = sql_literal(source) if source else sql_literal("")
+    # One row per day. Station energy and frozen device subsidy have independent coverage.
     stmt = (
-        select(EnergyRecord.day, label.label("source"), func.sum(EnergyRecord.kwh))
+        select(EnergyRecord.day, func.sum(EnergyRecord.kwh))
         .where(
             EnergyRecord.station_id.in_(ids),
             EnergyRecord.eligible.is_(True),
@@ -284,13 +284,28 @@ def daily_energy(
     )
     if source:
         stmt = stmt.where(EnergyRecord.source == source)
-    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = db.execute(
-        stmt.order_by(EnergyRecord.day.desc()).offset((page - 1) * page_size).limit(page_size)
-    )
+    energy = {day.isoformat(): str(kwh) for day, kwh in db.execute(stmt)}
+    amounts = defaultdict(Decimal)
+    if user.role in {"regulator", "operator"}:
+        rows, _ = subsidy_statistics.collect(
+            db, user, start_date, end_date, "station_day", "accepted", station_source=source
+        )
+        for row in rows:
+            if row.day is not None:
+                amounts[row.day] += Decimal(row.base_amount)
+    days = sorted(energy.keys() | amounts.keys(), reverse=True)
+    offset = (page - 1) * page_size
     return {
-        "items": [{"day": day.isoformat(), "source": s, "kwh": str(kwh)} for day, s, kwh in rows],
-        "total": total,
+        "items": [
+            {
+                "day": day,
+                "source": source,
+                "kwh": energy.get(day),
+                "subsidy_amount": str(amounts[day]) if day in amounts else None,
+            }
+            for day in days[offset : offset + page_size]
+        ],
+        "total": len(days),
         "page": page,
         "page_size": page_size,
     }

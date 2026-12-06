@@ -99,7 +99,7 @@ test("batch review freezes cross-page versions, rolls back conflicts and support
       name: "补贴批量审核",
       exact: true,
     });
-    await expect(batch).toContainText("已选2/100条待审补贴");
+    await expect(batch).toContainText("已选 2 / 100 条");
     await page
       .getByLabel("补贴检索名称", { exact: true })
       .fill("未应用的筛选词");
@@ -121,7 +121,7 @@ test("batch review freezes cross-page versions, rolls back conflicts and support
     expect(posts).toHaveLength(0);
     await page.getByLabel("补贴检索名称", { exact: true }).press("Enter");
     await expect(confirmation).toBeVisible();
-    await expect(batch).toContainText("已选2/100条待审补贴");
+    await expect(batch).toContainText("已选 2 / 100 条");
     const csrf = (await (await page.request.get("/api/v1/auth/me")).json())
       .csrf_token;
     const adjustment = await page.request.post(
@@ -186,7 +186,7 @@ test("batch review freezes cross-page versions, rolls back conflicts and support
       ],
     });
     await expect(batch.getByRole("status")).toContainText("已批量通过2条");
-    await expect(batch).toContainText("已选0/100条");
+    await expect(batch).toContainText("已选 0 / 100 条");
     expect((await detail(page, newest)).adjusted_amount).toBe("1.02");
     await box(page, data.claim_ids[1]).check();
     await page
@@ -249,7 +249,7 @@ test("batch selection caps at one hundred and query reset clears cross-page sele
         pagerTotal(page, 101),
       ).toBeVisible();
       await button(page, "选择本页待审补贴").click();
-      await expect(batch).toContainText(`已选${index * 20}/100条`);
+      await expect(batch).toContainText(`已选 ${index * 20} / 100 条`);
       await button(page, "补贴下一页").click();
     }
     await expect(box(page, data.claim_ids[0])).toBeDisabled();
@@ -257,9 +257,9 @@ test("batch selection caps at one hundred and query reset clears cross-page sele
     await expect(
       page.getByText("本页选择会超过100条，请先取消部分选择", { exact: true }),
     ).toBeVisible();
-    await expect(batch).toContainText("已选100/100条");
+    await expect(batch).toContainText("已选 100 / 100 条");
     await button(page, "重置补贴筛选").click();
-    await expect(batch).toContainText("已选0/100条");
+    await expect(batch).toContainText("已选 0 / 100 条");
   } finally {
     clean(data.station_id);
   }

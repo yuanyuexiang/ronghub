@@ -94,6 +94,7 @@ test("review-only staff can approve but cannot adjust, edit policy or record dis
       .getByRole("button", { name: "详情", exact: true })
       .click();
     // A review-only post cannot change the actual subsidy in the review dialog.
+    await reg.getByRole("button", { name: "进入审核", exact: true }).click();
     await reg
       .getByRole("region", { name: "补贴申请详情", exact: true })
       .getByRole("button", { name: "审核", exact: true })

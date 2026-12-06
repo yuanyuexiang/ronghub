@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { FileText } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { ConfirmDialog, Pager } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, TableToolbar } from "./list-kit";
 import { useCapability } from "./permissions";
 
 type Claim = ApiSchemas["SubsidyClaimDetail"];
@@ -64,6 +64,8 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 
 /** Prototype 补贴审核: 审核结果, the actual subsidy (pre-filled with the current amount) and 备注. */
 function ReviewDialog({
+  claimId,
+  stationName,
   amount,
   fixed,
   canAdjust,
@@ -73,6 +75,8 @@ function ReviewDialog({
   onCancel,
   onSave,
 }: {
+  claimId: number;
+  stationName: string;
   amount: string;
   /** Set when per-device amounts decide the total; the field is then read-only. */
   fixed: boolean;
@@ -90,7 +94,7 @@ function ReviewDialog({
   return (
     <div className="modal-backdrop" role="presentation">
       <form
-        className="modal registration-dialog review-dialog"
+        className="modal registration-dialog review-dialog subsidy-decision-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="补贴审核"
@@ -104,9 +108,12 @@ function ReviewDialog({
           onSave(result, actual.trim(), comment.trim());
         }}
       >
-        <h3>补贴审核</h3>
+        <div className="subsidy-decision-heading">
+          <h3>补贴审核</h3>
+          <p>SUB-{claimId} · {stationName}</p>
+        </div>
         {canReview && (
-          <fieldset>
+          <fieldset className="subsidy-decision-options">
             <legend className="required">审核结果</legend>
             <label>
               <input
@@ -187,6 +194,8 @@ export function SubsidyReview({
   onClose,
   onDecide,
   onDisburse,
+  reviewMode = false,
+  onEnterReview,
   audience = "regulator",
   applicationYear,
   headerActions,
@@ -211,6 +220,8 @@ export function SubsidyReview({
     deviceAmounts?: Record<string, string>,
   ) => Promise<boolean>;
   onDisburse: (comment: string) => Promise<boolean>;
+  reviewMode?: boolean;
+  onEnterReview?: () => void;
   /** Operator prototype f-kZwWDpiW / qaQiDwHx3u: 申请信息 + 审核结果 with the device table. */
   audience?: "regulator" | "operator";
   applicationYear?: number | null;
@@ -277,7 +288,8 @@ export function SubsidyReview({
   const note = submission?.note || claim.application_note || "未填写";
   const tone = tones[claim.status] ?? "muted";
   const reviewable = claim.status === "submitted" && (canReview || canAdjust);
-  const editDevices = claim.status === "submitted" && canAdjust && Boolean(calculation);
+  const reviewingClaim = reviewable && reviewMode;
+  const editDevices = reviewingClaim && canAdjust && Boolean(calculation);
   const changed = Object.fromEntries(
     (devices?.items ?? [])
       .filter((item) => {
@@ -346,15 +358,13 @@ export function SubsidyReview({
   }
   return (
     <div className="subsidy-review">
-      <div className="access-review-head">
+      <div className="access-review-head subsidy-review-head">
         <div>
-          <h2>
-            {operator ? `SUB-${claim.id} · 补贴申请详情` : reviewable ? "补贴审核" : "补贴详情"}
-          </h2>
-          <p>
-            {operator ? stationName : `SUB-${claim.id} · ${stationName}`}
+          <div className="subsidy-review-title">
+            <h2>{reviewingClaim ? "补贴审核" : "补贴申请详情"}</h2>
             <em className={tone}>{statusLabel}</em>
-          </p>
+          </div>
+          <p>SUB-{claim.id} · {stationName}</p>
         </div>
         <div className="action-row">
           {headerActions}
@@ -367,11 +377,16 @@ export function SubsidyReview({
           >
             返回
           </button>
-          {reviewable && (
+          {reviewable && !reviewingClaim && (
+            <button type="button" className="primary" disabled={busy} onClick={onEnterReview}>
+              进入审核
+            </button>
+          )}
+          {reviewingClaim && (
             <button
               type="button"
               className="primary"
-              disabled={busy || invalidDevice}
+              disabled={busy || invalidDevice || (editDevices && !devices)}
               title={invalidDevice ? "设备实际补贴须为不小于零、最多两位小数的金额" : undefined}
               onClick={() => setReviewing(true)}
             >
@@ -400,6 +415,7 @@ export function SubsidyReview({
                 : []),
               ["场站名称", stationName],
               ...(operator ? [] : ([["运营商", operatorName]] as [string, ReactNode][])),
+              ["申请周期", `${claim.start_date} 至 ${claim.end_date}`],
               ...((editor
                 ? []
                 : [
@@ -423,7 +439,6 @@ export function SubsidyReview({
                 ),
               ],
                   ]) as [string, ReactNode][]),
-              ["申请周期", `${claim.start_date} ~ ${claim.end_date}`],
             ]}
           />
         </section>
@@ -436,7 +451,9 @@ export function SubsidyReview({
               ["星级系数", coefficient],
               [
                 "实际补贴金额",
-                operator && !reviewed ? "审核后确定" : yuan(claim.adjusted_amount),
+                <strong className="subsidy-actual-amount" key="amount">
+                  {operator && !reviewed ? "审核后确定" : yuan(editDevices && devices ? deviceTotal : claim.adjusted_amount)}
+                </strong>,
               ],
               [
                 "发放状态",
@@ -452,12 +469,18 @@ export function SubsidyReview({
       <section className="review-block" aria-label="设备运行明细">
         <h3>设备运行明细</h3>
         {calculation && (
-          <form
-            className="subsidy-device-filters"
-            aria-label="设备运行明细筛选"
-            onSubmit={(event) => {
-              event.preventDefault();
+          <QueryBar
+            label="设备运行明细筛选"
+            collapsible={false}
+            searchLabel="查询设备运行明细"
+            resetLabel="重置设备运行明细"
+            onSearch={() => {
               setDeviceQuery(deviceDraftQuery);
+              setDevicePage(1);
+            }}
+            onReset={() => {
+              setDeviceDraftQuery({ code: "", type: "" });
+              setDeviceQuery({ code: "", type: "" });
               setDevicePage(1);
             }}
           >
@@ -486,35 +509,20 @@ export function SubsidyReview({
                 ))}
               </select>
             </label>
-            <div className="action-row">
-              <button className="primary" aria-label="查询设备运行明细">
-                查询
-              </button>
-              <button
-                type="button"
-                className="outline"
-                aria-label="重置设备运行明细"
-                onClick={() => {
-                  setDeviceDraftQuery({ code: "", type: "" });
-                  setDeviceQuery({ code: "", type: "" });
-                  setDevicePage(1);
-                }}
-              >
-                重置
-              </button>
-            </div>
-            {reviewed && canExport && (
-              <button
-                type="button"
-                className="outline subsidy-device-export"
-                aria-label="导出补贴审核记录"
-                disabled={exporting || !devices}
-                onClick={() => void exportDevices()}
-              >
-                {exporting ? "正在导出…" : "导出"}
-              </button>
-            )}
-          </form>
+          </QueryBar>
+        )}
+        {calculation && reviewed && canExport && (
+          <TableToolbar>
+            <button
+              type="button"
+              className="outline"
+              aria-label="导出补贴审核记录"
+              disabled={exporting || !devices}
+              onClick={() => void exportDevices()}
+            >
+              {exporting ? "正在导出…" : "导出"}
+            </button>
+          </TableToolbar>
         )}
         {exportError && (
           <p className="error" role="alert">
@@ -522,62 +530,69 @@ export function SubsidyReview({
           </p>
         )}
         {calculation ? (
-          <div className="table-wrap">
-            <table className="fit-table">
-              <thead>
-                <tr>
-                  {[
-                    "设备编码",
-                    "电桩名称",
-                    "设备类型",
-                    "总功率（kW）",
-                    "设备生产日期",
-                    "周期内累计电量（度）",
-                    "故障率",
-                    "离线率",
-                    "汇算补贴金额（元）",
-                    editDevices ? "*实际补贴金额（元）" : "实际补贴金额（元）",
-                  ].map((label) => (
-                    <th key={label}>{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pagedDevices.map((item) => (
-                  <tr key={item.equipment_code}>
-                    <td>{item.equipment_code}</td>
-                    <td>{item.name || "—"}</td>
-                    <td>{deviceTypes[item.equipment_type] ?? item.equipment_type}</td>
-                    <td>{item.power_kw ?? "—"}</td>
-                    <td>{item.production_date ?? "—"}</td>
-                    <td>{item.kwh}</td>
-                    <td>{item.fault_pct == null ? "—" : `${item.fault_pct}%`}</td>
-                    <td>{item.offline_pct == null ? "—" : `${item.offline_pct}%`}</td>
-                    <td>{item.calculated_amount}</td>
-                    <td>
-                      {editDevices ? (
-                        <input
-                          className="device-actual-input"
-                          aria-label={`实际补贴金额 ${item.equipment_code}`}
-                          inputMode="decimal"
-                          value={deviceDraft[item.equipment_code] ?? item.actual_amount}
-                          onChange={(e) =>
-                            setDeviceDraft({ ...deviceDraft, [item.equipment_code]: e.target.value })
-                          }
-                        />
-                      ) : operator && !reviewed ? (
-                        "--"
-                      ) : (
-                        <>
-                          {item.actual_amount}
-                          {item.adjusted && <small className="muted"> 已调整</small>}
-                        </>
-                      )}
-                    </td>
+          <>
+            <div className="table-wrap" role="region" aria-label="设备明细表，可横向滚动" tabIndex={0}>
+              <table className="fit-table subsidy-device-table" aria-label="设备运行明细表">
+                <thead>
+                  <tr>
+                    {[
+                      "设备编码",
+                      "电桩名称",
+                      "设备类型",
+                      "总功率（kW）",
+                      "设备生产日期",
+                      "周期内累计电量（度）",
+                      "故障率",
+                      "离线率",
+                      "汇算补贴金额（元）",
+                      editDevices ? "*实际补贴金额（元）" : "实际补贴金额（元）",
+                    ].map((label, index) => (
+                      <th key={label} scope="col" className={index === 3 || index >= 5 ? "numeric-cell" : undefined}>
+                        {label}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pagedDevices.map((item) => (
+                    <tr key={item.equipment_code}>
+                      <td className="nowrap">{item.equipment_code}</td>
+                      <td className="record-list-key">{item.name || "—"}</td>
+                      <td>{deviceTypes[item.equipment_type] ?? item.equipment_type}</td>
+                      <td className="numeric-cell">{item.power_kw ?? "—"}</td>
+                      <td>{item.production_date ?? "—"}</td>
+                      <td className="numeric-cell">{item.kwh}</td>
+                      <td className="numeric-cell">{item.fault_pct == null ? "—" : `${item.fault_pct}%`}</td>
+                      <td className="numeric-cell">{item.offline_pct == null ? "—" : `${item.offline_pct}%`}</td>
+                      <td className="numeric-cell">{item.calculated_amount}</td>
+                      <td className="numeric-cell">
+                        {editDevices ? (
+                          <input
+                            className="device-actual-input"
+                            aria-label={`实际补贴金额 ${item.equipment_code}`}
+                            inputMode="decimal"
+                            aria-invalid={deviceDraft[item.equipment_code] !== undefined &&
+                              !MONEY.test(deviceDraft[item.equipment_code].trim())}
+                            value={deviceDraft[item.equipment_code] ?? item.actual_amount}
+                            onChange={(e) =>
+                              setDeviceDraft({ ...deviceDraft, [item.equipment_code]: e.target.value })
+                            }
+                          />
+                        ) : operator && !reviewed ? (
+                          "--"
+                        ) : (
+                          <>
+                            {item.actual_amount}
+                            {item.adjusted && <small className="muted"> 已调整</small>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!devices && !deviceError && <p className="empty" role="status">正在读取设备运行明细…</p>}
             {deviceError && (
               <p className="error" role="alert">
                 {deviceError}
@@ -600,9 +615,11 @@ export function SubsidyReview({
             <p className="muted subsidy-device-note">
               {operator
                 ? "实际补贴金额由监管审核确定，审核完成后显示并可导出补贴审核记录。"
-                : "设备实际补贴默认为汇算补贴乘以星级系数，审核时可逐台调整；整单实际补贴以「补贴信息」为准。"}
+                : editDevices
+                  ? "逐台金额默认按汇算补贴乘以星级系数计算。修改后，上方实际补贴金额会同步更新。"
+                  : "设备金额按本次申请留存的核算依据展示。"}
             </p>
-          </div>
+          </>
         ) : (
           <p className="muted">
             {claim.snapshot?.details
@@ -629,6 +646,8 @@ export function SubsidyReview({
       </details>
       {reviewing && (
         <ReviewDialog
+          claimId={claim.id}
+          stationName={stationName}
           amount={editDevices ? deviceTotal : claim.adjusted_amount}
           fixed={editDevices}
           canAdjust={canAdjust}

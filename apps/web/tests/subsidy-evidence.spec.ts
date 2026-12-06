@@ -164,7 +164,7 @@ test("subsidy statement and real ZIP freeze on submit and remain private in revi
     await expect(
       reg
         .getByRole("region", { name: "补贴申请详情", exact: true })
-        .getByRole("heading", { name: "补贴详情", exact: true }),
+        .getByRole("heading", { name: "补贴申请详情", exact: true }),
     ).toBeVisible();
     const approved = await (
       await reg.request.get(`/api/v1/subsidy/claims/${claim.id}`)

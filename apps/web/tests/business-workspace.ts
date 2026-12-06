@@ -66,10 +66,11 @@ export async function returnToBusinessList(page: Page, module: string) {
 
 /** Prototype agcD3RUmq: 审核 opens a dialog with 审核结果, 实际补贴金额 and 备注. */
 export async function reviewSubsidy(page: Page, note: string, result = "通过") {
-  await page
-    .getByRole("region", { name: "补贴申请详情", exact: true })
-    .getByRole("button", { name: "审核", exact: true })
-    .click();
+  const detail = page.getByRole("region", { name: "补贴申请详情", exact: true });
+  await expect(detail).toBeVisible();
+  const enterReview = detail.getByRole("button", { name: "进入审核", exact: true });
+  if (await enterReview.isVisible()) await enterReview.click();
+  await detail.getByRole("button", { name: "审核", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "补贴审核", exact: true });
   await dialog.getByLabel(result, { exact: true }).check();
   await dialog.getByLabel("补贴审核备注", { exact: true }).fill(note);

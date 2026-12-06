@@ -499,6 +499,10 @@ def test_api_typed_device_lines_are_paged_scoped_and_original_publication_is_fro
         assert devices["stars"] == 5
         assert devices["star_coefficient"] == calculation["star_coefficient"]
         assert sum(item["days"] for item in devices["items"]) == 2
+        assert all(
+            item["fault_pct"] == "0.00" and item["offline_pct"] == "0.00"
+            for item in devices["items"]
+        )
         assert sum(Decimal(item["kwh"]) for item in devices["items"]) == Decimal("42.125")
         assert sum(Decimal(item["calculated_amount"]) for item in devices["items"]) == Decimal(
             calculation["pre_coefficient_amount"]
@@ -854,6 +858,18 @@ def test_subsidy_statistics_whole_period_frozen_rows_and_unallocated_adjustments
         assert daily["total"] == 2
         assert {row["day"] for row in daily["items"]} == {"2026-11-01", "2026-11-02"}
         assert all(row["equipment_id"] is None for row in daily["items"])
+        energy_path = "/api/v1/page-views/daily-energy"
+        params = {"start_date": "2026-11-01", "end_date": "2026-11-02", "source": "test"}
+        summary = client.get(energy_path, params=params)
+        assert summary.status_code == 200, summary.text
+        assert {row["day"]: row["subsidy_amount"] for row in summary.json()["items"]} == {
+            "2026-11-01": "4.21",
+            "2026-11-02": "0.00",
+        }
+        assert all(row["kwh"] is None for row in summary.json()["items"])
+        csv = client.get(energy_path + "/export", params=params)
+        assert csv.status_code == 200 and "2026-11-01,暂无数据,4.21" in csv.text
+        assert client.get(energy_path, params={**params, "source": "other"}).json()["total"] == 0
         operator = options.json()["items"][0]["id"]
         chosen = client.get(path + f"&operator_ids={operator},{operator + 100000}")
         assert chosen.json()["total"] == 2

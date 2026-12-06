@@ -86,6 +86,7 @@ def collect(
     *,
     operator_ids=None,
     station_ids=None,
+    station_source=None,
     separate_demo=False,
 ):
     if user.role not in {"regulator", "operator"}:
@@ -112,6 +113,8 @@ def collect(
         stmt = stmt.where(Station.id == station_id)
     if station_ids is not None:
         stmt = stmt.where(Station.id.in_(station_ids))
+    if station_source:
+        stmt = stmt.where(Station.source == station_source)
     claims = list(db.execute(stmt.order_by(SubsidyClaim.id).limit(CLAIM_LIMIT + 1)))
     if len(claims) > CLAIM_LIMIT:
         raise HTTPException(422, "匹配申请超过10000条，请缩小统计范围；未返回部分结果")

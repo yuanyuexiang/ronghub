@@ -56,19 +56,26 @@ def summarize(db, claim):
             row["eligible"] += 1
             row["amount"] += Decimal(str(line["amount"]))
         for axis in ("fault", "offline"):
+            observed = source.get(axis + "_observed_seconds")
+            unknown = source.get(axis + "_unknown_seconds")
+            affected = source.get(axis + "_seconds")
             if (
                 source.get("metric_basis") == "calendar_day_seconds_v1"
-                and source.get(axis + "_observed_seconds") == 86400
-                and source.get(axis + "_unknown_seconds") == 0
+                and observed is not None
+                and Decimal(str(observed)) == 86400
+                and unknown is not None
+                and Decimal(str(unknown)) == 0
+                and affected is not None
             ):
-                row["measured"][axis][0] += source.get(axis + "_seconds") or 0
+                # Frozen Decimal fields are serialized as strings in JSON.
+                row["measured"][axis][0] += Decimal(str(affected))
                 row["measured"][axis][1] += 86400
     adjusted = latest_adjustments(db, claim.id)
 
     def pct(pair):
         if not pair[1]:
             return None
-        return str((Decimal(pair[0]) * 100 / Decimal(pair[1])).quantize(CENT))
+        return str((pair[0] * 100 / pair[1]).quantize(CENT))
 
     items = []
     for code, row in sorted(totals.items()):

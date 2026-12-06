@@ -407,7 +407,7 @@ export function DailyEnergyWorkspace() {
   }
   return (
     <div className="business-stack">
-      <section className="panel" aria-label="电量与补贴日汇总">
+      <section className="panel subsidy-stat-view" aria-label="电量与补贴日汇总">
         <div className="panel-title">
           <h2>电量数据</h2>
         </div>
@@ -458,16 +458,16 @@ export function DailyEnergyWorkspace() {
             <thead>
               <tr>
                 <th>日期</th>
-                <th>电量汇总（度）</th>
-                <th>补贴汇总（元）</th>
+                <th scope="col" className="numeric-cell">电量汇总（度）</th>
+                <th scope="col" className="numeric-cell">补贴汇总（元）</th>
               </tr>
             </thead>
             <tbody>
               {data?.items.map((row) => (
                 <tr key={row.day + row.source}>
                   <td>{row.day}</td>
-                  <td>{row.kwh}</td>
-                  <td title="补贴按日生成后显示">—</td>
+                  <td className="numeric-cell">{row.kwh ?? "—"}</td>
+                  <td className="numeric-cell">{row.subsidy_amount ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -476,6 +476,9 @@ export function DailyEnergyWorkspace() {
         {!loading && data?.total === 0 && (
           <p className="empty">当前条件下暂无日汇总记录</p>
         )}
+        <p className="muted subsidy-stat-note">
+          电量取站级日报。补贴取所选区间内完整周期的已审定设备日汇算金额，未乘星级系数。缺少对应记录时显示「—」。
+        </p>
         <Pager
           page={query.page}
           pageSize={query.page_size}

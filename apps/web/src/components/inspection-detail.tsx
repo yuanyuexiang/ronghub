@@ -34,9 +34,9 @@ const clock = (value: string | null | undefined) =>
     ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })
     : "—";
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+function Facts({ rows, stacked = false }: { rows: [string, ReactNode][]; stacked?: boolean }) {
   return (
-    <dl className="review-facts">
+    <dl className={stacked ? "review-facts review-facts--stacked" : "review-facts"}>
       {rows.map(([name, value]) => (
         <div key={name}>
           <dt>{name}</dt>
@@ -217,7 +217,7 @@ export function InspectionDetail({
       aria-label="巡检任务详情"
     >
       <div className="panel-title">
-        <div>
+        <div className="detail-heading">
           <h2>
             TASK-{detail.id} · {detail.title}
           </h2>
@@ -282,6 +282,7 @@ export function InspectionDetail({
             <h3>巡检执行结果</h3>
             {latest ? (
               <Facts
+                stacked
                 rows={[
                   ["联系人", latest.contact?.name || "未填报"],
                   ["联系方式", latest.contact?.phone || "未填报"],

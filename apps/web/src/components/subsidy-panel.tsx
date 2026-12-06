@@ -87,6 +87,8 @@ export function SubsidyPanel({
     [start, setStart] = useState("2026-11-01"),
     [end, setEnd] = useState("2026-11-30"),
     [detail, setDetail] = useState<Claim | null>(null),
+    [openedClaim, setOpenedClaim] = useState<ApiSchemas["SubsidyQueueItem"] | null>(null),
+    [reviewMode, setReviewMode] = useState(false),
     [error, setError] = useState(""),
     [operationBusy, setBusy] = useState(false),
     [batchOpen, setBatchOpen] = useState(false),
@@ -192,10 +194,13 @@ export function SubsidyPanel({
       setBusy(false);
     }
   }
-  async function open(id: number) {
+  async function open(id: number, review = false) {
     await run(async () => {
+      const record = await api.detail(id);
       setEvidenceReady(false);
-      setDetail(await api.detail(id));
+      setOpenedClaim(claims.find((row) => row.id === id) ?? null);
+      setReviewMode(review);
+      setDetail(record);
       setComment("");
       setDelta("0.00");
     });
@@ -835,10 +840,10 @@ export function SubsidyPanel({
                         <RowLink disabled={busy} onClick={() => open(c.id)}>
                           详情
                         </RowLink>
-                        {!isOperator && canReview && (
+                        {!isOperator && (canReview || canAdjust) && (
                           <RowLink
                             disabled={busy || c.status !== "submitted"}
-                            onClick={() => open(c.id)}
+                            onClick={() => open(c.id, true)}
                           >
                             审核
                           </RowLink>
@@ -857,7 +862,7 @@ export function SubsidyPanel({
         </div>
         {detail && role === "regulator" && (
           <div
-            className="record-detail business-record-detail"
+            className="record-detail business-record-detail subsidy-record-detail"
             role="region"
             aria-label="补贴申请详情"
           >
@@ -866,17 +871,19 @@ export function SubsidyPanel({
               claim={detail}
               statusLabel={statuses[detail.status] ?? detail.status}
               stationName={
-                claims.find((claim) => claim.id === detail.id)?.station_name ??
+                (openedClaim?.id === detail.id ? openedClaim.station_name : undefined) ??
                 `场站 #${detail.station_id}`
               }
               operatorName={
-                claims.find((claim) => claim.id === detail.id)?.operator_name ??
+                (openedClaim?.id === detail.id ? openedClaim.operator_name : undefined) ??
                 `运营商 #${detail.operator_id}`
               }
               busy={busy}
               canReview={canReview}
               canAdjust={canAdjust}
               canDisburse={canDisburse}
+              reviewMode={reviewMode}
+              onEnterReview={() => setReviewMode(true)}
               error={error}
               onClose={closeDetail}
               onDecide={decide}
@@ -934,7 +941,7 @@ export function SubsidyPanel({
         )}
         {detail && role !== "regulator" && (
           <div
-            className="record-detail business-record-detail"
+            className="record-detail business-record-detail subsidy-record-detail"
             role="region"
             aria-label="补贴申请详情"
           >

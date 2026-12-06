@@ -93,7 +93,8 @@ export function SubsidyBatchReview({
   return (
     <section className="subsidy-batch" aria-label="补贴批量审核">
       <div className="subsidy-batch-bar">
-        <strong>已选{selection.length}/100条待审补贴</strong>
+        <h3>批量审核</h3>
+        <span className="muted" aria-live="polite">已选 {selection.length} / 100 条</span>
         <button
           type="button"
           className="outline"
@@ -108,7 +109,7 @@ export function SubsidyBatchReview({
         </button>
       </div>
       <p className="muted">
-        跨页保留所选版本；查询或重置会清空，刷新不更新已选版本。只办理明确所选记录，每批最多100条。
+        每批最多 100 条，翻页保留已选记录，重新查询或重置会清空选择。
       </p>
       <label>
         统一审核意见
@@ -123,7 +124,7 @@ export function SubsidyBatchReview({
       <div className="action-row">
         <button
           type="button"
-          className="outline"
+          className="primary"
           disabled={
             disabled ||
             busy ||
@@ -165,8 +166,7 @@ export function SubsidyBatchReview({
             {pending.action === "approve" ? "确认批量通过" : "确认批量驳回"}
           </h3>
           <p>
-            共{pending.items.length}
-            条。任一权限、版本或状态冲突，整批不提交。金额按所选版本核对，不调整金额、不登记发放。
+            共 {pending.items.length} 条。请核对申请版本及金额，发生版本、状态或权限冲突时整批不提交。
           </p>
           <div className="table-wrap">
             <table>
@@ -175,7 +175,7 @@ export function SubsidyBatchReview({
                   <th>申请 / 版本</th>
                   <th>场站 / 企业（选择时名称）</th>
                   <th>周期</th>
-                  <th>调整后金额（元）</th>
+                  <th className="numeric-cell">调整后金额（元）</th>
                 </tr>
               </thead>
               <tbody>
@@ -192,7 +192,7 @@ export function SubsidyBatchReview({
                     <td>
                       {item.start_date} / {item.end_date}
                     </td>
-                    <td>{item.adjusted_amount}</td>
+                    <td className="numeric-cell">{item.adjusted_amount}</td>
                   </tr>
                 ))}
               </tbody>

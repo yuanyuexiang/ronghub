@@ -107,7 +107,7 @@ export function HazardDetailView({
       aria-label="隐患督办详情"
     >
       <div className="panel-title">
-        <div>
+        <div className="detail-heading">
           <h2>{detail.title}</h2>
           <p>
             HAZ-{detail.id}

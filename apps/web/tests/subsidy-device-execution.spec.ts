@@ -154,6 +154,8 @@ test("device claim freezes historical evidence through materials review and disb
     ).toContainText("5.05 元");
     // Prototype *实际补贴金额: the reviewer types a device's actual amount on the page.
     const actualInput = devices.getByRole("textbox", { name: /^实际补贴金额 / });
+    await expect(actualInput).toHaveCount(0);
+    await reg.getByRole("button", { name: "进入审核", exact: true }).click();
     await expect(actualInput).toHaveValue("5.05");
     await actualInput.fill("5.15");
     for (const step of [reviewSubsidy, disburseSubsidy]) {
@@ -250,9 +252,9 @@ test("device claim freezes historical evidence through materials review and disb
     await expect(
       cross.getByRole("columnheader", { name: station.name, exact: true }),
     ).toBeVisible();
-    await expect(cross.getByRole("row").filter({ hasText: "2026-11-01" })).toContainText(
-      "度 /",
-    );
+    const firstDay = cross.getByRole("row").filter({ hasText: "2026-11-01" });
+    await expect(firstDay).toContainText("42.125000 度");
+    await expect(firstDay).toContainText("4.21 元");
     await detail.screenshot({
       path: "../../.backups/subsidy-statistics-browser.png",
     });

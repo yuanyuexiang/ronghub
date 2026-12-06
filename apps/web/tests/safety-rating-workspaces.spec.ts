@@ -86,6 +86,23 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
     op.once("dialog", (d) => d.dismiss());
     await navigateWorkspace(op, "企业资料");
     await expect(op.getByLabel("巡检处理说明", { exact: true })).toBeVisible();
+    const taskDetail = op.locator('[aria-label="巡检任务详情"]');
+    const alignment = await taskDetail.evaluate((detail) => {
+      const title = detail.querySelector(".detail-heading h2")!;
+      const cards = [...detail.querySelectorAll(".inspection-detail-main .review-block")];
+      const left = (element: Element) => Math.round(element.getBoundingClientRect().left);
+      return {
+        title: left(title),
+        cards: cards.map(left),
+        headingInset: left(cards[0].querySelector("h3")!) +
+          parseFloat(getComputedStyle(cards[0].querySelector("h3")!).paddingLeft),
+        label: left(cards[0].querySelector("dt")!),
+        labelAlign: getComputedStyle(cards[0].querySelector("dt")!).textAlign,
+      };
+    });
+    expect(alignment.cards).toEqual(Array(3).fill(alignment.title));
+    expect(alignment.label).toBe(alignment.headingInset);
+    expect(alignment.labelAlign).toBe("start");
     await op.screenshot({
       path: "../../.backups/batch34-current-inspection-detail.png",
       fullPage: true,

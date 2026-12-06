@@ -5105,11 +5105,11 @@ export interface components {
             /** Day */
             day: string;
             /** Kwh */
-            kwh: string;
+            kwh: string | null;
             /** Source */
             source: string;
             /** Subsidy Amount */
-            subsidy_amount?: null;
+            subsidy_amount?: string | null;
         };
         /** DailyTrendStream */
         DailyTrendStream: {
