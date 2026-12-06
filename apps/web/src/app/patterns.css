@@ -363,3 +363,113 @@
     overflow-wrap: anywhere;
   }
 }
+
+@layer patterns {
+  /* Query bar fields built from components (StationPicker, MultiSelect) use the same
+     80px right-aligned label column as plain label + control fields. */
+  :where(.workspace main.content) .query-fields > .station-picker {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  :where(.workspace main.content) .query-fields > .station-picker > label,
+  :where(.workspace main.content) .query-fields > .multi-select {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-2);
+    row-gap: 0;
+    margin: 0;
+    color: var(--color-ink-900);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-medium);
+    line-height: 1.35;
+    text-align: right;
+    white-space: normal;
+  }
+  :where(.workspace main.content) .query-fields > .station-picker > label > *,
+  :where(.workspace main.content) .query-fields > .multi-select > :not(.multi-select-label) {
+    grid-column: 2;
+    min-width: 0;
+    text-align: start;
+  }
+  :where(.workspace main.content) .query-fields > .station-picker > label > select,
+  :where(.workspace main.content) .query-fields > .multi-select > button[role="combobox"] {
+    height: var(--control-height);
+    min-height: var(--control-height);
+    margin: 0;
+  }
+  :where(.workspace main.content) .query-fields > .multi-select > .multi-select-label {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  :where(.workspace main.content) .query-fields > .station-picker > details {
+    margin-left: calc(80px + var(--space-2));
+  }
+
+  /* Toolbar buttons and export links share one height. */
+  :where(.workspace main.content) .table-toolbar > :is(button, a) {
+    min-height: var(--control-height-sm);
+  }
+
+  /* Map quick filter: selects and inputs match the 筛选地图 button. */
+  .map-quick-filter :is(input, select) {
+    min-height: 34px;
+    padding-block: 0;
+  }
+
+  /* Hand-written pagination rows: steps, page-size select, jump box and 前往 share 32px. */
+  :where(.prototype-workspace) button.pager-step-text {
+    height: var(--control-height-sm);
+    min-height: var(--control-height-sm);
+  }
+  :where(.prototype-workspace) :has(> button.pager-step-text) :is(select, input:not([type="checkbox"]):not([type="radio"])),
+  :where(.prototype-workspace) :has(> button.pager-step-text) button:not(.pager-step-text) {
+    height: var(--control-height-sm);
+    min-height: var(--control-height-sm);
+    padding-block: 0;
+  }
+
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .query-fields > .station-picker > label,
+    :where(.workspace main.content) .query-fields > .multi-select {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--space-1);
+      text-align: left;
+    }
+    :where(.workspace main.content) .query-fields > .station-picker > label > *,
+    :where(.workspace main.content) .query-fields > .multi-select > :not(.multi-select-label) {
+      grid-column: 1;
+    }
+    :where(.workspace main.content) .query-fields > .station-picker > details {
+      margin-left: 0;
+    }
+  }
+}
+
+@layer patterns {
+  /* Page size and page jump (components/page-size-and-jump.tsx): caption and control on one line,
+     centred with the neighbouring pagination buttons. */
+  .page-size-control,
+  .page-jump-control,
+  .page-jump-control label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    white-space: nowrap;
+  }
+  .page-size-control select {
+    min-width: 96px;
+  }
+
+  /* Phones: composite fields match the 44px touch height of plain inputs. */
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .multi-select > button[role="combobox"],
+    :where(.workspace main.content) .query-fields > .station-picker > label > select {
+      min-height: 44px;
+      font-size: var(--text-title-sm);
+    }
+  }
+}

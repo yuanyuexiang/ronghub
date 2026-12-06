@@ -206,7 +206,21 @@
     flex: none;
     min-width: 120px;
     height: 40px;
+    margin: 0;
     padding: 0 20px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-body);
+  }
+  /* 返回登录 is a link styled as the secondary button next to 提交注册申请. */
+  .register-actions a.outline {
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-ink-700);
+  }
+  .register-actions a.outline:hover {
+    border-color: var(--color-primary-200);
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
   }
   .register-actions .outline,
   .register-done .primary {
