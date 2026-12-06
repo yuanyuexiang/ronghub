@@ -13,13 +13,16 @@ test("regulator login, station search, durable sync view and logout", async ({
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录平台" }).click();
   await expect(
-    page.getByRole("heading", { name: /^(运营总览|接入汇总|多维度数据筛选)$/ }),
+    page.getByRole("heading", { name: "可视化一张图", exact: true, level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "场站交互地图", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".demo")).toHaveCount(0);
   expect(
     (await (await page.request.get("/api/v1/auth/me")).json()).demo_mode,
   ).toBe(true);
-  // The prototype overview has no station list; stations live under 场站信息查询.
+  // The station directory is a separate workspace.
   await navigateWorkspace(page, "场站数据同步与场站信息查询");
   await page.getByLabel("搜索场站").fill("演示·鼓楼公共充电站");
   await page.getByRole("button", { name: "查询", exact: true }).click();
@@ -160,7 +163,7 @@ test("operator material submission and regulator approval across browser context
       await page.getByRole("button", { name: "登录平台" }).click();
       await expect(
         page.getByRole("heading", {
-          name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+          name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
         }),
       ).toBeVisible();
     }

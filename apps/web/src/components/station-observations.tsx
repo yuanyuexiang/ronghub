@@ -194,7 +194,7 @@ export function EnergyHistory({
             <>
               {ratingColumns && (
                 <div
-                  className="station-history-table"
+                  className="station-history-table record-table-frame"
                   role="region"
                   tabIndex={0}
                   aria-label="每日运营数据空表"
@@ -234,7 +234,7 @@ export function EnergyHistory({
                 左右滚动可查看完整来源记录。
               </p>
               <div
-                className="station-history-table"
+                className={ratingColumns ? "station-history-table record-table-frame" : "station-history-table"}
                 role="region"
                 tabIndex={0}
                 aria-label="单站电量来源汇总"
@@ -243,24 +243,24 @@ export function EnergyHistory({
                   <thead>
                     <tr>
                       <th>独立来源</th>
-                      <th>已知电量 kWh</th>
-                      <th>观测 / 未观测天</th>
-                      <th>参与 / 未参与记录</th>
-                      <th>同日额外记录</th>
+                      <th className={ratingColumns ? "numeric-cell" : undefined}>已知电量 kWh</th>
+                      <th className={ratingColumns ? "numeric-cell" : undefined}>观测 / 未观测天</th>
+                      <th className={ratingColumns ? "numeric-cell" : undefined}>参与 / 未参与记录</th>
+                      <th className={ratingColumns ? "numeric-cell" : undefined}>同日额外记录</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.streams.map((s) => (
                       <tr key={s.source}>
                         <td>{s.source}</td>
-                        <td>{number(s.kwh)}</td>
-                        <td>
+                        <td className={ratingColumns ? "numeric-cell" : undefined}>{number(s.kwh)}</td>
+                        <td className={ratingColumns ? "numeric-cell" : undefined}>
                           {s.observed_days} / {s.missing_days}
                         </td>
-                        <td>
+                        <td className={ratingColumns ? "numeric-cell" : undefined}>
                           {s.records} / {s.excluded_records}
                         </td>
-                        <td>{s.extra_records_on_observed_days}</td>
+                        <td className={ratingColumns ? "numeric-cell" : undefined}>{s.extra_records_on_observed_days}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -282,7 +282,9 @@ export function EnergyHistory({
               </label>
               {stream && (
                 <div
-                  className="station-history-table station-history-days"
+                  className={ratingColumns
+                    ? "station-history-table station-history-days record-table-frame"
+                    : "station-history-table station-history-days"}
                   role="region"
                   tabIndex={0}
                   aria-label={`逐日电量 ${stream.source}`}
@@ -291,7 +293,9 @@ export function EnergyHistory({
                     <thead>
                       <tr>
                         <th>业务日</th>
-                        <th>{ratingColumns ? "充电量（度）" : "电量 kWh"}</th>
+                        <th className={ratingColumns ? "numeric-cell" : undefined}>
+                          {ratingColumns ? "充电量（度）" : "电量 kWh"}
+                        </th>
                         {ratingColumns && (
                           <>
                             <th>充电时长（小时）</th>
@@ -312,7 +316,7 @@ export function EnergyHistory({
                       {stream.days.map((d) => (
                         <tr key={d.day}>
                           <td>{d.day}</td>
-                          <td>{number(d.kwh)}</td>
+                          <td className={ratingColumns ? "numeric-cell" : undefined}>{number(d.kwh)}</td>
                           {ratingColumns && (
                             <>
                               <td>来源未提供</td>

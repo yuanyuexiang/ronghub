@@ -16,6 +16,7 @@ export function BusinessExports({
   busy,
   children,
   processExport = true,
+  exportStyle = "primary",
 }: {
   module: "subsidy" | "ratings";
   query: QueueQuery;
@@ -24,6 +25,7 @@ export function BusinessExports({
   children?: ReactNode;
   /** Prototype dpEvVk54v offers one 导出 only. */
   processExport?: boolean;
+  exportStyle?: "primary" | "outline";
 }) {
   const allowed = useCapability(module + ".export");
   const [exporting, setExporting] = useState(false);
@@ -79,7 +81,7 @@ export function BusinessExports({
     <>
       <TableToolbar>
         <button
-          className="primary"
+          className={exportStyle}
           aria-label="导出申请清单"
           title="导出已查询结果，最多 10,000 条"
           disabled={busy || exporting}

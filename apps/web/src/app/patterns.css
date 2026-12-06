@@ -268,7 +268,7 @@
     }
     :where(.prototype-workspace) :is(.table-wrap, .table-scroll) > table > thead > tr > th:first-child {
       z-index: 2;
-      background-color: var(--color-surface-subtle);
+      background-color: var(--color-surface-muted);
     }
   }
 

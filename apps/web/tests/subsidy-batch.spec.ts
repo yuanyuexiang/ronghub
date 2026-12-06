@@ -49,7 +49,7 @@ async function login(page: Page, name: string) {
   expect((await done).status()).toBe(200);
   await expect(
     page.getByRole("heading", {
-      name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+      name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
       exact: true,
     }),
   ).toBeVisible();

@@ -7,7 +7,7 @@ import {
 } from "./business-workspace";
 import { usePageRefresh } from "./page-refresh";
 import { AdminPasswordReset } from "./password-panel";
-import { ConfirmDialog, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
 import { DistrictScopeEditor } from "./district-scope-editor";
 import { accountApi } from "../lib/account-api";
 import { typedApi, type ApiSchemas } from "../lib/typed-api";
@@ -676,16 +676,21 @@ export function AuthorizationPanel({
         </section>
       )}
       {canAccounts && (
-        <section className="panel" hidden={view === "roles" || showRole}>
+        <section
+          className={showNew || account ? "panel" : "panel record-list"}
+          hidden={view === "roles" || showRole}
+        >
           {!showNew && !account && (
             <div className="panel-title">
               <h2>账号管理</h2>
+              <RecordListSummary total={listLoading ? undefined : total} />
             </div>
           )}
           {!showNew && !account && (
             <QueryBar
               busy={busy}
               searchLabel="查询账号"
+              moreLabel="更多筛选"
               onSearch={() => queryAccounts(accountFilters)}
               onReset={() => queryAccounts(emptyAccountFilters)}
               more={
@@ -975,7 +980,13 @@ export function AuthorizationPanel({
               </button>
             </form>
           )}
-          <div className="table-wrap" hidden={showNew || !!account}>
+          <div
+            className="table-wrap"
+            hidden={showNew || !!account}
+            role="region"
+            aria-label="账号列表"
+            tabIndex={0}
+          >
             <table className="fit-table">
               <thead>
                 <tr>
@@ -1034,7 +1045,7 @@ export function AuthorizationPanel({
                   };
                   return (
                     <tr key={u.id}>
-                      <td className="nowrap">{u.username}</td>
+                      <td className="nowrap record-list-key">{u.username}</td>
                       <td>{u.display_name || "—"}</td>
                       <td className="nowrap">{roleNames[u.role]}</td>
                       <td>
@@ -1134,6 +1145,7 @@ export function AuthorizationPanel({
               onPage={setPage}
               prevLabel="账号上一页"
               nextLabel="账号下一页"
+              showTotal={false}
             />
           )}
           {account && (

@@ -201,7 +201,7 @@ test("association evaluation process and data entries respect its business bound
   await page.goto("/?module=" + encodeURIComponent("权限与账号"));
   await expect(
     page.getByRole("heading", {
-      name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+      name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
       exact: true,
     }),
   ).toBeVisible();

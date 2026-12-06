@@ -26,7 +26,7 @@ async function login(page: Page, username: string) {
     response.status() === 200 ? "" : (await response.json()).detail,
   ).toBe(200);
   await expect(
-    page.getByRole("heading", { name: /^(运营总览|接入汇总|多维度数据筛选)$/ }),
+    page.getByRole("heading", { name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/ }),
   ).toBeVisible();
 }
 async function verifyMaterialDownload(

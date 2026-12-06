@@ -73,6 +73,10 @@ test("station summary and directory remain distinct, export applied filters, and
       fullPage: true,
     });
     await navigateWorkspace(page, "场站数据同步与场站信息查询");
+    const directory = page.getByRole("region", { name: "场站信息查询", exact: true });
+    const tableFrame = directory.getByRole("region", { name: "场站记录", exact: true });
+    await expect(tableFrame).toHaveCSS("border-top-left-radius", "8px");
+    await expect(directory.getByRole("button", { name: "更多筛选", exact: true })).toBeVisible();
     await expandQuery(page);
     const source = await (
       await page.request.get(`/api/v1/stations/${value.station_id}`)
@@ -93,7 +97,7 @@ test("station summary and directory remain distinct, export applied filters, and
     expect(
       new URL((await response).url()).searchParams.get("operator_id"),
     ).toBe(String(source.operator_id));
-    await expect(pagerTotal(page, 1)).toBeVisible();
+    await expect(pagerTotal(directory.locator(".panel-title"), 1)).toBeVisible();
     await page.screenshot({
       path: "../../.backups/prototype-batch2-directory-current.png",
       fullPage: true,
@@ -363,6 +367,6 @@ test("association directory applies access, rating and pagination as independent
   );
   await page.getByLabel("每页条数").selectOption("40");
   expect((await resized).status()).toBe(200);
-  await page.getByRole("button", { name: "收起", exact: true }).click();
+  await page.getByRole("button", { name: "更多筛选", exact: true, expanded: true }).click();
   await expect(page.getByLabel("接入状态筛选")).toBeHidden();
 });

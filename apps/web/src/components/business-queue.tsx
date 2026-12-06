@@ -1,5 +1,6 @@
 "use client";
 import { StationPicker } from "./station-picker";
+import { StationSelect } from "./station-select";
 import { Pager, QueryBar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import {
@@ -279,11 +280,13 @@ export function QueueFilters({
   onSearch,
   period = false,
   stationSelection,
+  stationDropdown = false,
   applicationYear = false,
   fields = stationSelection ? ["status", "submitted", "station"] : ["name", "submitted", "status"],
   nameLabel = "场站名称",
   submittedLabel = "提交时间",
   statusLabel = "申请状态",
+  moreLabel,
 }: {
   queue: Controls;
   label: string;
@@ -293,18 +296,21 @@ export function QueueFilters({
   onSearch: () => void;
   period?: boolean;
   stationSelection?: string;
+  stationDropdown?: boolean;
   applicationYear?: boolean;
   /** The prototype's own conditions, in its order; the rest fold under 展开. */
   fields?: QueueField[];
   nameLabel?: string;
   submittedLabel?: string;
   statusLabel?: string;
+  moreLabel?: string;
 }) {
   const { setDraft } = queue;
   const selectStation = useCallback(
     (value: string) => setDraft((draft) => ({ ...draft, station_id: value })),
     [setDraft],
   );
+  const StationField = stationDropdown ? StationSelect : StationPicker;
   const parts: Record<QueueField, ReactNode> = {
     name: (
       <label key="name">
@@ -357,11 +363,11 @@ export function QueueFilters({
       </label>
     ),
     station: stationSelection ? (
-      <StationPicker
+      <StationField
         key="station"
         label={stationSelection}
         allowAll
-        compact
+        {...(!stationDropdown && { compact: true })}
         value={queue.draft.station_id || ""}
         onChange={selectStation}
       />
@@ -443,6 +449,7 @@ export function QueueFilters({
         busy={busy || queue.loading}
         searchLabel={`查询${label}记录`}
         resetLabel={`重置${label}筛选`}
+        moreLabel={moreLabel}
         onSearch={() => {
           if (busy) return;
           onSearch();
@@ -473,10 +480,12 @@ export function QueuePagination({
   queue,
   label,
   busy,
+  showTotal,
 }: {
   queue: Controls;
   label: string;
   busy: boolean;
+  showTotal?: boolean;
 }) {
   return (
     <Pager
@@ -484,6 +493,7 @@ export function QueuePagination({
       pageSize={20}
       total={queue.total}
       busy={busy || queue.loading}
+      showTotal={showTotal}
       onPage={queue.goToPage}
       prevLabel={`${label}上一页`}
       nextLabel={`${label}下一页`}

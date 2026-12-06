@@ -117,6 +117,7 @@ test("workbench shows scoped stock and independent periods while refresh keeps a
     );
     await expect(panel).toContainText("2024-02-01 至 2024-02-29");
     await login(reg, "regulator");
+    await navigateWorkspace(reg, "运营总览与多维度数据筛选");
     await expect(reg.getByRole("region", { name: "接入数据", exact: true })).toBeVisible();
     // Prototype 4lQnzdwoZ 待处理事项: 接入审核, 补贴申报, 星级申报.
     for (const [shortcut, control, status] of [

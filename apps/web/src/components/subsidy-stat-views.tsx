@@ -270,7 +270,7 @@ function StationStatistics({
                 ? ["电桩名称", "电桩编码", "电量汇总（度）", "补贴汇总（元）"]
                 : ["场站名称", "场站编码", "电量汇总（度）", "补贴汇总（元）"]
               ).map((label) => (
-                <th key={label}>{label}</th>
+                <th key={label} className={label.endsWith("）") ? "numeric-cell" : undefined}>{label}</th>
               ))}
             </tr>
           </thead>
@@ -279,8 +279,8 @@ function StationStatistics({
               <tr key={`${row.station_id}-${row.equipment_id ?? 0}`}>
                 <td>{piles ? row.equipment_name || "—" : row.station_name}</td>
                 <td>{piles ? row.equipment_external_id : row.station_code}</td>
-                <td>{row.eligible_kwh}</td>
-                <td>{piles ? row.base_amount : amount(row)}</td>
+                <td className="numeric-cell">{row.eligible_kwh}</td>
+                <td className="numeric-cell">{piles ? row.base_amount : amount(row)}</td>
               </tr>
             ))}
           </tbody>
@@ -386,7 +386,7 @@ function OperatorStatistics() {
             <thead>
               <tr>
                 {["运营商", "统一社会信用代码", "电量汇总（度）", "补贴汇总（元）", "操作"].map((label) => (
-                  <th key={label}>{label}</th>
+                  <th key={label} className={label.endsWith("）") ? "numeric-cell" : undefined}>{label}</th>
                 ))}
               </tr>
             </thead>
@@ -395,8 +395,8 @@ function OperatorStatistics() {
                 <tr key={row.operator_id}>
                   <td>{row.operator_name}</td>
                   <td>{row.credit_code || "—"}</td>
-                  <td>{row.eligible_kwh}</td>
-                  <td>{amount(row)}</td>
+                  <td className="numeric-cell">{row.eligible_kwh}</td>
+                  <td className="numeric-cell">{amount(row)}</td>
                   <td>
                     <RowLink
                       label={`场站统计 ${row.operator_name}`}

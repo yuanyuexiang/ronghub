@@ -374,7 +374,7 @@ export function StationSummary() {
     report ? (report.station_types.find((s) => s.key === key)?.count ?? 0) : null;
   const energy = monthlyEnergy(report);
   return (
-    <div className="regulator-overview">
+    <div className="regulator-overview station-overview-summary">
       {error && (
         <p className="error" role="alert">
           {error}

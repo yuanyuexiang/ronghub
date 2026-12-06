@@ -232,8 +232,8 @@ export function AlertAnalysis() {
         <table className="fit-table">
           <thead>
             <tr>
-              {["场站名称", "运营商", "设备数", "在线率", "故障率", "平均恢复时长"].map((h) => (
-                <th key={h}>{h}</th>
+              {["场站名称", "运营商", "设备数", "在线率", "故障率", "平均恢复时长"].map((h, index) => (
+                <th key={h} className={index >= 2 ? "numeric-cell" : undefined}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -242,10 +242,10 @@ export function AlertAnalysis() {
               <tr key={row.key}>
                 <td className="mid">{row.label}</td>
                 <td className="mid">{row.operator_name ?? "—"}</td>
-                <td>{row.inventory_equipment_count}</td>
-                <td>{share(row, "connectivity", "online")}</td>
-                <td>{share(row, "operation", "faulted")}</td>
-                <td>{recovery(row)}</td>
+                <td className="numeric-cell">{row.inventory_equipment_count}</td>
+                <td className="numeric-cell">{share(row, "connectivity", "online")}</td>
+                <td className="numeric-cell">{share(row, "operation", "faulted")}</td>
+                <td className="numeric-cell">{recovery(row)}</td>
               </tr>
             ))}
           </tbody>

@@ -183,7 +183,7 @@ export function AuditPanel() {
     setQuery({ filters: { ...draft }, page: 1 });
   }
   return (
-    <section className="panel audit-panel">
+    <section className="panel audit-panel record-list">
       <div className="panel-title">
         <h2>系统操作日志</h2>
       </div>

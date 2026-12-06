@@ -12,7 +12,7 @@ import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
 import { AccessProgress } from "./access-progress";
 import { AccessReview } from "./access-review";
 import { DraftEditor } from "./draft-editor";
@@ -543,7 +543,7 @@ export function ApplicationPanel({
             }}
           />
         )}
-        <div className="record-pane" hidden={!!detail || creating || progressOnly}>
+        <div className="record-pane record-list" hidden={!!detail || creating || progressOnly}>
           {focusedStationName && query.station_id && (
             <p className="progress-readonly-note">
               当前筛选场站：{focusedStationName}
@@ -575,6 +575,7 @@ export function ApplicationPanel({
               </button>
             )}
             <div className="action-row view-heading-actions">
+              <RecordListSummary total={listLoading || error ? undefined : total} />
               {progressOnly &&
                 query.station_id &&
                 query.page === 1 &&
@@ -618,6 +619,7 @@ export function ApplicationPanel({
               busy={busy || materialBusy || editorBusy || listLoading}
               searchLabel="查询申请"
               resetLabel="重置申请筛选"
+              moreLabel="更多筛选"
               onSearch={() => {
                 if (busy || materialBusy || editorBusy) return;
                 setDetail(null);
@@ -864,7 +866,7 @@ export function ApplicationPanel({
               )}
             </TableToolbar>
           )}
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="场站申请列表" tabIndex={0}>
             <table className={operatorIntake ? "fit-table" : "aligned-records"}>
               <thead>
                 <tr>
@@ -900,7 +902,7 @@ export function ApplicationPanel({
                 {operatorIntake && rows.map((a) => (
                   <tr key={a.id}>
                     <td>APP-{a.id}</td>
-                    <td className="mid">{a.station_name}</td>
+                    <td className="mid record-list-key">{a.station_name}</td>
                     <td>{kinds[a.kind]}</td>
                     <td className="mid">{a.operator_name}</td>
                     <td className="mid">{a.station_address || "未提供"}</td>
@@ -1006,7 +1008,7 @@ export function ApplicationPanel({
                   <tr key={a.id}>
                     <td>APP-{a.id}</td>
                     <td>
-                      {a.station_name}
+                      <strong className="record-list-key">{a.station_name}</strong>
                       {role !== "operator" && (
                         <>
                           <small className="muted application-station-line">
@@ -1039,22 +1041,19 @@ export function ApplicationPanel({
                     </td>
                     <td>{submissionLabel(a.last_submitted_at)}</td>
                     <td>
-                      <div className="record-row-actions">
+                      <div className="record-row-actions row-links">
                         {role === "operator" &&
                           canMaterials &&
                           !progressOnly &&
                           ["draft", "rejected"].includes(a.status) && (
-                            <button
-                              className="outline"
-                              type="button"
+                            <RowLink
                               disabled={busy || materialBusy || editorBusy}
                               onClick={() => open(a.id, true)}
                             >
                               补充材料
-                            </button>
+                            </RowLink>
                           )}
-                        <button
-                          className="outline"
+                        <RowLink
                           disabled={busy || materialBusy || editorBusy}
                           onClick={() => open(a.id)}
                         >
@@ -1063,7 +1062,7 @@ export function ApplicationPanel({
                             : canReview && a.status === "submitted"
                               ? "审核"
                               : "详情"}
-                        </button>
+                        </RowLink>
                       </div>
                     </td>
                   </tr>
@@ -1089,7 +1088,7 @@ export function ApplicationPanel({
               申请上一页
             </button>
             <span>
-              申请第{query.page}页 · 共{total}条
+              申请第{query.page}页
             </span>
             <button
               className="outline pager-step-text"

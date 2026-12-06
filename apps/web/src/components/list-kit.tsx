@@ -21,6 +21,7 @@ export function QueryBar({
   label = "查询条件",
   searchLabel,
   resetLabel,
+  moreLabel,
 }: {
   children: ReactNode;
   /** Conditions beyond the prototype's; folded away by 隐藏. */
@@ -31,6 +32,7 @@ export function QueryBar({
   label?: string;
   searchLabel?: string;
   resetLabel?: string;
+  moreLabel?: string;
 }) {
   // Extra conditions start folded, even when they arrive after the first render. Once the
   // user unfolds or folds them, that choice carries over to every list in this browser.
@@ -72,7 +74,7 @@ export function QueryBar({
           aria-expanded={!folded}
           onClick={() => setFolded(!folded)}
         >
-          {folded ? "展开" : "收起"}
+          {moreLabel ?? (folded ? "展开" : "收起")}
         </button>
         <button className="primary" disabled={busy} aria-label={searchLabel}>
           查询
@@ -93,6 +95,23 @@ export function QueryBar({
 
 export function TableToolbar({ children }: { children: ReactNode }) {
   return <div className="table-toolbar">{children}</div>;
+}
+
+export function RecordListSummary({
+  total,
+  children,
+}: {
+  total?: number;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="record-list-summary">
+      <span className="record-list-count" role="status">
+        {total !== undefined && `共 ${total} 条`}
+      </span>
+      {children}
+    </div>
+  );
 }
 
 /** Page numbers around the current page, with gaps marked by null. */
@@ -118,6 +137,7 @@ export function Pager({
   busy = false,
   onPage,
   onPageSize,
+  showTotal = true,
   prevLabel = "上一页",
   nextLabel = "下一页",
   sizes = [10, 40, 100],
@@ -128,6 +148,7 @@ export function Pager({
   busy?: boolean;
   onPage: (page: number) => void;
   onPageSize?: (size: number) => void;
+  showTotal?: boolean;
   prevLabel?: string;
   nextLabel?: string;
   sizes?: number[];
@@ -136,9 +157,11 @@ export function Pager({
   const [jump, setJump] = useState("");
   return (
     <nav className="pager" aria-label="分页">
-      <span className="pager-total" role="status">
-        共 {total} 条
-      </span>
+      {showTotal && (
+        <span className="pager-total" role="status">
+          共 {total} 条
+        </span>
+      )}
       {onPageSize && (
         <select
           aria-label="每页条数"

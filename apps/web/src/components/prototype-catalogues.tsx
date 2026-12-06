@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RatingStandardFocus } from "./rating-standard-form";
 import type { ApiSchemas } from "../lib/typed-api";
@@ -10,6 +11,7 @@ import {
 } from "./business-queue";
 import { BusinessExports } from "./business-exports";
 import { RowLink, Stars } from "./list-kit";
+import { StatusTag } from "./ui/status-tag";
 export function SubsidyRuleOverview({
   policies,
 }: {
@@ -146,61 +148,69 @@ export function RatingIndicatorCatalogue({
       className="prototype-indicator-catalogue"
       aria-label="分类评价指标"
     >
-      <div className="prototype-query rating-catalogue-toolbar">
-        {configure && !detail && (
-          <div className="action-row rating-catalogue-actions">
-            {standard && (
-              <>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => configure(standard, { kind: "categories" })}
-                >
-                  分类权重配置
-                </button>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => configure(standard, { kind: "thresholds" })}
-                >
-                  星级配置
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || indicators.length >= 50}
-              onClick={() =>
-                configure(standard, standard ? { kind: "add" } : undefined)
-              }
-            >
-              新增指标
-            </button>
-          </div>
-        )}
-      </div>
+      {!detail && (
+        <div className="prototype-query rating-catalogue-toolbar">
+          {configure && (
+            <div className="action-row rating-catalogue-actions">
+              {standard && (
+                <>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => configure(standard, { kind: "categories" })}
+                  >
+                    分类权重配置
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => configure(standard, { kind: "thresholds" })}
+                  >
+                    星级配置
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || indicators.length >= 50}
+                onClick={() =>
+                  configure(standard, standard ? { kind: "add" } : undefined)
+                }
+              >
+                新增指标
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {standard && detail ? (
         <div
           ref={detailRef}
           tabIndex={-1}
-          className="rating-catalogue-detail"
+          className="panel rating-catalogue-detail"
           role="region"
           aria-label="指标详情"
         >
-          <div className="action-row rating-catalogue-detail-heading">
-            <h3>{detail.name}</h3>
+          <div className="rating-catalogue-detail-heading">
+            <div className="rating-catalogue-detail-title">
+              <h3>{detail.name}</h3>
+              <StatusTag tone={detail.enabled === true ? "success" : "neutral"}>
+                {indicatorStatus(detail)}
+              </StatusTag>
+            </div>
             <button
               type="button"
               className="outline"
               onClick={() => setDetailCode(null)}
             >
+              <ArrowLeft size={16} aria-hidden="true" />
               返回指标列表
             </button>
           </div>
-          <dl className="station-summary-grid">
+          <dl className="rating-catalogue-facts">
             {[
               ["所属维度", categoryName(detail.category)],
               ["指标权重", configuredWeight(detail.weight)],
@@ -209,9 +219,7 @@ export function RatingIndicatorCatalogue({
                 detail.source === "runtime" ? "平台数据" : "专家评审",
               ],
               ["数据维度", dimensions[detail.field_name ?? ""] ?? "—"],
-              ["状态", indicatorStatus(detail)],
               ["生效日期", detail.effective_from ?? "未留存"],
-              ["指标说明", detail.description ?? "未留存"],
             ].map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -219,33 +227,39 @@ export function RatingIndicatorCatalogue({
               </div>
             ))}
           </dl>
-          <h4>阈值配置</h4>
-          {detail.bands?.length ? (
-            <div className="table-wrap">
-              <table aria-label="指标阈值配置">
-                <thead>
-                  <tr>
-                    <th>阈值区间</th>
-                    <th>档位说明</th>
-                    <th>得分</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.bands.map((band) => (
-                    <tr key={band.lower}>
-                      <td>
-                        [{band.lower}, {band.upper ?? "无上限"})
-                      </td>
-                      <td>{band.label}</td>
-                      <td>{band.score}</td>
+          <div className="rating-catalogue-description">
+            <h4>指标说明</h4>
+            <p>{detail.description ?? "未留存"}</p>
+          </div>
+          <div className="rating-catalogue-thresholds">
+            <h4>阈值配置</h4>
+            {detail.bands?.length ? (
+              <div className="table-wrap">
+                <table aria-label="指标阈值配置">
+                  <thead>
+                    <tr>
+                      <th scope="col">阈值区间</th>
+                      <th scope="col">档位说明</th>
+                      <th scope="col" className="numeric-cell">得分</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted">历史分档未留存</p>
-          )}
+                  </thead>
+                  <tbody>
+                    {detail.bands.map((band) => (
+                      <tr key={band.lower}>
+                        <td>
+                          [{band.lower}, {band.upper ?? "无上限"})
+                        </td>
+                        <td>{band.label}</td>
+                        <td className="numeric-cell">{band.score}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="empty">历史分档未留存</p>
+            )}
+          </div>
         </div>
       ) : standard ? (
         <div className="rating-category-list">

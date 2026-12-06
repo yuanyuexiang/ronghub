@@ -252,17 +252,18 @@ export async function navigateWorkspace(
   await page.getByRole("button", { name, exact: true }).click();
 }
 
-/** The prototype pager's 「共 N 条」 status (components/list-kit.tsx). */
+/** The 「共 N 条」 status in the pagination bar or the list header. */
 export function pagerTotal(scope: Page | Locator, total: number) {
-  // includeHidden: lists keep their pager behind an open detail.
   return scope
-    .getByRole("navigation", { name: "分页", includeHidden: true })
-    .getByText(`共 ${total} 条`, { exact: true });
+    .locator(".pager-total, .record-list-count")
+    .filter({ hasText: new RegExp(`^共 ${total} 条$`) });
 }
 
 /** Unfold the query bar's conditions beyond the prototype's own. */
 export async function expandQuery(scope: Page | Locator) {
-  const toggle = scope.getByRole("button", { name: "展开", exact: true }).first();
+  const toggle = scope
+    .getByRole("button", { name: /^(展开|更多筛选)$/, expanded: false })
+    .first();
   if (await toggle.isVisible().catch(() => false)) await toggle.click();
 }
 

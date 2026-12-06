@@ -310,7 +310,7 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
   });
 });
 
-test("all 58 canvas menu leaves render settled business content without runtime or business API errors", async ({
+test("all 58 canvas menu leaves render settled business content and use the shared table style", async ({
   browser,
 }) => {
   test.setTimeout(180000);
@@ -366,6 +366,19 @@ test("all 58 canvas menu leaves render settled business content without runtime 
           )
           .toBe(0);
         await expect(page.locator("main")).toBeVisible();
+        const unstyledTables = await page.locator("main").evaluate((main) =>
+          [...main.querySelectorAll("table:not(.sr-only)")].flatMap((table) => {
+            if (!table.getClientRects().length || table.closest(".rich-table-wrap")) return [];
+            const headings = [...table.querySelectorAll("thead th")];
+            if (!headings.length) return [];
+            const frame = getComputedStyle(table.parentElement!);
+            const styled = frame.borderTopWidth === "1px" &&
+              frame.borderTopLeftRadius === "8px" &&
+              headings.every((cell) => getComputedStyle(cell).backgroundColor === "rgb(238, 242, 247)");
+            return styled ? [] : [headings.map((cell) => cell.textContent?.trim())];
+          }),
+        );
+        expect(unstyledTables, `${role} / ${name}`).toEqual([]);
         await page.screenshot({
           path: `../../.backups/page-alignment-followup/${role}-${++i}.png`,
         });

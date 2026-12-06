@@ -13,7 +13,7 @@ test("prototype module navigation connects map and alert views without losing fi
   await page.getByRole("button", { name: "登录平台" }).click();
   await expect(
     page.getByRole("heading", {
-      name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+      name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
       exact: true,
     }),
   ).toBeVisible();

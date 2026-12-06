@@ -73,6 +73,11 @@ async function create(
   await page
     .getByLabel("督办目标运营商", { exact: true })
     .selectOption(String(candidate.operator_id));
+  const stationFilter = form.getByLabel("督办站点筛选", { exact: true });
+  if (await stationFilter.isVisible()) {
+    await stationFilter.fill(station.name);
+    await form.getByRole("button", { name: "筛选", exact: true }).click();
+  }
   const site = page.getByLabel("督办隐患站点", { exact: true });
   await expect(site.locator(`option[value="${station.station_id}"]`)).toHaveCount(
     1,

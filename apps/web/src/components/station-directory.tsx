@@ -11,7 +11,7 @@ import {
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { ConfirmDialog, Pager, QueryBar, RowLink, Stars, TableToolbar } from "./list-kit";
+import { ConfirmDialog, Pager, QueryBar, RecordListSummary, RowLink, Stars, TableToolbar } from "./list-kit";
 import { businessStates, stationTypes } from "./station-map-types";
 
 const initial = {
@@ -375,13 +375,18 @@ export function StationDirectory({
     setPage(1);
   };
   return (
-    <section className="panel station-directory" aria-label="场站信息查询">
+    <section
+      className="panel station-directory record-list"
+      aria-label="场站信息查询"
+    >
       <div className="panel-title">
         <h2>场站列表</h2>
+        <RecordListSummary total={loading || error ? undefined : total} />
       </div>
       <QueryBar
         busy={loading}
         resetLabel="重置场站筛选"
+        moreLabel="更多筛选"
         onSearch={() => {
           setPage(1);
           setApplied({ ...draft });
@@ -502,7 +507,13 @@ export function StationDirectory({
           {exportError}
         </p>
       )}
-      <div className="table-wrap" aria-busy={loading}>
+      <div
+        className="table-wrap"
+        aria-busy={loading}
+        role="region"
+        aria-label="场站记录"
+        tabIndex={0}
+      >
         <table className="fit-table">
           <thead>
             <tr>
@@ -592,6 +603,7 @@ export function StationDirectory({
         }}
         prevLabel="场站上一页"
         nextLabel="场站下一页"
+        showTotal={false}
       />
       {accepting && csrf && (
         <AcceptanceReviewDialog

@@ -37,7 +37,7 @@ test("admin reset revokes sessions and user must change temporary password befor
     await login(owner, fixture.username, password);
     await expect(
       owner.getByRole("heading", {
-        name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+        name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
       }),
     ).toBeVisible();
     await navigateWorkspace(reg, "账号管理");
@@ -83,7 +83,7 @@ test("admin reset revokes sessions and user must change temporary password befor
     await login(owner, fixture.username, permanent);
     await expect(
       owner.getByRole("heading", {
-        name: /^(运营总览|接入汇总|多维度数据筛选)$/,
+        name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
       }),
     ).toBeVisible();
     await navigateWorkspace(owner, "账号安全");

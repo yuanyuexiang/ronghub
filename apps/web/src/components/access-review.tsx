@@ -234,7 +234,7 @@ function Equipment({ items }: { items: Content["equipment"] }) {
   return (
     <div className="review-equipment">
       {items.map((item) => (
-        <article key={item.id} aria-label={`设备 ${item.external_id}`}>
+        <article key={item.id} className="record-table-frame" aria-label={`设备 ${item.external_id}`}>
           <header>
             <span>设备编码：{item.external_id}</span>
             <span className="review-tag">

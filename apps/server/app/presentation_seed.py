@@ -653,6 +653,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
         )
         db.add(standard)
         db.flush()
+    seed_rating_catalogue(db, assoc, namespace=namespace, day=today)
     db.flush()
     # Read numeric/date defaults back in their persisted form before freezing evidence.
     db.expire_all()
@@ -971,6 +972,105 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
     }
     db.add(Audit(user_id=reg.id, action="presentation.seed", detail=result))
     return result
+
+
+def seed_rating_catalogue(db, association, *, namespace=SOURCE, day=None):
+    """Add the showcase catalogue as a new version while older applications use V1."""
+    from app.rating_results import local_day
+    from app.routers.rating import StandardInput
+    from app.standard_lifecycle import create_standard, manager
+
+    if not settings.demo_mode:
+        raise ValueError("Presentation seed requires DEMO_MODE=true")
+    if not re.fullmatch(r"ronghub-showcase(?:-[a-z0-9]{1,12})?", namespace):
+        raise ValueError("Invalid presentation namespace")
+
+    code = "SC-" + namespace.upper()
+    legacy = db.scalar(
+        select(RatingStandard)
+        .where(RatingStandard.code == code, RatingStandard.version == 1)
+        .with_for_update()
+    )
+    if not legacy or not legacy.is_demo or not legacy.enabled or legacy.archived:
+        return None
+    catalogue = db.scalar(
+        select(RatingStandard).where(RatingStandard.code == code, RatingStandard.version == 2)
+    )
+    if catalogue:
+        return catalogue
+    if db.scalar(
+        select(RatingStandard.id)
+        .where(RatingStandard.id > legacy.id, RatingStandard.enabled, ~RatingStandard.archived)
+        .limit(1)
+    ):
+        return None
+
+    manager(db, association)
+    effective_from = day or local_day()
+    indicators = []
+    for category, entries in [
+        (
+            "facility",
+            [
+                ("facility_power", "充电桩功率配置", "station_power_kw", 120),
+                ("facility_equipment", "充电设备数量", "equipment_count", 4),
+            ],
+        ),
+        (
+            "safety",
+            [
+                ("safety_assessment", "运维安全综合评估", "expert_score", 80),
+                ("safety_records", "巡检与整改记录", "expert_score", 80),
+            ],
+        ),
+        (
+            "service",
+            [
+                ("service_assessment", "服务体验综合评估", "expert_score", 80),
+                ("service_records", "服务记录完整性", "expert_score", 80),
+            ],
+        ),
+        (
+            "environment",
+            [
+                ("environment_assessment", "环境配套综合评估", "expert_score", 80),
+                ("environment_facilities", "停车与导引设施", "expert_score", 80),
+            ],
+        ),
+    ]:
+        for (key, name, field, cutoff), weight in zip(entries, (35, 45), strict=True):
+            indicators.append(
+                {
+                    "code": key,
+                    "name": name,
+                    "category": category,
+                    "weight": weight,
+                    "max_score": 100,
+                    "source": "manual" if field == "expert_score" else "runtime",
+                    "enabled": True,
+                    "effective_from": effective_from,
+                    "field_name": field,
+                    "description": "用于演示分类指标、数据来源及分档配置。",
+                    "bands": [
+                        {"lower": 0, "upper": cutoff, "score": 60, "label": "基础档"},
+                        {"lower": cutoff, "upper": None, "score": 95, "label": "达标档"},
+                    ],
+                }
+            )
+    return create_standard(
+        db,
+        association,
+        StandardInput.model_validate(
+            {
+                "code": code,
+                "version": 2,
+                "name": legacy.name,
+                "categories": legacy.rules["categories"],
+                "indicators": indicators,
+                "thresholds": legacy.rules["thresholds"],
+            }
+        ),
+    )
 
 
 def main():

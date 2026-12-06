@@ -17,6 +17,7 @@ from app.models import (
     InspectionTask,
     RatingApplication,
     RatingAttachment,
+    RatingStandard,
     RuntimeInterval,
     Station,
     SubsidyAttachment,
@@ -102,6 +103,31 @@ def test_presentation_seed_is_owned_repeatable_and_keeps_synthetic_provenance(
                 )
             )
             assert {"draft", "submitted", "reviewed", "published", "rejected"} <= rating_statuses
+            standards = list(
+                db.scalars(
+                    select(RatingStandard)
+                    .where(RatingStandard.code == "SC-" + namespace.upper())
+                    .order_by(RatingStandard.version)
+                )
+            )
+            legacy, catalogue = standards
+            assert [legacy.version, catalogue.version] == [1, 2]
+            assert len(legacy.rules["indicators"]) == 4
+            for category in catalogue.rules["categories"]:
+                assert (
+                    sum(
+                        item["category"] == category["code"]
+                        for item in catalogue.rules["indicators"]
+                    )
+                    == 2
+                )
+            assert set(
+                db.scalars(
+                    select(RatingApplication.standard_id).where(
+                        RatingApplication.station_id.in_(station_scope)
+                    )
+                )
+            ) == {legacy.id}
             claim_statuses = set(
                 db.scalars(
                     select(SubsidyClaim.status).where(SubsidyClaim.station_id.in_(station_scope))
@@ -150,6 +176,7 @@ def test_presentation_seed_is_owned_repeatable_and_keeps_synthetic_provenance(
                     ChargingOrder,
                     Article,
                     RatingApplication,
+                    RatingStandard,
                     SubsidyClaim,
                 ]
             ]
@@ -166,6 +193,7 @@ def test_presentation_seed_is_owned_repeatable_and_keeps_synthetic_provenance(
                     ChargingOrder,
                     Article,
                     RatingApplication,
+                    RatingStandard,
                     SubsidyClaim,
                 ]
             ]

@@ -19,7 +19,7 @@ import type { RichDocument } from "./rich-document";
 import { InspectionExport } from "./inspection-export";
 import { InspectionDrafts, InspectionTaskForm } from "./inspection-task-form";
 import { InspectionDetail } from "./inspection-detail";
-import { QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
 const stamp = (value: string) =>
   new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 type Task = ApiSchemas["InspectionDetailResponse"];
@@ -372,14 +372,16 @@ export function InspectionPanel({
         </div>
       </div>
       <section className="panel" hidden={!detail && view !== "tasks"}>
-        <div className="record-pane" hidden={!!detail || view !== "tasks"}>
+        <div className="record-pane record-list" hidden={!!detail || view !== "tasks"}>
           <div className="panel-title">
             <h2>{role === "operator" ? "巡检任务" : "巡检任务管理"}</h2>
+            <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
           </div>
           <QueryBar
             busy={busy || materialBusy || queue.loading}
             searchLabel="查询巡检记录"
             resetLabel="重置巡检筛选"
+            moreLabel="更多筛选"
             onSearch={() => {
               if (busy || materialBusy) return;
               setDetail(null);
@@ -565,7 +567,7 @@ export function InspectionPanel({
               正在加载巡检任务…
             </p>
           )}
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="巡检任务记录" tabIndex={0}>
             <table aria-label="巡检任务列表" className="fit-table">
               <thead>
                 <tr>
@@ -585,7 +587,7 @@ export function InspectionPanel({
               <tbody>
                 {tasks.map((t) => (
                   <tr key={t.id}>
-                    <td className="mid" title={`TASK-${t.id}`}>
+                    <td className="mid record-list-key" title={`TASK-${t.id}`}>
                       {t.title}
                     </td>
                     <td className="mid">{t.station_name}</td>
@@ -672,7 +674,7 @@ export function InspectionPanel({
               <p className="empty">当前条件下没有巡检记录</p>
             )}
           </div>
-          <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} />
+          <QueuePagination queue={queue} label="巡检" busy={busy || materialBusy} showTotal={false} />
         </div>
         {detail && (
           <InspectionDetail

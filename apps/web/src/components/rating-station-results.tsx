@@ -114,7 +114,7 @@ export function RatingStationResults({
   }, [stationId, refresh, revision, canStations]);
   return (
     <section
-      className="panel rating-station-results"
+      className="panel rating-station-results record-list"
       aria-label="场站评价结果工作区"
     >
       <div className="panel-title">
@@ -327,7 +327,7 @@ function StationReassessments({
         <p className="empty">该场站暂无复评申请</p>
       )}
       {queue.rows.length > 0 && (
-        <div className="table-wrap">
+        <div className="record-table-frame" role="region" aria-label="复评记录" tabIndex={0}>
           <table className="aligned-records">
             <thead>
               <tr>

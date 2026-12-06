@@ -112,12 +112,14 @@ export default function Home() {
     me.permissions.includes("alerts.notifications");
   const allowedModules = useRef<string[]>([]);
   const allowedViews = useRef<Record<string, string[]>>({});
+  let defaultModule = "工作台";
+  if (me?.permissions.includes("stations.read")) {
+    if (me.role === "regulator") defaultModule = "全域地图";
+    if (me.role === "association") defaultModule = "场站台账";
+  }
   useWorkspaceRoute({
     identity: loading || me?.must_change_password ? undefined : me?.username,
-    defaultModule:
-      me?.role === "association" && me.permissions.includes("stations.read")
-        ? "场站台账"
-        : "工作台",
+    defaultModule,
     tab,
     alertView,
     view: workspaceView,

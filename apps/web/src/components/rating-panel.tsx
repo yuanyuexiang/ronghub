@@ -8,7 +8,7 @@ import {
 import { useRecordFocus } from "./use-record-focus";
 import { usePageRefresh } from "./page-refresh";
 import { BusinessExports } from "./business-exports";
-import { RowLink, Stars } from "./list-kit";
+import { RecordListSummary, RowLink, Stars } from "./list-kit";
 import {
   useBusinessQueue,
   loadRatingQueue,
@@ -1046,7 +1046,10 @@ export function RatingPanel({
         </div>
       )}
       <section className="panel" hidden={!detail && !showQueue}>
-        <div className="record-pane" hidden={!!detail}>
+        <div
+          className={role === "association" ? "record-pane record-list" : "record-pane"}
+          hidden={!!detail}
+        >
           <div className="panel-title">
             <div>
               <h2>
@@ -1060,6 +1063,9 @@ export function RatingPanel({
               </h2>
             </div>
             <div className="action-row">
+              {role === "association" && (
+                <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
+              )}
               {role === "operator" &&
                 view === "applications" &&
                 queue.query.station_id &&
@@ -1092,6 +1098,7 @@ export function RatingPanel({
             kinds={kinds}
             submittedLabel={role === "operator" ? "提交时间" : "申报时间"}
             statusLabel={role === "operator" ? "申请状态" : "评星状态"}
+            moreLabel={role === "association" ? "更多筛选" : undefined}
             stationSelection={
               role === "operator" && view === "applications" && canStations
                 ? "评定进度场站"
@@ -1117,7 +1124,12 @@ export function RatingPanel({
               </button>
             )}
           </BusinessExports>
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={role === "association" ? 0 : undefined}
+            role={role === "association" ? "region" : undefined}
+            aria-label={role === "association" ? "企业申报列表" : undefined}
+          >
             <table
               className={
                 role === "operator"
@@ -1154,6 +1166,7 @@ export function RatingPanel({
                   ].map((h) => (
                     <th
                       key={h}
+                      scope="col"
                       className={h === "评审分数" ? "numeric-cell" : undefined}
                     >
                       {h}
@@ -1166,7 +1179,7 @@ export function RatingPanel({
                   role !== "operator" ? (
                     <tr key={a.id}>
                       <td className="nowrap">RATE-{a.id}</td>
-                      <td className="mid">{a.station_name}</td>
+                      <td className="mid record-list-key">{a.station_name}</td>
                       <td className="nowrap">{a.station_code || "—"}</td>
                       <td className="mid">{a.operator_name}</td>
                       <td>{submissionTime(a.last_submitted_at)}</td>
@@ -1281,6 +1294,7 @@ export function RatingPanel({
             queue={queue}
             label="星级"
             busy={busy || materialBusy}
+            showTotal={role !== "association"}
           />
         </div>
         {detail && role === "association" && (

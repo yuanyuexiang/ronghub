@@ -83,7 +83,7 @@ export function RatingPublications({
   }, [filters, page, revision, pageRefreshRevision]);
   return (
     <section
-      className={`panel ${layout === "table" ? "rating-result-panel" : ""}`}
+      className={`panel ${layout === "table" ? "rating-result-panel record-list" : ""}`}
     >
       <div className="panel-title">
         <h2>{title}</h2>

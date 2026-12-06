@@ -245,8 +245,8 @@ function Construction({ dimension }: { dimension: "district" | "operator" }) {
         <table className="fit-table">
           <thead>
             <tr>
-              {[nameTitle, "排名", "场站数", "场站数环比", "场站数同比", "总功率（kW）", "总功率环比", "总功率同比"].map((h) => (
-                <th key={h}>{h}</th>
+              {[nameTitle, "排名", "场站数", "场站数环比", "场站数同比", "总功率（kW）", "总功率环比", "总功率同比"].map((h, index) => (
+                <th key={h} className={index ? "numeric-cell" : undefined}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -254,13 +254,13 @@ function Construction({ dimension }: { dimension: "district" | "operator" }) {
             {rows.slice((page - 1) * pageSize, page * pageSize).map((r) => (
               <tr key={r.key}>
                 <td className="mid">{r.name}</td>
-                <td>{r.rank}</td>
-                <td>{r.stations}</td>
-                <td>{pct(r.stations_mom_pct)}</td>
-                <td>{pct(r.stations_yoy_pct)}</td>
-                <td>{num(r.power_kw)}</td>
-                <td>{pct(r.power_mom_pct)}</td>
-                <td>{pct(r.power_yoy_pct)}</td>
+                <td className="numeric-cell">{r.rank}</td>
+                <td className="numeric-cell">{r.stations}</td>
+                <td className="numeric-cell">{pct(r.stations_mom_pct)}</td>
+                <td className="numeric-cell">{pct(r.stations_yoy_pct)}</td>
+                <td className="numeric-cell">{num(r.power_kw)}</td>
+                <td className="numeric-cell">{pct(r.power_mom_pct)}</td>
+                <td className="numeric-cell">{pct(r.power_yoy_pct)}</td>
               </tr>
             ))}
           </tbody>
@@ -423,8 +423,8 @@ function Utilization() {
         <table className="fit-table">
           <thead>
             <tr>
-              {["统计区间", "区域设备平均利用率", "运营商设备平均利用率", "场站设备平均利用率"].map((h) => (
-                <th key={h}>{h}</th>
+              {["统计区间", "区域设备平均利用率", "运营商设备平均利用率", "场站设备平均利用率"].map((h, index) => (
+                <th key={h} className={index ? "numeric-cell" : undefined}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -432,9 +432,9 @@ function Utilization() {
             {rows.map((r) => (
               <tr key={r.period}>
                 <td>{r.period}</td>
-                <td>{value(r.district_pct)}</td>
-                <td>{value(r.operator_pct)}</td>
-                <td>{value(r.station_pct)}</td>
+                <td className="numeric-cell">{value(r.district_pct)}</td>
+                <td className="numeric-cell">{value(r.operator_pct)}</td>
+                <td className="numeric-cell">{value(r.station_pct)}</td>
               </tr>
             ))}
           </tbody>
@@ -555,16 +555,16 @@ function EnergyRanking() {
           <thead>
             <tr>
               <th>统计维度</th>
-              <th>充电量（度）</th>
-              <th>排名</th>
+              <th className="numeric-cell">充电量（度）</th>
+              <th className="numeric-cell">排名</th>
             </tr>
           </thead>
           <tbody>
             {rows.slice((page - 1) * pageSize, page * pageSize).map((r) => (
               <tr key={r.name}>
                 <td className="mid">{r.name}</td>
-                <td>{num(r.kwh)}</td>
-                <td>{r.rank ?? "—"}</td>
+                <td className="numeric-cell">{num(r.kwh)}</td>
+                <td className="numeric-cell">{r.rank ?? "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -672,18 +672,18 @@ function PowerAnalysis() {
           <thead>
             <tr>
               <th>区间</th>
-              <th>充电量（度）</th>
-              <th>电量环比</th>
-              <th>电量同比</th>
+              <th className="numeric-cell">充电量（度）</th>
+              <th className="numeric-cell">电量环比</th>
+              <th className="numeric-cell">电量同比</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.period}>
                 <td>{r.period}</td>
-                <td>{num(r.kwh)}</td>
-                <td>{pct(r.mom)}</td>
-                <td>{pct(r.yoy)}</td>
+                <td className="numeric-cell">{num(r.kwh)}</td>
+                <td className="numeric-cell">{pct(r.mom)}</td>
+                <td className="numeric-cell">{pct(r.yoy)}</td>
               </tr>
             ))}
           </tbody>
@@ -822,16 +822,16 @@ export function HourlyStatistics() {
           <thead>
             <tr>
               <th>时段</th>
-              <th>充电量（度）</th>
-              <th>充电次数</th>
+              <th className="numeric-cell">充电量（度）</th>
+              <th className="numeric-cell">充电次数</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.hour}>
                 <td>{label(r.hour)}</td>
-                <td>{num(r.kwh)}</td>
-                <td>{r.orders}</td>
+                <td className="numeric-cell">{num(r.kwh)}</td>
+                <td className="numeric-cell">{r.orders}</td>
               </tr>
             ))}
           </tbody>

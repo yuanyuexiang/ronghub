@@ -35,7 +35,7 @@ import { subsidyApi } from "../lib/business-api";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { RowLink } from "./list-kit";
+import { RecordListSummary, RowLink } from "./list-kit";
 import { useEffect, useState } from "react";
 type Policy = ApiSchemas["SubsidyPolicyResponse"];
 type Claim = ApiSchemas["SubsidyClaimDetail"];
@@ -629,9 +629,13 @@ export function SubsidyPanel({
         className="panel"
         hidden={!detail && (view !== "claims" || recordsOnly)}
       >
-        <div className="record-pane" hidden={!!detail}>
+        <div
+          className={`record-pane record-list subsidy-claims-list${isOperator ? " operator-subsidy-list" : ""}`}
+          hidden={!!detail}
+        >
           <div className="panel-title">
             <h2>{routeView === "records" ? "补贴记录查询与导出" : "补贴申请记录"}</h2>
+            <RecordListSummary total={queue.loading || queue.error ? undefined : queue.total} />
           </div>
           <QueueFilters
             queue={queue}
@@ -643,7 +647,9 @@ export function SubsidyPanel({
                   : undefined
                 : "设备所属场站"
             }
+            stationDropdown
             applicationYear={role === "operator"}
+            moreLabel="更多筛选"
             period
             statuses={statuses}
             busy={busy}
@@ -652,11 +658,16 @@ export function SubsidyPanel({
               setSelection({});
             }}
           />
-          <BusinessExports module="subsidy" query={queue.query} busy={queue.loading || busy}>
+          <BusinessExports
+            module="subsidy"
+            query={queue.query}
+            busy={queue.loading || busy}
+            exportStyle={isOperator && canCreate ? "outline" : "primary"}
+          >
             {role === "operator" && canCreate && (
               <button
                 type="button"
-                className="primary"
+                className="primary record-list-primary"
                 aria-label="新建补贴申请"
                 disabled={busy}
                 onClick={() => setView("annual")}
@@ -667,7 +678,7 @@ export function SubsidyPanel({
             {canBatch && (
               <button
                 type="button"
-                className="outline"
+                className="outline record-list-primary"
                 aria-expanded={batchPanel}
                 disabled={operationBusy}
                 onClick={() => {
@@ -720,18 +731,18 @@ export function SubsidyPanel({
             <table className="aligned-records subsidy-claims-table fit-table">
               {isOperator ? (
                 <colgroup>
-                  <col style={{ width: "13%" }} />
+                  <col style={{ width: "12%" }} />
                   <col style={{ width: "10%" }} />
                   <col style={{ width: "20%" }} />
                   <col style={{ width: "20%" }} />
-                  <col style={{ width: "17%" }} />
-                  <col style={{ width: "10%" }} />
-                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "14%" }} />
+                  <col style={{ width: "16%" }} />
+                  <col style={{ width: "8%" }} />
                 </colgroup>
               ) : null}
               <thead>
                 <tr>
-                  {canBatch && batchPanel && <th>选择</th>}
+                  {canBatch && batchPanel && <th scope="col">选择</th>}
                   {[
                     "申请编号",
                     ...(isOperator
@@ -749,6 +760,7 @@ export function SubsidyPanel({
                   ].map((h) => (
                     <th
                       key={h}
+                      scope="col"
                       className={
                         h.endsWith("（元）") ? "numeric-cell" : undefined
                       }
@@ -787,7 +799,7 @@ export function SubsidyPanel({
                         <br />至 {c.end_date}
                       </td>
                     )}
-                    <td className="mid">{c.station_name}</td>
+                    <td className="mid record-list-key">{c.station_name}</td>
                     <td className="mid">{c.operator_name}</td>
                     <td className="nowrap">
                       <em
@@ -818,7 +830,7 @@ export function SubsidyPanel({
                         </td>
                       </>
                     )}
-                    <td>{submissionTime(c.last_submitted_at)}</td>
+                    <td className={isOperator ? "nowrap" : undefined}>{submissionTime(c.last_submitted_at)}</td>
                     <td className="nowrap">
                       <div className="row-links">
                         <RowLink disabled={busy} onClick={() => open(c.id)}>
@@ -842,7 +854,7 @@ export function SubsidyPanel({
               <p className="empty">当前条件下没有补贴记录</p>
             )}
           </div>
-          <QueuePagination queue={queue} label="补贴" busy={busy} />
+          <QueuePagination queue={queue} label="补贴" busy={busy} showTotal={false} />
         </div>
         {detail && role === "regulator" && (
           <div

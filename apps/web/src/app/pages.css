@@ -5,13 +5,69 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
-  /* 补贴申请记录：金额列不换行、列距收窄 */
-  :where(.prototype-workspace) .subsidy-claims-table :is(th:nth-child(2), td.numeric-cell) {
+  .company-list > .query-bar .query-fields {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .operator-subsidy-list .subsidy-claims-table {
+    min-width: 820px;
+    table-layout: fixed;
+  }
+  .hazard-panel > .record-list {
+    --panel-content-inset: 0px;
+  }
+  .record-list > .application-pagination {
+    justify-content: flex-end;
+  }
+
+  .station-overview-summary .overview-card {
+    padding: var(--space-5) var(--panel-content-inset, 24px);
+  }
+  .station-overview-summary .overview-tiles article {
+    grid-template-rows: auto 1fr;
+    background: var(--color-surface-subtle);
+  }
+  .station-overview-summary .overview-tiles article span {
+    color: var(--color-ink-600);
+  }
+  .station-overview-summary .overview-tiles article strong {
+    align-self: end;
+    overflow-wrap: anywhere;
+  }
+  .station-overview-summary .overview-shares {
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-muted);
+  }
+  .station-overview-summary .overview-shares > :first-child {
+    color: var(--color-ink-900);
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (max-width: 599px) {
+    .company-list > .query-bar .query-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .company-list .query-fields > label:first-child {
+      grid-column: 1 / -1;
+    }
+    .subsidy-claims-list .query-fields > :is(label:first-child, .station-select) {
+      grid-column: 1 / -1;
+    }
+    .station-overview-summary .overview-card {
+      padding-inline: var(--space-4);
+    }
+    .station-overview-summary .overview-shares > :first-child {
+      flex-basis: 100%;
+    }
+  }
+
+  /* Keep the title and values of each amount column on the same right edge. */
+  .subsidy-claims-list .subsidy-claims-table .numeric-cell {
     white-space: nowrap;
     overflow-wrap: normal;
-  }
-  :where(.prototype-workspace) .subsidy-claims-table td.numeric-cell {
-    padding-inline: 10px;
+    padding-inline: var(--space-3);
   }
 
   /* 待办事项·通知：手机端改为卡片列表 */

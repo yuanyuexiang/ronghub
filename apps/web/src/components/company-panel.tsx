@@ -5,7 +5,7 @@ import { companyApi } from "../lib/company-api";
 import type { ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
-import { MultiSelect, Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { MultiSelect, Pager, QueryBar, RecordListSummary, RowLink, TableToolbar } from "./list-kit";
 import { RegistrationReview } from "./registration-review";
 type Contact = ApiSchemas["CompanyContact"];
 type CompanyState = ApiSchemas["CompanyListItem"]["state"];
@@ -47,8 +47,9 @@ export function CompanyPanel({
   registerLeaveGuard?: (guard: (() => boolean) | null) => void;
 }) {
   const globalScope = useGlobalScope();
-  const canRank = useCapability("statistics.read") && role === "regulator";
-  const showEnrollment = role === "regulator" && globalScope;
+  const isRegulator = role === "regulator";
+  const canRank = useCapability("statistics.read") && isRegulator;
+  const showEnrollment = isRegulator && globalScope;
   const canEdit = useCapability("companies.write") && globalScope,
     canStatus = useCapability("companies.status") && globalScope,
     canExport = useCapability("companies.export");
@@ -154,17 +155,41 @@ export function CompanyPanel({
       ),
     });
   }
+  const exportLink = canExport && exportQuery && (
+    <a
+      className={isRegulator ? "outline export-link" : "primary export-link"}
+      aria-label="导出企业CSV"
+      title="按已查询的企业条件导出，最多 10,000 家"
+      href={
+        "/api/v1/companies/export?" +
+        new URLSearchParams(
+          Object.entries(exportQuery).filter(([, value]) => value !== ""),
+        )
+      }
+    >
+      导出
+    </a>
+  );
   return (
     <div className="business-stack">
       <section ref={workspaceRef} className="panel company-workspace">
-        <div className="record-pane" hidden={!!detail || reviewing !== null}>
+        <div
+          className={isRegulator ? "record-pane record-list company-list" : "record-pane"}
+          hidden={!!detail || reviewing !== null}
+        >
           <div className="panel-title">
             <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
+            {isRegulator && (
+              <RecordListSummary total={exportQuery ? total : undefined}>
+                {exportLink}
+              </RecordListSummary>
+            )}
           </div>
           <QueryBar
             busy={busy}
             searchLabel="查询企业"
             resetLabel="重置筛选"
+            moreLabel={canRank ? "更多筛选" : undefined}
             onSearch={() => {
               appliedListQuery.current = {
                 q,
@@ -242,46 +267,36 @@ export function CompanyPanel({
               onChange={setStatus}
             />
           </QueryBar>
-          {canExport && exportQuery && (
-            <TableToolbar>
-              <a
-                className="primary export-link"
-                aria-label="导出企业CSV"
-                title="按已查询的企业条件导出，最多 10,000 家"
-                href={
-                  "/api/v1/companies/export?" +
-                  new URLSearchParams(
-                    Object.entries(exportQuery).filter(([, value]) => value !== ""),
-                  )
-                }
-              >
-                导出
-              </a>
-            </TableToolbar>
-          )}
+          {!isRegulator && exportLink && <TableToolbar>{exportLink}</TableToolbar>}
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
           )}
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={isRegulator ? 0 : undefined}
+            role={isRegulator ? "region" : undefined}
+            aria-label={isRegulator ? "运营商企业列表" : undefined}
+          >
             <table className="aligned-records company-table fit-table">
               <thead>
                 <tr>
-                  {[
-                    "企业名称",
-                    "统一社会信用代码",
-                    "接入场站数量",
-                    "接入设备数量",
-                    ...(canRank ? ["电量排名"] : []),
-                    "企业状态",
-                    ...(showEnrollment ? ["管理员账号", "入驻时间"] : []),
-                    "修改人",
-                    "修改时间",
-                    "操作",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
+                  <th scope="col">企业名称</th>
+                  <th scope="col">统一社会信用代码</th>
+                  <th scope="col" className="numeric-cell">接入场站数量</th>
+                  <th scope="col" className="numeric-cell">接入设备数量</th>
+                  {canRank && <th scope="col" className="numeric-cell">电量排名</th>}
+                  <th scope="col">企业状态</th>
+                  {showEnrollment && (
+                    <>
+                      <th scope="col">管理员账号</th>
+                      <th scope="col">入驻时间</th>
+                    </>
+                  )}
+                  <th scope="col">修改人</th>
+                  <th scope="col">修改时间</th>
+                  <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,16 +305,16 @@ export function CompanyPanel({
                   const [label, tone] = stateLabels[c.state];
                   return (
                     <tr key={`${c.kind}-${c.id}`}>
-                      <td>{c.name}</td>
+                      <td className="record-list-key">{c.name}</td>
                       <td>{c.credit_code || "尚未补充"}</td>
-                      <td>
+                      <td className="numeric-cell">
                         {registration ? "—" : (c.station_count ?? "未统计")}
                       </td>
-                      <td>
+                      <td className="numeric-cell">
                         {registration ? "—" : (c.equipment_count ?? "未统计")}
                       </td>
                       {canRank && (
-                        <td>
+                        <td className="numeric-cell">
                           {c.energy_ranks?.length ? (
                             <span
                               title={c.energy_ranks
@@ -346,7 +361,7 @@ export function CompanyPanel({
                           >
                             详情
                           </RowLink>
-                          {canStatus && role === "regulator" && (
+                          {canStatus && isRegulator && (
                             <RowLink
                               danger={!registration && c.enabled}
                               disabled={busy || registration}
@@ -379,6 +394,7 @@ export function CompanyPanel({
             total={total}
             busy={busy}
             onPage={setPage}
+            showTotal={!isRegulator}
             prevLabel="企业上一页"
             nextLabel="企业下一页"
           />
