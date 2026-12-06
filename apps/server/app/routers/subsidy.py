@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app import subsidy
+from app import subsidy_device_summary as device_summary
 from app.authorization import SUBSIDY_ACTIONS, authorize_business_write
 from app.business_contracts import (
     SubsidyBatchResult,
@@ -66,6 +67,14 @@ class ActionInput(BaseModel):
     version: int
     comment: str = Field(default="", max_length=2000)
     delta: Decimal = Field(default=Decimal(0), max_digits=18, decimal_places=2)
+    # Prototype agcD3RUmq: per-device actual amounts on 调整; the claim moves by their change.
+    device_amounts: (
+        dict[
+            Annotated[str, Field(min_length=1, max_length=100)],
+            Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)],
+        ]
+        | None
+    ) = Field(default=None, max_length=1000)
 
 
 class SubsidyBatchItem(BaseModel):
@@ -158,6 +167,38 @@ def create_policy(body: PolicyInput, user: Actor, db: DB, request: Request):
     except IntegrityError as e:
         db.rollback()
         raise HTTPException(409, "政策代码及版本已存在") from e
+    return result
+
+
+class PolicyAvailability(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = Field(strict=True)
+
+
+@router.patch("/policies/{policy_id}/availability", response_model=SubsidyPolicyResponse)
+def policy_availability(
+    policy_id: int, body: PolicyAvailability, user: Actor, db: DB, request: Request
+):
+    """功能清单「补贴功能启停控制」: a stopped policy takes no new claims; filed ones stand."""
+    authorize_business_write(db, user, request, "subsidy.policies")
+    subsidy.demo_only()
+    if user.role != "regulator":
+        raise HTTPException(403, "仅监管人员可启停补贴政策")
+    p = db.scalar(select(SubsidyPolicy).where(SubsidyPolicy.id == policy_id).with_for_update())
+    if p is None:
+        raise HTTPException(404, "政策不存在")
+    before = p.enabled
+    p.enabled = body.enabled
+    result = SubsidyPolicyResponse.model_validate(policy_output(p))
+    db.add(
+        Audit(
+            user_id=user.id,
+            action="subsidy.policy.availability",
+            object_id=p.id,
+            detail={"code": p.code, "version": p.version, "before": before, "after": p.enabled},
+        )
+    )
+    db.commit()
     return result
 
 
@@ -420,76 +461,11 @@ def device_lines(
 
 @router.get("/claims/{claim_id}/devices", response_model=ClaimDeviceSummaryList)
 def devices(claim_id: int, user: SnapshotActor, db: SnapshotDB):
-    """Frozen device-day lines summed per device; the star coefficient gives 实际补贴."""
-    claim, stmt = device_lines_statement(
+    """Frozen device-day lines summed per device with each device's actual amount."""
+    claim, _ = device_lines_statement(
         db, user, claim_id, {"equipment_type": "", "equipment_code": "", "eligibility": ""}
     )
-    calculation = claim.snapshot["device_calculation"]
-    coefficient = Decimal(calculation["star_coefficient"])
-    totals = {}
-    for (line,) in db.execute(stmt.with_only_columns(SubsidyDeviceLine.snapshot)):
-        source = line["source"]
-        row = totals.setdefault(
-            source["equipment_external_id"],
-            {
-                "name": source.get("equipment_name"),
-                "type": source.get("equipment_type", "unknown"),
-                "power": source.get("power_kw"),
-                "produced": source.get("production_date"),
-                "days": 0,
-                "eligible": 0,
-                "kwh": Decimal(0),
-                "amount": Decimal(0),
-                "measured": {"fault": [0, 0], "offline": [0, 0]},
-            },
-        )
-        row["days"] += 1
-        row["kwh"] += Decimal(str(source.get("energy_kwh") or 0))
-        if line.get("eligible"):
-            row["eligible"] += 1
-            row["amount"] += Decimal(str(line["amount"]))
-        for axis in ("fault", "offline"):
-            if (
-                source.get("metric_basis") == "calendar_day_seconds_v1"
-                and source.get(axis + "_observed_seconds") == 86400
-                and source.get(axis + "_unknown_seconds") == 0
-            ):
-                row["measured"][axis][0] += source.get(axis + "_seconds") or 0
-                row["measured"][axis][1] += 86400
-
-    def pct(pair):
-        if not pair[1]:
-            return None
-        return str((Decimal(pair[0]) * 100 / Decimal(pair[1])).quantize(Decimal("0.01")))
-
-    def money(value):
-        return str(value.quantize(Decimal("0.01"), rounding="ROUND_HALF_UP"))
-
-    return {
-        "stars": calculation["rating"]["stars"],
-        "star_coefficient": calculation["star_coefficient"],
-        "items": [
-            {
-                "equipment_code": code,
-                "name": row["name"],
-                "equipment_type": row["type"],
-                "power_kw": row["power"],
-                "production_date": row["produced"],
-                "days": row["days"],
-                "eligible_days": row["eligible"],
-                "kwh": str(row["kwh"]),
-                "fault_pct": pct(row["measured"]["fault"]),
-                "offline_pct": pct(row["measured"]["offline"]),
-                "calculated_amount": money(row["amount"]),
-                "actual_amount": money(money_decimal(row["amount"]) * coefficient),
-            }
-            for code, row in sorted(totals.items())
-        ],
-    }
-
-
-def money_decimal(value):
-    return value.quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+    return device_summary.summarize(db, claim)
 
 
 @router.post("/claims/{claim_id}/actions", response_model=SubsidyClaimResponse)
@@ -498,7 +474,16 @@ def action(claim_id: int, body: ActionInput, user: Actor, db: DB, request: Reque
     if capability is None:
         raise HTTPException(422, "不支持的补贴动作")
     authorize_business_write(db, user, request, capability)
-    c = subsidy.act(db, user, claim_id, body.action, body.version, body.comment, body.delta)
+    c = subsidy.act(
+        db,
+        user,
+        claim_id,
+        body.action,
+        body.version,
+        body.comment,
+        body.delta,
+        device_amounts=body.device_amounts,
+    )
     result = SubsidyClaimResponse.model_validate(subsidy.output(c))
     db.commit()
     return result

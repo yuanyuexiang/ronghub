@@ -237,3 +237,61 @@ test("staff applicant gains no account until explicit scoped approval and must r
       );
   }
 });
+
+test("account list reviews a pending staff application in the prototype dialog", async ({
+  browser,
+}) => {
+  const key = randomBytes(8).toString("hex"),
+    name = "浏览器工作人员-" + key;
+  const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  let applicationId: number | undefined;
+  try {
+    const [applicant, reg] = await Promise.all(contexts.map((context) => context.newPage()));
+    await applicant.goto("/staff-register");
+    await applicant.getByLabel("工作人员申请身份", { exact: true }).selectOption("regulator");
+    await applicant.getByLabel("工作人员申请姓名", { exact: true }).fill(name);
+    await applicant
+      .getByLabel("工作人员申请联系电话", { exact: true })
+      .fill("139" + String(randomInt(10000000, 99999999)));
+    const created = applicant.waitForResponse(
+      (r) => r.url().endsWith("/api/v1/auth/staff-enrollment") && r.request().method() === "POST",
+    );
+    await applicant.getByRole("button", { name: "提交工作人员账号申请", exact: true }).click();
+    applicationId = (await (await created).json()).id;
+    await login(reg, "regulator", password);
+    await expect(reg.getByRole("button", { name: "退出登录", exact: true })).toBeVisible();
+    // Prototype OMp_fLzNF: pending accounts sit in the account table with 审核.
+    await navigateWorkspace(reg, "账号管理");
+    const row = reg.getByRole("row").filter({ hasText: name });
+    await expect(row).toContainText("待审核");
+    await row.getByRole("button", { name: `审核 ${name}`, exact: true }).click();
+    const dialog = reg.getByRole("dialog", { name: "账号审核", exact: true });
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("请选择审核结果");
+    await dialog.getByLabel("不通过", { exact: true }).check();
+    await expect(dialog).toContainText("账号审核不通过将不开通账号");
+    await dialog.getByLabel("账号审核意见", { exact: true }).fill("身份信息无法核验");
+    const decision = reg.waitForResponse(
+      (r) =>
+        r.url().endsWith(`/staff-applications/${applicationId}/review`) &&
+        r.request().method() === "POST",
+    );
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    expect((await decision).status()).toBe(200);
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    const detail = await (
+      await reg.request.get(`/api/v1/staff-applications/${applicationId}`)
+    ).json();
+    expect(detail.status).toBe("rejected");
+    expect(detail.user_id).toBeNull();
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+    if (applicationId)
+      execFileSync(
+        "uv",
+        ["run", "python", "-m", "app.staff_application_fixture", "--application", String(applicationId)],
+        { cwd: "../server", stdio: "pipe" },
+      );
+  }
+});

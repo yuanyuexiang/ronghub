@@ -390,6 +390,13 @@ def request_capability(request):
             return "subsidy.export" if parts[-1] == "export" else "subsidy.read"
         if len(parts) == 2 and parts[1] == "policies" and request.method == "POST":
             return "subsidy.policies"
+        if (
+            request.method == "PATCH"
+            and len(parts) == 4
+            and parts[1] == "policies"
+            and parts[3] == "availability"
+        ):
+            return "subsidy.policies"
         if len(parts) == 2 and parts[1] == "claims" and request.method == "POST":
             return "subsidy.create"
         if (

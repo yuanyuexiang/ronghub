@@ -176,3 +176,58 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
     );
   }
 });
+
+test("news form stages attachments and submits with a scheduled publish time", async ({
+  page,
+}) => {
+  const fixture = JSON.parse(
+    execFileSync("uv", ["run", "python", "-m", "app.browser_fixture", "create"], {
+      cwd: "../server",
+      encoding: "utf8",
+    }),
+  );
+  try {
+    await page.goto("/");
+    await page.getByLabel("账号", { exact: true }).fill("regulator");
+    await page.getByLabel("密码", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "登录平台" }).click();
+    await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+    await navigateWorkspace(page, "新增发布资讯");
+    await page.getByRole("button", { name: "新建内容草稿", exact: true }).click();
+    // Prototype XewPRz7gF: 返回 / 提交 over 公告名称, 发布时间, 公告内容 and 附件上传.
+    await expect(page.getByRole("heading", { name: "新增资讯", exact: true })).toBeVisible();
+    await page.getByLabel("内容标题", { exact: true }).fill(fixture.name);
+    await page.getByLabel("内容正文", { exact: true }).fill("定时发布的演示资讯正文");
+    await page.getByLabel("上传内容附件", { exact: true }).setInputFiles({
+      name: "资讯附件.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\nnews attachment"),
+    });
+    await expect(page.getByText(/资讯附件\.pdf · \d+KB · 待上传/)).toBeVisible();
+    const tomorrow = new Date(Date.now() + 86400000)
+      .toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" })
+      .slice(0, 10);
+    await page.getByLabel("内容定时发布时间", { exact: true }).fill(`${tomorrow}T09:30`);
+    const published = page.waitForResponse(
+      (r) => r.url().includes("/actions") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "提交", exact: true }).click();
+    const result = await published;
+    expect(result.status()).toBe(200);
+    const article = await result.json();
+    const detail = await (
+      await page.request.get(`/api/v1/content/${article.id}`, { params: { manage: true } })
+    ).json();
+    expect(detail.status).toBe("published");
+    expect(detail.published_at).toBe(new Date(`${tomorrow}T09:30:00+08:00`).toISOString().replace(".000Z", "+00:00"));
+    expect(detail.attachments.map((item: { filename: string }) => item.filename)).toEqual([
+      "资讯附件.pdf",
+    ]);
+  } finally {
+    execFileSync(
+      "uv",
+      ["run", "python", "-m", "app.browser_fixture", "clean", "--station", String(fixture.station_id)],
+      { cwd: "../server", stdio: "pipe" },
+    );
+  }
+});

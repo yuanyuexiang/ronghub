@@ -98,6 +98,8 @@ class ClaimDeviceSummary(BaseModel):
     offline_pct: DecimalText | None
     calculated_amount: DecimalText
     actual_amount: DecimalText
+    # True once a reviewer set this device's actual amount.
+    adjusted: bool = False
 
 
 class ClaimDeviceSummaryList(BaseModel):

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ApiSchemas } from "../lib/typed-api";
+import { ConfirmDialog } from "./list-kit";
 
 type Policy = ApiSchemas["SubsidyPolicyResponse"];
 type Input = ApiSchemas["PolicyInput"];
@@ -65,14 +66,17 @@ export function SubsidyRuleSettings({
   editable,
   busy,
   onSave,
+  onToggle,
   history,
 }: {
   policies: Policy[];
   editable: boolean;
   busy: boolean;
   onSave: (body: Input) => Promise<boolean>;
+  onToggle: (policy: Policy, enabled: boolean) => Promise<boolean>;
   history: ReactNode;
 }) {
+  const [stopping, setStopping] = useState(false);
   const current = useMemo(() => currentPolicy(policies), [policies]);
   const [form, setForm] = useState(() => fromPolicy(current));
   const [problem, setProblem] = useState("");
@@ -141,6 +145,27 @@ export function SubsidyRuleSettings({
             </p>
           )}
         </div>
+        {current && (
+          <div className="rule-switch">
+            <span>补贴功能</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={current.enabled}
+              aria-label="补贴功能启用"
+              className={`toggle-switch${current.enabled ? " on" : ""}`}
+              disabled={!editable || busy}
+              onClick={() =>
+                current.enabled ? setStopping(true) : void onToggle(current, true)
+              }
+            >
+              <span />
+            </button>
+            <em className={current.enabled ? "green" : "muted"}>
+              {current.enabled ? "已启用" : "已停用"}
+            </em>
+          </div>
+        )}
         {editable && (
           <div className="action-row view-heading-actions">
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
@@ -237,6 +262,18 @@ export function SubsidyRuleSettings({
           </div>
         </section>
       </div>
+      {stopping && current && (
+        <ConfirmDialog
+          title="停用补贴功能"
+          message="停用后企业不能再按该规则申报补贴，已提交的申请不受影响。是否继续？"
+          busy={busy}
+          confirmLabel="确认停用"
+          onCancel={() => setStopping(false)}
+          onConfirm={async () => {
+            if (await onToggle(current, false)) setStopping(false);
+          }}
+        />
+      )}
       <details className="review-history rule-history">
         <summary>历史版本（{policies.length}）</summary>
         {history}

@@ -36,6 +36,15 @@ const clock = (value: string) =>
   new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 const yuan = (value: string | null | undefined) => (value == null ? "—" : `${value} 元`);
 const MONEY = /^\d{1,13}(\.\d{1,2})?$/;
+function cents(value: string) {
+  const [whole, fraction = ""] = value.trim().split(".");
+  return BigInt(whole || "0") * BigInt(100) + BigInt((fraction + "00").slice(0, 2));
+}
+function yuanOf(value: bigint) {
+  const sign = value < BigInt(0) ? "-" : "";
+  const abs = value < BigInt(0) ? -value : value;
+  return `${sign}${abs / BigInt(100)}.${String(abs % BigInt(100)).padStart(2, "0")}`;
+}
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
@@ -53,6 +62,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 /** Prototype 补贴审核: 审核结果, the actual subsidy (pre-filled with the current amount) and 备注. */
 function ReviewDialog({
   amount,
+  fixed,
   canAdjust,
   canReview,
   busy,
@@ -61,6 +71,8 @@ function ReviewDialog({
   onSave,
 }: {
   amount: string;
+  /** Set when per-device amounts decide the total; the field is then read-only. */
+  fixed: boolean;
   canAdjust: boolean;
   canReview: boolean;
   busy: boolean;
@@ -82,7 +94,7 @@ function ReviewDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (canReview && !result) return setProblem("请选择审核结果");
-          if (canAdjust && result !== "reject" && !MONEY.test(actual.trim()))
+          if (canAdjust && !fixed && result !== "reject" && !MONEY.test(actual.trim()))
             return setProblem("实际补贴金额须为不小于零、最多两位小数的数字");
           if (!comment.trim()) return setProblem("请填写审核备注");
           setProblem("");
@@ -119,9 +131,11 @@ function ReviewDialog({
             <input
               aria-label="实际补贴金额"
               inputMode="decimal"
-              value={actual}
+              value={fixed ? amount : actual}
+              readOnly={fixed}
               onChange={(e) => setActual(e.target.value)}
             />
+            {fixed && <small className="muted">按设备运行明细中的逐台实际补贴合计</small>}
           </label>
         )}
         <label>
@@ -182,10 +196,17 @@ export function SubsidyReview({
   error: string;
   evidence: ReactNode;
   onClose: () => void;
-  onDecide: (result: "approve" | "reject" | null, actual: string, comment: string) => Promise<boolean>;
+  onDecide: (
+    result: "approve" | "reject" | null,
+    actual: string,
+    comment: string,
+    deviceAmounts?: Record<string, string>,
+  ) => Promise<boolean>;
   onDisburse: (comment: string) => Promise<boolean>;
 }) {
   const [devices, setDevices] = useState<Devices | null>(null);
+  // Prototype agcD3RUmq *实际补贴金额: per-device amounts typed on the review page.
+  const [deviceDraft, setDeviceDraft] = useState<Record<string, string>>({});
   const [deviceError, setDeviceError] = useState("");
   const [materials, setMaterials] = useState<Material[]>([]);
   const [reviewing, setReviewing] = useState(false);
@@ -233,6 +254,29 @@ export function SubsidyReview({
   const note = submission?.note || claim.application_note || "未填写";
   const tone = tones[claim.status] ?? "muted";
   const reviewable = claim.status === "submitted" && (canReview || canAdjust);
+  const editDevices = claim.status === "submitted" && canAdjust && Boolean(calculation);
+  const changed = Object.fromEntries(
+    (devices?.items ?? [])
+      .filter((item) => {
+        const value = deviceDraft[item.equipment_code];
+        return value !== undefined && MONEY.test(value.trim()) && cents(value) !== cents(item.actual_amount);
+      })
+      .map((item) => [item.equipment_code, deviceDraft[item.equipment_code].trim()]),
+  );
+  const invalidDevice = (devices?.items ?? []).some((item) => {
+    const value = deviceDraft[item.equipment_code];
+    return value !== undefined && !MONEY.test(value.trim());
+  });
+  const deviceTotal = yuanOf(
+    cents(claim.adjusted_amount) +
+      (devices?.items ?? []).reduce(
+        (sum, item) =>
+          changed[item.equipment_code] !== undefined
+            ? sum + cents(changed[item.equipment_code]) - cents(item.actual_amount)
+            : sum,
+        BigInt(0),
+      ),
+  );
   const coefficient = calculation
     ? `${starNames[calculation.rating.stars] ?? `${calculation.rating.stars}星`}（${calculation.star_coefficient}）`
     : "—";
@@ -257,7 +301,13 @@ export function SubsidyReview({
             返回
           </button>
           {reviewable && (
-            <button type="button" className="primary" disabled={busy} onClick={() => setReviewing(true)}>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || invalidDevice}
+              title={invalidDevice ? "设备实际补贴须为不小于零、最多两位小数的金额" : undefined}
+              onClick={() => setReviewing(true)}
+            >
               审核
             </button>
           )}
@@ -337,7 +387,7 @@ export function SubsidyReview({
                     "故障率",
                     "离线率",
                     "汇算补贴金额（元）",
-                    "实际补贴金额（元）",
+                    editDevices ? "*实际补贴金额（元）" : "实际补贴金额（元）",
                   ].map((label) => (
                     <th key={label}>{label}</th>
                   ))}
@@ -355,7 +405,24 @@ export function SubsidyReview({
                     <td>{item.fault_pct == null ? "—" : `${item.fault_pct}%`}</td>
                     <td>{item.offline_pct == null ? "—" : `${item.offline_pct}%`}</td>
                     <td>{item.calculated_amount}</td>
-                    <td>{item.actual_amount}</td>
+                    <td>
+                      {editDevices ? (
+                        <input
+                          className="device-actual-input"
+                          aria-label={`实际补贴金额 ${item.equipment_code}`}
+                          inputMode="decimal"
+                          value={deviceDraft[item.equipment_code] ?? item.actual_amount}
+                          onChange={(e) =>
+                            setDeviceDraft({ ...deviceDraft, [item.equipment_code]: e.target.value })
+                          }
+                        />
+                      ) : (
+                        <>
+                          {item.actual_amount}
+                          {item.adjusted && <small className="muted"> 已调整</small>}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -367,7 +434,7 @@ export function SubsidyReview({
             )}
             {devices && !devices.items.length && <p className="empty">本次申请没有设备明细</p>}
             <p className="muted subsidy-device-note">
-              设备实际补贴 = 汇算补贴 × 星级系数；审核调整后的实际补贴金额以「补贴信息」为准。
+              设备实际补贴默认为汇算补贴乘以星级系数，审核时可逐台调整；整单实际补贴以「补贴信息」为准。
             </p>
           </div>
         ) : (
@@ -392,14 +459,24 @@ export function SubsidyReview({
       </details>
       {reviewing && (
         <ReviewDialog
-          amount={claim.adjusted_amount}
+          amount={editDevices ? deviceTotal : claim.adjusted_amount}
+          fixed={editDevices}
           canAdjust={canAdjust}
           canReview={canReview}
           busy={busy}
           error={error}
           onCancel={() => setReviewing(false)}
           onSave={async (result, actual, comment) => {
-            if (await onDecide(result, actual, comment)) setReviewing(false);
+            const done = await onDecide(
+              result,
+              actual,
+              comment,
+              editDevices && result !== "reject" && Object.keys(changed).length ? changed : undefined,
+            );
+            if (done) {
+              setReviewing(false);
+              setDeviceDraft({});
+            }
           }}
         />
       )}

@@ -152,6 +152,10 @@ test("device claim freezes historical evidence through materials review and disb
     await expect(
       reg.getByRole("region", { name: "补贴信息", exact: true }),
     ).toContainText("5.05 元");
+    // Prototype *实际补贴金额: the reviewer types a device's actual amount on the page.
+    const actualInput = devices.getByRole("textbox", { name: /^实际补贴金额 / });
+    await expect(actualInput).toHaveValue("5.05");
+    await actualInput.fill("5.15");
     for (const step of [reviewSubsidy, disburseSubsidy]) {
       const changed = reg.waitForResponse((r) =>
         r.url().endsWith(`/claims/${claim.id}/actions`),
@@ -186,6 +190,8 @@ test("device claim freezes historical evidence through materials review and disb
       `SUB-${claim.id}-设备审核明细.csv`,
     );
     expect(final.status).toBe("disbursed");
+    expect(final.adjusted_amount).toBe("5.15");
+    expect(final.history.map((item: { action: string }) => item.action)).toContain("adjust");
     expect(final.snapshot.device_calculation).toEqual(
       original.snapshot.device_calculation,
     );
@@ -217,7 +223,7 @@ test("device claim freezes historical evidence through materials review and disb
       "2026-11-01",
     );
     const own = stations.getByRole("row").filter({ hasText: station.name });
-    await expect(own).toContainText("5.05");
+    await expect(own).toContainText("5.15");
     await stations.getByLabel("场站统计维度", { exact: true }).selectOption("equipment");
     await stations
       .getByRole("button", { name: "查询场站统计", exact: true })

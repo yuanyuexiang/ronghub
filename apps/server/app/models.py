@@ -413,6 +413,19 @@ class SubsidyAction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class SubsidyDeviceAdjustment(Base):
+    __tablename__ = "subsidy_device_adjustments"
+    __table_args__ = (CheckConstraint("amount >= 0", name="ck_subsidy_device_adjustment_amount"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(
+        ForeignKey("subsidy_claims.id", ondelete="CASCADE"), index=True
+    )
+    action_id: Mapped[int] = mapped_column(ForeignKey("subsidy_actions.id", ondelete="CASCADE"))
+    equipment_code: Mapped[str] = mapped_column(String(100))
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class RatingStandard(Base):
     __tablename__ = "rating_standards"
     __table_args__ = (UniqueConstraint("code", "version"),)

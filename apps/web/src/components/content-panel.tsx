@@ -120,6 +120,10 @@ export function ContentPanel({
     [draft, setDraft] = useState(empty),
     [editing, setEditing] = useState<Article | null>(null),
     [showForm, setShowForm] = useState(false),
+    // Prototype XewPRz7gF / 3FviN7-2D: files chosen before the first save and the
+    // publish time go out with 提交 / 推送.
+    [stagedFiles, setStagedFiles] = useState<File[]>([]),
+    [draftPublishAt, setDraftPublishAt] = useState(""),
     [manage, setManage] = useState(canManage && role === "regulator"),
     [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(role === "regulator" ? 10 : 20),
@@ -338,6 +342,8 @@ export function ContentPanel({
     setDraft(value);
     setDraftAssets(article.attachments);
     setShowForm(true);
+    setStagedFiles([]);
+    setDraftPublishAt("");
   }
   async function assetChanged() {
     if (!editing) return;
@@ -376,6 +382,75 @@ export function ContentPanel({
       );
       if (!data) throw new Error(apiError(error, "附件删除失败"));
       await assetChanged();
+    });
+  }
+  function closeForm() {
+    setShowForm(false);
+    setEditing(null);
+    setDraft(empty);
+    setDraftAssets([]);
+    setStagedFiles([]);
+    setDraftPublishAt("");
+  }
+  // Saves the draft and uploads any files picked before the first save.
+  async function saveDraft() {
+    if (draft.kind === "notice" && !draft.recipient_ids.length)
+      throw new Error("请至少选择一家推送运营商");
+    const body = {
+      ...draft,
+      recipient_ids: draft.kind === "notice" ? draft.recipient_ids : null,
+      operator_id:
+        draft.kind !== "notice" && draft.audience === "operator" && draft.operator_id
+          ? Number(draft.operator_id)
+          : null,
+    };
+    const result = editing
+      ? await typedApi.PATCH("/api/v1/content/{article_id}", {
+          params: { path: { article_id: editing.id } },
+          body: { ...body, version: editing.version },
+          headers: { "x-csrf-token": csrf },
+        })
+      : await typedApi.POST("/api/v1/content", { body, headers: { "x-csrf-token": csrf } });
+    if (!result.data) throw new Error(apiError(result.error, "草稿保存失败"));
+    let current: { id: number; version: number } = result.data;
+    for (const file of stagedFiles) {
+      const form = new FormData();
+      form.set("file", file);
+      form.set("version", String(current.version));
+      const response = await apiFetch(`/api/v1/content/${current.id}/attachments`, {
+        method: "POST",
+        headers: { "x-csrf-token": csrf },
+        body: form,
+      });
+      if (!response.ok)
+        throw new Error(apiError(await response.json(), `附件 ${file.name} 上传失败，草稿已保存`));
+      current = await getDetail(current.id);
+    }
+    setStagedFiles([]);
+    return current;
+  }
+  // 提交 / 推送: save, then publish at the chosen time (or now).
+  async function submitAndPublish() {
+    if (!draft.title.trim() || !draft.body.trim()) {
+      setError(`请填写${draft.kind === "notice" ? "通知" : "公告"}名称和内容`);
+      return;
+    }
+    await run(async () => {
+      const saved = await saveDraft();
+      const latest = await getDetail(saved.id);
+      const { data, error } = await typedApi.POST("/api/v1/content/{article_id}/actions", {
+        params: { path: { article_id: saved.id } },
+        headers: { "x-csrf-token": csrf },
+        body: {
+          action: "publish",
+          version: latest.version,
+          published_at: draftPublishAt ? new Date(draftPublishAt + "+08:00").toISOString() : null,
+        },
+      });
+      if (!data) throw new Error(apiError(error, "草稿已保存，发布失败"));
+      closeForm();
+      await load();
+      await open(saved.id);
     });
   }
   async function run(fn: () => Promise<void>) {
@@ -518,7 +593,10 @@ export function ContentPanel({
     showRecipientRecords ? "notice-replies" : undefined,
   );
   const canLeave = useWorkspaceLeave(
-    (showForm && JSON.stringify(draft) !== draftBaseline.current) ||
+    (showForm &&
+      (JSON.stringify(draft) !== draftBaseline.current ||
+        stagedFiles.length > 0 ||
+        !!draftPublishAt)) ||
       !!reply.trim() ||
       !!replyContact ||
       !!replyPhone ||
@@ -535,270 +613,294 @@ export function ContentPanel({
         </p>
       )}
       {canManage && role === "regulator" && showForm && (
-        <section className="panel record-detail">
+        <section className="panel record-detail content-editor-panel">
           <div className="panel-title">
-            <h2>{editing ? "编辑内容草稿" : "新建内容草稿"}</h2>
+            <h2>
+              {editing
+                ? draft.kind === "notice"
+                  ? "修改通知"
+                  : "修改资讯"
+                : draft.kind === "notice"
+                  ? "新增通知"
+                  : "新增资讯"}
+            </h2>
+            <div className="action-row view-heading-actions">
+              <button
+                type="button"
+                className="outline"
+                aria-label="取消正文编辑"
+                disabled={busy}
+                onClick={() => {
+                  if (canLeave()) closeForm();
+                }}
+              >
+                返回
+              </button>
+              <button
+                type="submit"
+                form="content-form"
+                className="outline"
+                aria-label="保存内容草稿"
+                disabled={busy}
+              >
+                暂存草稿
+              </button>
+              {canPublish && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void submitAndPublish()}
+                >
+                  {draft.kind === "notice" ? "推送" : "提交"}
+                </button>
+              )}
+            </div>
           </div>
           {showForm && (editing ? canEdit : canCreate) && (
             <form
-              className="business-form"
+              id="content-form"
+              className="content-editor"
               onSubmit={(e) => {
                 e.preventDefault();
                 run(async () => {
-                  if (draft.kind === "notice" && !draft.recipient_ids.length)
-                    throw new Error("请至少选择一家通知收件企业");
-                  const body = {
-                    ...draft,
-                    recipient_ids:
-                      draft.kind === "notice" ? draft.recipient_ids : null,
-                    operator_id:
-                      draft.kind !== "notice" &&
-                      draft.audience === "operator" &&
-                      draft.operator_id
-                        ? Number(draft.operator_id)
-                        : null,
-                  };
-                  const result = editing
-                    ? await typedApi.PATCH("/api/v1/content/{article_id}", {
-                        params: { path: { article_id: editing.id } },
-                        body: { ...body, version: editing.version },
-                        headers: { "x-csrf-token": csrf },
-                      })
-                    : await typedApi.POST("/api/v1/content", {
-                        body,
-                        headers: { "x-csrf-token": csrf },
-                      });
-                  if (!result.data)
-                    throw new Error(apiError(result.error, "草稿保存失败"));
-                  const a = result.data;
-                  setShowForm(false);
+                  const a = await saveDraft();
+                  closeForm();
                   await load();
                   await open(a.id);
                 });
               }}
             >
-              <label>
-                内容类型
-                <select
-                  aria-label="内容类型"
-                  value={draft.kind}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      kind: e.target.value,
-                      portal_public: [
-                        "announcement",
-                        "news",
-                        "contact",
-                      ].includes(e.target.value)
-                        ? draft.portal_public
-                        : false,
-                      audience:
-                        e.target.value === "notice"
-                          ? "operator"
-                          : draft.audience,
-                      recipient_ids: [],
-                      operator_id: "",
-                    })
-                  }
-                >
-                  {availableKinds.map(([v, n]) => (
-                    <option key={v} value={v}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                内容标题
-                <input
-                  aria-label="内容标题"
-                  value={draft.title}
-                  onChange={(e) =>
-                    setDraft({ ...draft, title: e.target.value })
-                  }
-                  required
-                  maxLength={150}
-                />
-              </label>
-              <label>
-                可见受众
-                <select
-                  aria-label="内容受众"
-                  disabled={draft.kind === "notice"}
-                  value={draft.audience}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      audience: e.target.value,
-                      portal_public:
-                        e.target.value === "all" ? draft.portal_public : false,
-                      operator_id: "",
-                    })
-                  }
-                >
-                  <option value="all">三端共享</option>
-                  <option value="regulator">监管人员</option>
-                  <option value="association">协会人员</option>
-                  <option value="operator">运营商</option>
-                </select>
-              </label>
-              {canPublic &&
-                ["announcement", "news", "contact"].includes(draft.kind) &&
-                draft.audience === "all" && (
-                  <label className="wide-field portal-consent">
-                    <span>
-                      <input
-                        type="checkbox"
-                        aria-label="向匿名门户公开"
-                        checked={draft.portal_public}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            portal_public: event.target.checked,
-                          })
-                        }
-                      />
-                      向匿名门户公开
-                    </span>
-                    <small>
-                      发布后，互联网上任何人均可阅读正文及全部附件。请核对内容与个人信息；不勾选则仅按登录受众可见。
-                    </small>
+              <section className="content-editor-block">
+                <h3>{draft.kind === "notice" ? "通知信息" : "公告信息"}</h3>
+                <div className="task-form-grid">
+                  <label className="task-form-field">
+                    <span className="required">{draft.kind === "notice" ? "通知名称" : "公告名称"}</span>
+                    <input
+                      aria-label="内容标题"
+                      placeholder={draft.kind === "notice" ? "请输入通知名称" : "请输入公告名称"}
+                      value={draft.title}
+                      onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                      required
+                      maxLength={150}
+                    />
                   </label>
-                )}
-              {draft.kind === "notice" && (
-                <NoticeRecipients
-                  value={draft.recipient_ids}
-                  onChange={(recipient_ids) =>
-                    setDraft({ ...draft, recipient_ids })
-                  }
-                  disabled={busy}
-                />
-              )}
-              {draft.kind !== "notice" && draft.audience === "operator" && (
-                <label>
-                  定向企业
-                  <select
-                    aria-label="通知定向企业"
-                    value={draft.operator_id}
-                    onChange={(e) =>
-                      setDraft({ ...draft, operator_id: e.target.value })
-                    }
-                  >
-                    <option value="">全部运营商</option>
-                    {operators.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <div className="wide-field">
-                <label>内容正文</label>
-                <RichEditor
-                  key={editing?.id ?? "new"}
-                  document={draft.rich_document}
-                  body={draft.body}
-                  articleId={editing?.id ?? null}
-                  disabled={busy}
-                  onChange={(rich_document, body) =>
-                    setDraft((current) => ({ ...current, rich_document, body }))
-                  }
-                />
-              </div>
-              {editing && (
-                <section className="wide-field article-assets">
-                  <h3>正文图片与附件</h3>
-                  <p className="muted">
-                    支持PDF、PNG/JPG、DOCX、XLSX，单份10MiB；每篇最多10份、合计50MiB。发布后正文及附件冻结。
-                  </p>
-                  <FilePicker
-                    type="file"
-                    aria-label="上传内容附件"
-                    disabled={busy}
-                    accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) uploadAsset(file);
-                    }}
-                  />
-                  {draftAssets.map((asset) => (
-                    <div className="material-row" key={asset.id}>
-                      <span>
-                        {asset.filename} · {Math.ceil(asset.size / 1024)}KB
+                  {canPublish && (
+                    <label className="task-form-field">
+                      <span>{draft.kind === "notice" ? "推送时间" : "发布时间"}</span>
+                      <span className="task-form-inline">
+                        <input
+                          type="datetime-local"
+                          aria-label="内容定时发布时间"
+                          value={draftPublishAt}
+                          onChange={(e) => setDraftPublishAt(e.target.value)}
+                        />
+                        <small className="muted">北京时间；留空则提交后立即{draft.kind === "notice" ? "推送" : "发布"}</small>
                       </span>
-                      {["image/png", "image/jpeg"].includes(
-                        asset.content_type,
-                      ) && (
-                        <button
-                          type="button"
-                          className="outline"
+                    </label>
+                  )}
+                  {draft.kind === "notice" && (
+                    <div className="task-form-field">
+                      <span className="required">推送运营商</span>
+                      <div>
+                        <NoticeRecipients
+                          value={draft.recipient_ids}
+                          onChange={(recipient_ids) => setDraft({ ...draft, recipient_ids })}
                           disabled={busy}
-                          aria-label={`插入正文图片 ${asset.filename}`}
-                          onClick={() =>
-                            setDraft((current) => {
-                              const doc =
-                                current.rich_document ??
-                                documentFromEditor(
-                                  editorDocument(null, current.body),
-                                );
-                              return {
-                                ...current,
-                                rich_document: {
-                                  ...doc,
-                                  content: [
-                                    ...doc.content,
-                                    {
-                                      type: "privateImage",
-                                      attrs: {
-                                        attachment_id: asset.id,
-                                        alt: asset.filename,
-                                      },
-                                    },
-                                  ],
-                                },
-                              };
-                            })
-                          }
-                        >
-                          插入正文图片
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="outline"
-                        disabled={busy}
-                        onClick={() => deleteAsset(asset.id)}
-                        aria-label={`删除内容附件 ${asset.filename}`}
-                      >
-                        删除附件
-                      </button>
+                        />
+                        <p className="field-hint">多选会批量生成多条推送记录。</p>
+                      </div>
                     </div>
-                  ))}
-                </section>
-              )}
-              <p className="muted wide-field">
-                保存后再发布；正在编辑的内容和新插入图片不会自动进入发布版本。
-              </p>
-              <button className="outline" disabled={busy}>
-                保存内容草稿
-              </button>
-              <button
-                type="button"
-                className="outline"
-                disabled={busy}
-                onClick={() => {
-                  if (!canLeave()) return;
-                  setShowForm(false);
-                  setEditing(null);
-                  setDraft(empty);
-                  setDraftAssets([]);
-                }}
-              >
-                取消正文编辑
-              </button>
+                  )}
+                </div>
+              </section>
+              <section className="content-editor-block">
+                <h3>{draft.kind === "notice" ? "通知内容" : "公告内容"}</h3>
+                <div className="task-form-grid">
+                  <div className="task-form-field">
+                    <span className="required">{draft.kind === "notice" ? "通知内容" : "公告内容"}</span>
+                    <RichEditor
+                      key={editing?.id ?? "new"}
+                      document={draft.rich_document}
+                      body={draft.body}
+                      articleId={editing?.id ?? null}
+                      disabled={busy}
+                      onChange={(rich_document, body) =>
+                        setDraft((current) => ({ ...current, rich_document, body }))
+                      }
+                    />
+                  </div>
+                  <div className="task-form-field">
+                    <span>附件上传</span>
+                    <div className="article-assets">
+                      <FilePicker
+                        type="file"
+                        aria-label="上传内容附件"
+                        disabled={busy}
+                        accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          if (editing) uploadAsset(file);
+                          else setStagedFiles((files) => [...files, file]);
+                        }}
+                      />
+                      <small className="muted">
+                        支持 pdf、png、jpg、docx、xlsx 格式文件上传，单个文件不超过 10M，每篇最多 10 份。
+                      </small>
+                      {stagedFiles.map((file, index) => (
+                        <div className="material-row" key={`${file.name}-${index}`}>
+                          <span>
+                            {file.name} · {Math.ceil(file.size / 1024)}KB · 待上传
+                          </span>
+                          <button
+                            type="button"
+                            className="outline"
+                            disabled={busy}
+                            aria-label={`移除待上传附件 ${file.name}`}
+                            onClick={() => setStagedFiles((files) => files.filter((_, i) => i !== index))}
+                          >
+                            移除
+                          </button>
+                        </div>
+                      ))}
+                      {draftAssets.map((asset) => (
+                        <div className="material-row" key={asset.id}>
+                          <span>
+                            {asset.filename} · {Math.ceil(asset.size / 1024)}KB
+                          </span>
+                          {["image/png", "image/jpeg"].includes(asset.content_type) && (
+                            <button
+                              type="button"
+                              className="outline"
+                              disabled={busy}
+                              aria-label={`插入正文图片 ${asset.filename}`}
+                              onClick={() =>
+                                setDraft((current) => {
+                                  const doc =
+                                    current.rich_document ??
+                                    documentFromEditor(editorDocument(null, current.body));
+                                  return {
+                                    ...current,
+                                    rich_document: {
+                                      ...doc,
+                                      content: [
+                                        ...doc.content,
+                                        {
+                                          type: "privateImage",
+                                          attrs: { attachment_id: asset.id, alt: asset.filename },
+                                        },
+                                      ],
+                                    },
+                                  };
+                                })
+                              }
+                            >
+                              插入正文图片
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="outline"
+                            disabled={busy}
+                            onClick={() => deleteAsset(asset.id)}
+                            aria-label={`删除内容附件 ${asset.filename}`}
+                          >
+                            删除附件
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section className="content-editor-block content-editor-scope">
+                <h3>发布范围</h3>
+                <div className="content-scope-row">
+                  <label>
+                    内容类型
+                    <select
+                      aria-label="内容类型"
+                      value={draft.kind}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          kind: e.target.value,
+                          portal_public: ["announcement", "news", "contact"].includes(e.target.value)
+                            ? draft.portal_public
+                            : false,
+                          audience: e.target.value === "notice" ? "operator" : draft.audience,
+                          recipient_ids: [],
+                          operator_id: "",
+                        })
+                      }
+                    >
+                      {availableKinds.map(([v, n]) => (
+                        <option key={v} value={v}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    可见受众
+                    <select
+                      aria-label="内容受众"
+                      disabled={draft.kind === "notice"}
+                      value={draft.audience}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          audience: e.target.value,
+                          portal_public: e.target.value === "all" ? draft.portal_public : false,
+                          operator_id: "",
+                        })
+                      }
+                    >
+                      <option value="all">三端共享</option>
+                      <option value="regulator">监管人员</option>
+                      <option value="association">协会人员</option>
+                      <option value="operator">运营商</option>
+                    </select>
+                  </label>
+                  {draft.kind !== "notice" && draft.audience === "operator" && (
+                    <label>
+                      定向企业
+                      <select
+                        aria-label="通知定向企业"
+                        value={draft.operator_id}
+                        onChange={(e) => setDraft({ ...draft, operator_id: e.target.value })}
+                      >
+                        <option value="">全部运营商</option>
+                        {operators.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                {canPublic &&
+                  ["announcement", "news", "contact"].includes(draft.kind) &&
+                  draft.audience === "all" && (
+                    <label className="portal-consent">
+                      <span>
+                        <input
+                          type="checkbox"
+                          aria-label="向匿名门户公开"
+                          checked={draft.portal_public}
+                          onChange={(event) => setDraft({ ...draft, portal_public: event.target.checked })}
+                        />
+                        向匿名门户公开
+                      </span>
+                      <small>
+                        发布后，互联网上任何人均可阅读正文及全部附件。请核对内容与个人信息；不勾选则仅按登录受众可见。
+                      </small>
+                    </label>
+                  )}
+              </section>
             </form>
           )}
         </section>
@@ -1102,6 +1204,8 @@ export function ContentPanel({
                   setDraft(newDraft);
                   setEditing(null);
                   setShowForm(true);
+                  setStagedFiles([]);
+                  setDraftPublishAt("");
                 }}
               >
                 新增
@@ -1438,7 +1542,7 @@ export function ContentPanel({
                   setReplyPhone("");
                 }}
               >
-                {operatorReading ? "返回" : "关闭内容详情"}
+                返回
               </button>
               {operatorReading && canReply && detail.kind === "notice" && (
                 <button
@@ -1466,6 +1570,48 @@ export function ContentPanel({
             }
           >
             <div>
+              {!operatorReading && (
+                // Prototype hSzUzWW1H / qaKWgeHCI: 通知信息 then 通知内容 and 回复内容.
+                <section className="review-block content-facts" aria-label="内容信息">
+                  <h3>{detail.kind === "notice" ? "通知信息" : "公告信息"}</h3>
+                  <dl className="review-facts">
+                    <div>
+                      <dt>{detail.kind === "notice" ? "通知名称" : "公告名称"}</dt>
+                      <dd>{detail.title}</dd>
+                    </div>
+                    <div>
+                      <dt>{detail.kind === "notice" ? "推送时间" : "发布时间"}</dt>
+                      <dd>
+                        {detail.published_at
+                          ? new Date(detail.published_at).toLocaleString("zh-CN", {
+                              timeZone: "Asia/Shanghai",
+                              hour12: false,
+                            })
+                          : "未发布"}
+                      </dd>
+                    </div>
+                    {detail.kind === "notice" && (
+                      <div>
+                        <dt>推送运营商</dt>
+                        <dd>
+                          {detail.deliveries.length
+                            ? [...new Set(detail.deliveries.map((row) => row.operator_name))].join("、")
+                            : "—"}
+                        </dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>状态</dt>
+                      <dd>{statuses[detail.status]}</dd>
+                    </div>
+                  </dl>
+                </section>
+              )}
+              {!operatorReading && (
+                <h3 className="content-section-title">
+                  {detail.kind === "notice" ? "通知内容" : "公告内容"}
+                </h3>
+              )}
               <RichContent
                 document={detail.rich_document ?? null}
                 body={detail.body}
@@ -1495,7 +1641,8 @@ export function ContentPanel({
               {(detail.kind === "notice" || detail.replies.length > 0) && (
                 <>
                   {!!detail.deliveries.length && !operatorReading && (
-                    <section>
+                    <details className="review-history content-deliveries">
+                      <summary>推送记录（{detail.deliveries.length}）</summary>
                       <h3>逐企业站内记录</h3>
                       <p className="muted">
                         企业名称与联系人在发布操作时留存；未接入短信或邮件通道。
@@ -1563,22 +1710,40 @@ export function ContentPanel({
                           </tbody>
                         </table>
                       </div>
-                    </section>
+                    </details>
                   )}
                   {detail.kind === "notice" && !detail.deliveries.length && !operatorReading && (
                     <p className="muted">
                       此通知未留存逐企业记录，不补造历史推送结果。
                     </p>
                   )}
-                  <h3>{operatorReading ? "回复记录" : "企业回复"}</h3>
+                  <h3>{operatorReading ? "回复记录" : "回复内容"}</h3>
                   {detail.replies?.map((r) => (
                     <article className="timeline notice-reply" key={r.id}>
                       <b>{r.operator_name}</b>
-                      <small>提交账号：{r.actor_name}</small>
-                      <small>
-                        回复联系人：{r.contact_name ?? "未留存"} · 联系方式：
-                        {r.contact_phone ?? "未留存"}
-                      </small>
+                      <dl className="reply-facts">
+                        <div>
+                          <dt>回复联系人</dt>
+                          <dd>{r.contact_name ?? "未留存"}</dd>
+                        </div>
+                        <div>
+                          <dt>回复联系方式</dt>
+                          <dd>{r.contact_phone ?? "未留存"}</dd>
+                        </div>
+                        <div>
+                          <dt>回复时间</dt>
+                          <dd>
+                            {new Date(r.created_at).toLocaleString("zh-CN", {
+                              timeZone: "Asia/Shanghai",
+                              hour12: false,
+                            })}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>提交账号</dt>
+                          <dd>{r.actor_name}</dd>
+                        </div>
+                      </dl>
                       <RichContent
                         document={r.rich_document ?? null}
                         body={r.body}

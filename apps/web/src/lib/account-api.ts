@@ -40,6 +40,14 @@ export function accountApi(csrf: string) {
     async createRole(body: ApiSchemas["app__routers__accounts__ProfileInput"]) {
       return result(await typedApi.POST("/api/v1/roles", { headers, body }));
     },
+    async deleteRole(profile_id: number, version: number) {
+      return result(
+        await typedApi.DELETE("/api/v1/roles/{profile_id}", {
+          headers,
+          params: { path: { profile_id }, query: { version } },
+        }),
+      );
+    },
     async editRole(profile_id: number, body: ApiSchemas["ProfileEdit"]) {
       return result(
         await typedApi.PATCH("/api/v1/roles/{profile_id}", {

@@ -164,3 +164,43 @@ def test_management_list_total_and_grants_use_one_snapshot(accounts, staff):
     assert changed and response.status_code == 200, response.text
     assert response.json()["total"] == 1
     assert [row["username"] for row in response.json()["items"]] == [names[0]]
+
+
+def test_role_delete_requires_current_version_and_no_linked_accounts(accounts, staff):
+    names, password, _ = accounts
+    with SessionLocal.begin() as db:
+        profile = RoleProfile(
+            name="delete-role-" + secrets.token_hex(8),
+            base_role="operator",
+            permissions=["stations.read"],
+        )
+        db.add(profile)
+        db.flush()
+        pid = profile.id
+        target = db.scalar(select(User).where(User.username == names[0]))
+        uid, previous = target.id, target.role_profile_id
+        target.role_profile_id = pid
+    reg, headers = login(staff[0][0], password)
+    try:
+        path = f"/api/v1/roles/{pid}"
+        # Prototype nvGX7ms6t 删除: a role still linked to accounts stays.
+        linked = reg.delete(path, headers=headers, params={"version": 1})
+        assert linked.status_code == 409 and "关联账号" in linked.json()["detail"]
+        with SessionLocal.begin() as db:
+            db.get(User, uid).role_profile_id = previous
+        assert reg.delete(path, headers=headers, params={"version": 2}).status_code == 409
+        assert reg.delete(path, headers=headers).status_code == 422
+        assert reg.delete(path, headers=headers, params={"version": 1}).json() == {"ok": True}
+        with SessionLocal() as db:
+            assert db.get(RoleProfile, pid) is None
+            assert db.scalar(
+                select(func.count())
+                .select_from(Audit)
+                .where(Audit.action == "role.delete", Audit.object_id == pid)
+            )
+    finally:
+        reg.close()
+        with SessionLocal.begin() as db:
+            db.get(User, uid).role_profile_id = previous
+            db.execute(delete(Audit).where(Audit.object_id == pid, Audit.action.like("role.%")))
+            db.execute(delete(RoleProfile).where(RoleProfile.id == pid))

@@ -359,19 +359,16 @@ export function AlertNotifications({
             </p>
           )}
           {contactLoading && <p role="status">正在读取接收人…</p>}
+          {/* Prototype Eey5nrtxa: the recipient editor opens beside the table. */}
+          <div className={`recipient-layout${recipient ? " with-side" : ""}`}>
+          <div className="recipient-main">
           {contacts && !contactLoading && !contactError && (
             <>
               <div className="table-wrap">
                 <table className="alert-recipient-table">
                   <thead>
                     <tr>
-                      {[
-                        "姓名",
-                        "手机号",
-                        "接收类型",
-                        "启用 / 版本",
-                        "操作",
-                      ].map((label) => (
+                      {["姓名", "手机号", "接收类型", "操作"].map((label) => (
                         <th key={label}>{label}</th>
                       ))}
                     </tr>
@@ -379,15 +376,15 @@ export function AlertNotifications({
                   <tbody>
                     {contacts.items.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.name}</td>
+                        <td>
+                          {row.name}
+                          {!row.enabled && <small className="muted">（已停用）</small>}
+                        </td>
                         <td>{row.masked_phone}</td>
                         <td>
                           {row.categories
                             .map((category) => labels[category] ?? category)
                             .join("、")}
-                        </td>
-                        <td>
-                          {row.enabled ? "启用" : "停用"} / V{row.version}
                         </td>
                         <td>
                           <button
@@ -439,9 +436,10 @@ export function AlertNotifications({
               </div>
             </>
           )}
+          </div>
           {recipient && (
             <form
-              className="notification-editor"
+              className="notification-editor inspection-side recipient-side"
               aria-label="告警接收人表单"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -449,11 +447,7 @@ export function AlertNotifications({
               }}
             >
               <fieldset disabled={busy}>
-                <legend>
-                  {recipient.id
-                    ? `修改接收人 · V${recipient.version}`
-                    : "新增接收人"}
-                </legend>
+                <legend>{recipient.id ? "修改接收人" : "新增接收人"}</legend>
                 <div className="notification-fields">
                   <label>
                     姓名
@@ -483,6 +477,7 @@ export function AlertNotifications({
                     />
                   </label>
                 </div>
+                <span className="recipient-label">接收类型</span>
                 <div className="notification-category-choices">
                   {preferences?.items.map((row) => (
                     <label key={row.category}>
@@ -529,6 +524,7 @@ export function AlertNotifications({
               </fieldset>
             </form>
           )}
+          </div>
           <div className="panel-title">
             <div>
               <h3>通知路由与短信模拟回执</h3>

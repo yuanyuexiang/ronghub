@@ -13,6 +13,7 @@ from app.models import (
     Station,
     SubsidyAction,
     SubsidyClaim,
+    SubsidyDeviceAdjustment,
     SubsidyPolicy,
 )
 from app.scopes import records as scoped_records
@@ -137,7 +138,7 @@ def claim_access(db, user, cid, lock=False):
     return c
 
 
-def act(db, user, cid, action, version, comment, delta=Decimal(0)):
+def act(db, user, cid, action, version, comment, delta=Decimal(0), *, device_amounts=None):
     demo_only()
     from app import subsidy_device_execution as device
 
@@ -190,6 +191,20 @@ def act(db, user, cid, action, version, comment, delta=Decimal(0)):
             if c.status != "submitted":
                 raise HTTPException(409, "仅待审核申请可处理")
             if action == "adjust":
+                if device_amounts is not None:
+                    from app import subsidy_device_summary as summary
+
+                    if device_station is None:
+                        raise HTTPException(422, "仅设备核算申请可逐台调整实际补贴")
+                    current = summary.actuals(db, c)
+                    if not device_amounts or set(device_amounts) - set(current):
+                        raise HTTPException(422, "逐台调整须指明本申请内的设备")
+                    if any(v.quantize(CENT) != v or v < 0 for v in device_amounts.values()):
+                        raise HTTPException(422, "设备实际补贴须为不小于零、精确到分的金额")
+                    delta = sum(
+                        (device_amounts[code] - current[code] for code in device_amounts),
+                        Decimal(0),
+                    )
                 if (
                     not delta.is_finite()
                     or delta.quantize(CENT) != delta
@@ -207,16 +222,23 @@ def act(db, user, cid, action, version, comment, delta=Decimal(0)):
         db.execute(delete(EnergyAllocation).where(EnergyAllocation.claim_id == c.id))
         device.release(db, c)
     c.version += 1
-    db.add(
-        SubsidyAction(
-            transition_snapshot={"before": before, "after": state(c)},
-            claim_id=c.id,
-            actor_id=user.id,
-            action=action,
-            comment=comment,
-            delta=delta if action == "adjust" else Decimal(0),
-        )
+    record = SubsidyAction(
+        transition_snapshot={"before": before, "after": state(c)},
+        claim_id=c.id,
+        actor_id=user.id,
+        action=action,
+        comment=comment,
+        delta=delta if action == "adjust" else Decimal(0),
     )
+    db.add(record)
+    if action == "adjust" and device_amounts:
+        db.flush()
+        for code, amount in device_amounts.items():
+            db.add(
+                SubsidyDeviceAdjustment(
+                    claim_id=c.id, action_id=record.id, equipment_code=code, amount=amount
+                )
+            )
     transition(db, user, "subsidy." + action, c.id, before, state(c), "subsidy_claim")
     return c
 

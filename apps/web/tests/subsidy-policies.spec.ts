@@ -232,6 +232,25 @@ test("rule settings form saves the current rules as the next version of the same
   const latest = Math.max(
     ...policies.filter((p) => p.code === current.code).map((p) => p.version),
   );
+  // 补贴功能启停控制: stopping asks first; the request is checked without a global write.
+  let availability: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/subsidy/policies/*/availability", async (route) => {
+    availability = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ...current, enabled: false, is_demo: true }),
+    });
+  });
+  const power = form.getByRole("switch", { name: "补贴功能启用", exact: true });
+  if ((await power.getAttribute("aria-checked")) === "true") {
+    await power.click();
+    const stop = page.getByRole("alertdialog", { name: "停用补贴功能", exact: true });
+    await expect(stop).toContainText("已提交的申请不受影响");
+    await stop.getByRole("button", { name: "确认停用", exact: true }).click();
+    await expect(stop).toHaveCount(0);
+    expect(availability).toEqual({ enabled: false });
+  }
   expect(body).toMatchObject({
     code: current.code,
     version: latest + 1,

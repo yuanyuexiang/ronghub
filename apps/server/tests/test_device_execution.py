@@ -243,6 +243,40 @@ def test_end_to_end_frozen_device_money_materials_review_and_released_allocation
         reg = db.scalar(select(User).where(User.username == staff[0][0]))
         claim = db.get(SubsidyClaim, cid)
         subsidy.act(db, reg, cid, "adjust", claim.version, "manual difference", Decimal(".01"))
+    # Prototype agcD3RUmq: per-device actual amounts move the claim by their difference.
+    from app.subsidy_device_summary import actuals, summarize
+
+    with pytest.raises(HTTPException) as unknown, SessionLocal.begin() as db:
+        reg = db.scalar(select(User).where(User.username == staff[0][0]))
+        claim = db.get(SubsidyClaim, cid)
+        subsidy.act(
+            db, reg, cid, "adjust", claim.version, "no such device", device_amounts={"nope": 1}
+        )
+    assert unknown.value.status_code == 422
+    with SessionLocal.begin() as db:
+        reg = db.scalar(select(User).where(User.username == staff[0][0]))
+        claim = db.get(SubsidyClaim, cid)
+        current = actuals(db, claim)
+        code = next(iter(current))
+        subsidy.act(
+            db,
+            reg,
+            cid,
+            "adjust",
+            claim.version,
+            "device actual",
+            device_amounts={code: current[code] + Decimal("0.10")},
+        )
+        assert claim.adjusted_amount == Decimal("5.16")
+    with SessionLocal() as db:
+        item = next(
+            row
+            for row in summarize(db, db.get(SubsidyClaim, cid))["items"]
+            if row["equipment_code"] == code
+        )
+        assert item["adjusted"] and Decimal(item["actual_amount"]) == current[code] + Decimal(
+            "0.10"
+        )
     with SessionLocal.begin() as db:
         reg = db.scalar(select(User).where(User.username == staff[0][0]))
         claim = db.get(SubsidyClaim, cid)
@@ -251,7 +285,7 @@ def test_end_to_end_frozen_device_money_materials_review_and_released_allocation
         reg = db.scalar(select(User).where(User.username == staff[0][0]))
         claim = db.get(SubsidyClaim, cid)
         subsidy.act(db, reg, cid, "record_disbursement", claim.version, "demo status only")
-        assert claim.adjusted_amount == Decimal("5.06") and claim.status == "disbursed"
+        assert claim.adjusted_amount == Decimal("5.16") and claim.status == "disbursed"
         assert (
             db.scalar(
                 select(func.count())
@@ -274,8 +308,8 @@ def test_end_to_end_frozen_device_money_materials_review_and_released_allocation
             allocated[0].subsidies[0].adjusted_amount is None
             and allocated[0].subsidies[0].disbursed_amount is None
         )
-        assert Decimal(report.subsidies[0].adjusted_amount) == Decimal("5.06")
-        assert Decimal(report.subsidies[0].disbursed_amount) == Decimal("5.06")
+        assert Decimal(report.subsidies[0].adjusted_amount) == Decimal("5.16")
+        assert Decimal(report.subsidies[0].disbursed_amount) == Decimal("5.16")
         from app.charging_report_excel import workbook
 
         (tmp_path / "device-report.xlsx").write_bytes(workbook(report))

@@ -123,6 +123,14 @@ def test_separate_subsidy_actions_and_bounded_legacy_delegation(
             "end_date": "2026-11-30",
         }
         assert submitter.post("/api/v1/subsidy/claims", headers=sh, json=body).status_code == 403
+        # 补贴功能启停控制: a stopped policy takes no new claims.
+        toggle = f"/api/v1/subsidy/policies/{pid}/availability"
+        assert reviewer.patch(toggle, headers=vh, json={"enabled": False}).status_code == 403
+        stopped = reg.patch(toggle, headers=rh, json={"enabled": False})
+        assert stopped.status_code == 200 and stopped.json()["enabled"] is False
+        assert creator.post("/api/v1/subsidy/claims", headers=ch, json=body).status_code == 409
+        assert reg.patch(toggle, headers=rh, json={"enabled": "no"}).status_code == 422
+        assert reg.patch(toggle, headers=rh, json={"enabled": True}).json()["enabled"] is True
         r = creator.post("/api/v1/subsidy/claims", headers=ch, json=body)
         assert r.status_code == 201
         claim = r.json()

@@ -39,7 +39,10 @@ test("configured read-only role hides writes and revokes the prior session", asy
       .click();
     const profileName = fixture.name + "只读";
     await reg.getByLabel("权限角色名称").fill(profileName);
-    await reg.getByLabel("权限基础身份").selectOption("operator");
+    await reg
+      .getByRole("radiogroup", { name: "权限基础身份" })
+      .getByLabel("运营商角色", { exact: true })
+      .check();
     await reg.getByLabel("权限-applications.read", { exact: true }).check();
     await reg.getByLabel("权限-companies.read", { exact: true }).check();
     const created = reg.waitForResponse(
@@ -68,12 +71,35 @@ test("configured read-only role hides writes and revokes the prior session", asy
       has: reg.getByRole("cell", { name: profileName, exact: true }),
     });
     await expect(roleRow).toBeVisible();
+    // Prototype nvGX7ms6t: 关联账号 lists the role's accounts in a dialog.
     await roleRow
       .getByRole("button", { name: "关联账号", exact: true })
       .click();
-    await expect(reg.getByLabel("关联角色", { exact: true })).toHaveValue(
-      String(profileId),
-    );
+    const linked = reg.getByRole("dialog", { name: "关联账号", exact: true });
+    await expect(
+      linked.getByRole("cell", { name: fixture.username, exact: true }),
+    ).toBeVisible();
+    await linked.getByRole("button", { name: "关闭", exact: true }).click();
+    // A role still linked to an account cannot be deleted.
+    await roleRow
+      .getByRole("button", { name: `删除角色 ${profileName}`, exact: true })
+      .click();
+    await reg
+      .getByRole("alertdialog", { name: "删除角色", exact: true })
+      .getByRole("button", { name: "确认删除", exact: true })
+      .click();
+    await expect(reg.getByRole("alert").first()).toContainText("仍关联账号");
+    await roleRow.getByRole("button", { name: "详情", exact: true }).click();
+    await expect(
+      reg.getByRole("heading", { name: "角色详情", exact: true }),
+    ).toBeVisible();
+    await expect(reg.getByLabel("权限角色名称")).toBeDisabled();
+    await reg.getByRole("button", { name: "返回角色列表", exact: true }).click();
+    await navigateWorkspace(reg, "账号管理");
+    await reg
+      .getByLabel("关联角色", { exact: true })
+      .selectOption(String(profileId));
+    await reg.getByRole("button", { name: "查询账号", exact: true }).click();
     await expect(row).toBeVisible();
     await reg
       .getByLabel("账号类型", { exact: true })

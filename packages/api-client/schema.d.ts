@@ -2754,7 +2754,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Profile
+         * @description Prototype nvGX7ms6t 删除: only a role no account uses; history stays in the audit log.
+         */
+        delete: operations["delete_profile_api_v1_roles__profile_id__delete"];
         options?: never;
         head?: never;
         /** Edit Profile */
@@ -3513,7 +3517,7 @@ export interface paths {
         };
         /**
          * Devices
-         * @description Frozen device-day lines summed per device; the star coefficient gives 实际补贴.
+         * @description Frozen device-day lines summed per device with each device's actual amount.
          */
         get: operations["devices_api_v1_subsidy_claims__claim_id__devices_get"];
         put?: never;
@@ -3676,6 +3680,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subsidy/policies/{policy_id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Policy Availability
+         * @description 功能清单「补贴功能启停控制」: a stopped policy takes no new claims; filed ones stand.
+         */
+        patch: operations["policy_availability_api_v1_subsidy_policies__policy_id__availability_patch"];
         trace?: never;
     };
     "/api/v1/subsidy/statistics": {
@@ -4420,6 +4444,11 @@ export interface components {
         ClaimDeviceSummary: {
             /** Actual Amount */
             actual_amount: string;
+            /**
+             * Adjusted
+             * @default false
+             */
+            adjusted: boolean;
             /** Calculated Amount */
             calculated_amount: string;
             /** Days */
@@ -8010,6 +8039,11 @@ export interface components {
             dc: number;
             /** Total */
             total: number;
+        };
+        /** PolicyAvailability */
+        PolicyAvailability: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** PolicyInput */
         PolicyInput: {
@@ -11672,6 +11706,10 @@ export interface components {
              * @default 0
              */
             delta: number | string;
+            /** Device Amounts */
+            device_amounts?: {
+                [key: string]: number | string;
+            } | null;
             /** Version */
             version: number;
         };
@@ -26893,6 +26931,86 @@ export interface operations {
             };
         };
     };
+    delete_profile_api_v1_roles__profile_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     edit_profile_api_v1_roles__profile_id__patch: {
         parameters: {
             query?: never;
@@ -31584,6 +31702,88 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyPolicyResponse"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    policy_availability_api_v1_subsidy_policies__policy_id__availability_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyAvailability"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

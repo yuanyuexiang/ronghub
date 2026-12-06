@@ -881,11 +881,10 @@ test("published notice reaches the enterprise and scoped energy statistics expor
     await expect(
       reg.getByText("企业核查已完成", { exact: true }),
     ).toBeVisible();
-    await expect(
-      reg.getByText("回复联系人：张先生 · 联系方式：0591-12345678", {
-        exact: true,
-      }),
-    ).toBeVisible();
+    // Prototype hSzUzWW1H 回复内容: 回复联系人, 回复联系方式, 回复时间, 回复内容.
+    const answer = reg.locator(".notice-reply").filter({ hasText: "企业核查已完成" });
+    await expect(answer.locator(".reply-facts")).toContainText("张先生");
+    await expect(answer.locator(".reply-facts")).toContainText("0591-12345678");
     const replyImage = reg.getByRole("img", {
       name: "回复图片：inspection.png",
       exact: true,

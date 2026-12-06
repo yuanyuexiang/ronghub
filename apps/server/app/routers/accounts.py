@@ -19,6 +19,7 @@ from app.account_contracts import (
 )
 from app.authorization import BASE, LABELS, normalize_grants, permissions, require
 from app.config import settings
+from app.contracts import OkResponse
 from app.dependencies import DB, Actor, SnapshotActor, passwords
 from app.models import (
     Audit,
@@ -287,6 +288,28 @@ def edit_profile(profile_id: int, body: ProfileEdit, user: Actor, db: DB):
         db.rollback()
         raise HTTPException(409, "角色名称已存在") from e
     return result
+
+
+@router.delete("/api/v1/roles/{profile_id}", response_model=OkResponse)
+def delete_profile(profile_id: int, user: Actor, db: DB, version: int = Query(ge=1, le=2147483647)):
+    """Prototype nvGX7ms6t 删除: only a role no account uses; history stays in the audit log."""
+    demo_only()
+    mutation_admin(user, db, "roles.manage")
+    p = db.scalar(select(RoleProfile).where(RoleProfile.id == profile_id).with_for_update())
+    if not p:
+        raise HTTPException(404, "角色不存在")
+    if p.id == user.role_profile_id:
+        raise HTTPException(403, "不能删除自身当前使用的角色")
+    if not set(p.permissions).issubset(permissions(db, user)):
+        raise HTTPException(403, "不能维护超出自身权限的角色")
+    if p.version != version:
+        raise HTTPException(409, "角色已更新，请刷新")
+    if db.scalar(select(User.id).where(User.role_profile_id == p.id).limit(1)):
+        raise HTTPException(409, "该角色仍关联账号，请先调整这些账号的角色")
+    audit(db, user, "role.delete", p.id, profile_output(p), None)
+    db.delete(p)
+    db.commit()
+    return {"ok": True}
 
 
 def account_output(db, u):

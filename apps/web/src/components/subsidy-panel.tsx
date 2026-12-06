@@ -32,7 +32,7 @@ import {
   QueuePagination,
 } from "./business-queue";
 import { subsidyApi } from "../lib/business-api";
-import type { ApiSchemas } from "../lib/typed-api";
+import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
 import { StationPicker } from "./station-picker";
 import { RowLink } from "./list-kit";
@@ -242,13 +242,26 @@ export function SubsidyPanel({
     result: "approve" | "reject" | null,
     actual: string,
     note: string,
+    deviceAmounts?: Record<string, string>,
   ) {
     if (!detail) return false;
     const current = detail;
     let done = false;
     await run(async () => {
       let version = current.version;
-      const delta = cents(actual || current.adjusted_amount) - cents(current.adjusted_amount);
+      if (deviceAmounts) {
+        const adjusted = await api.action(current.id, {
+          action: "adjust",
+          version,
+          comment: note,
+          delta: "0.00",
+          device_amounts: deviceAmounts,
+        });
+        version = adjusted.version;
+      }
+      const delta = deviceAmounts
+        ? BigInt(0)
+        : cents(actual || current.adjusted_amount) - cents(current.adjusted_amount);
       if (canAdjust && result !== "reject" && delta !== BigInt(0)) {
         const adjusted = await api.action(current.id, {
           action: "adjust",
@@ -334,6 +347,23 @@ export function SubsidyPanel({
               let ok = false;
               await run(async () => {
                 await api.policy(body);
+                await load();
+                ok = true;
+              });
+              return ok;
+            }}
+            onToggle={async (policy, enabled) => {
+              let ok = false;
+              await run(async () => {
+                const { data, error } = await typedApi.PATCH(
+                  "/api/v1/subsidy/policies/{policy_id}/availability",
+                  {
+                    headers: { "x-csrf-token": csrf },
+                    params: { path: { policy_id: policy.id } },
+                    body: { enabled },
+                  },
+                );
+                if (!data) throw new Error(apiError(error, "补贴功能启停失败"));
                 await load();
                 ok = true;
               });

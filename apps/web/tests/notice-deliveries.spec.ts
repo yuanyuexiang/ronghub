@@ -71,6 +71,8 @@ test("multi-company notice creates independent records and isolates enterprise r
     });
     await row.getByRole("button", { name: "详情", exact: true }).click();
     await reg.getByRole("button", { name: "发布内容", exact: true }).click();
+    // Per-company delivery records stay one click away under 推送记录.
+    await reg.getByText(/^推送记录（\d+）$/).click();
     await expect(
       reg.getByRole("heading", { name: "逐企业站内记录", exact: true }),
     ).toBeVisible();
