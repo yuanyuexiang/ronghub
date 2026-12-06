@@ -7,9 +7,11 @@ import { LoginCaptcha } from "./login-captcha";
 
 // Prototype HfCrDIMuhD: one-page operator registration; the account is issued on approval.
 type Kind = "business_license" | "other_materials";
-const slots: { kind: Kind; title: string; hint: string; label: string }[] = [
+// The business flow requires the licence (营业执照); other materials stay optional.
+const slots: { kind: Kind; title: string; hint: string; label: string; required?: boolean }[] = [
   {
     kind: "business_license",
+    required: true,
     title: "营业执照",
     hint: "营业执照",
     label: "上传营业执照",
@@ -129,8 +131,8 @@ export function OperatorRegistration() {
 
   async function submit() {
     if (!captcha) return;
-    if (!files.business_license.length && !files.other_materials.length) {
-      setError("请上传营业执照或其他资质材料");
+    if (!files.business_license.length) {
+      setError("请上传营业执照");
       return;
     }
     setBusy(true);
@@ -327,7 +329,9 @@ export function OperatorRegistration() {
               <div className="register-materials">
                 {slots.map((slot) => (
                   <div className="register-material" key={slot.kind}>
-                    <strong>{slot.title}</strong>
+                    <strong className={slot.required ? "required" : undefined}>
+                      {slot.title}
+                    </strong>
                     <small>{slot.hint}</small>
                     {files[slot.kind].map((file, index) => (
                       <span className="register-file" key={file.name + index}>

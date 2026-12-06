@@ -117,7 +117,11 @@ def counts(pid):
         )
 
 
-def test_annual_submit_creates_independent_frozen_claims_and_retry_receipt(annual_data, accounts):
+def test_annual_submit_creates_independent_frozen_claims_and_retry_receipt(
+    annual_data, accounts, monkeypatch
+):
+    # A year that has fully ended is claimed as a whole.
+    monkeypatch.setattr(annual, "beijing_today", lambda: date(2027, 1, 5))
     client = login(accounts[0][0], accounts[1])
     payload = body(annual_data)
     first = post(client, payload)
@@ -387,3 +391,38 @@ def test_opposite_station_order_competing_new_requests_cannot_double_allocate(
     assert len(list(Path(settings.storage_path).iterdir())) == 2
     for client in clients:
         client.close()
+
+
+def test_current_year_claims_ended_days_and_a_later_claim_continues(
+    annual_data, accounts, monkeypatch
+):
+    _, (first, second), _ = annual_data
+    client = login(accounts[0][0], accounts[1])
+    monkeypatch.setattr(annual, "beijing_today", lambda: date(2026, 11, 2))
+    created = post(client, body(annual_data))
+    assert created.status_code == 201, created.text
+    claims = {c["station_id"]: c for c in created.json()["receipt"]["items"]}
+    assert all(c["start_date"] == "2026-01-01" for c in claims.values())
+    assert all(c["end_date"] == "2026-11-01" for c in claims.values())
+    assert claims[first]["total_kwh"] == "10.050000"
+
+    # Later in the year the remaining ended days stay claimable, starting after the last claim.
+    monkeypatch.setattr(annual, "beijing_today", lambda: date(2026, 11, 10))
+    later = post(client, body(annual_data, station_ids=[first]))
+    assert later.status_code == 201, later.text
+    item = later.json()["receipt"]["items"][0]
+    assert (item["start_date"], item["end_date"]) == ("2026-11-02", "2026-11-09")
+    assert item["total_kwh"] == "20.050000"
+
+    # A station with nothing left in its window is named in the refusal.
+    empty = post(client, body(annual_data, station_ids=[second]))
+    assert empty.status_code == 409
+    assert empty.json()["detail"].startswith("场站「第二个年度场站」：")
+
+    picker = client.get(
+        "/api/v1/subsidy/annual-stations", params={"application_year": 2026, "page_size": 100}
+    ).json()["items"]
+    marks = {row["id"]: row for row in picker}
+    assert not marks[first]["selectable"] and "已申报" in marks[first]["unavailable_reason"]
+    assert marks[second]["selectable"]
+    client.close()

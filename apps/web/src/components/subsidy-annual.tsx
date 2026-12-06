@@ -62,7 +62,8 @@ export function SubsidyAnnual({
       .GET("/api/v1/subsidy/annual-stations", {
         signal: controller.signal,
         cache: "no-store",
-        params: { query: { ...query, page_size: 10 } },
+        // With a year chosen, stations whose ended days of that year are all claimed are marked.
+        params: { query: { ...query, page_size: 10, application_year: year ?? undefined } },
       })
       .then(({ data, error }) => {
         if (controller.signal.aborted) return;
@@ -84,7 +85,7 @@ export function SubsidyAnnual({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [query, revision]);
+  }, [query, revision, year]);
   useEffect(() => {
     onBusy(!!intent || sending);
   }, [intent, sending, onBusy]);

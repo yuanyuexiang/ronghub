@@ -3,7 +3,7 @@
 import hashlib
 import json
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Literal
@@ -27,6 +27,7 @@ from app.models import (
     Station,
     SubsidyAnnualBatch,
     SubsidyAttachment,
+    SubsidyClaim,
 )
 from app.reporting import SnapshotDB
 from app.scopes import station_scope
@@ -41,6 +42,49 @@ IntId = Annotated[int, Field(strict=True, ge=1, le=2147483647)]
 
 def current_year():
     return datetime.now(ZoneInfo("Asia/Shanghai")).year
+
+
+def beijing_today():
+    return datetime.now(ZoneInfo("Asia/Shanghai")).date()
+
+
+# Withdrawn and rejected claims released their energy and no longer cover any days.
+RELEASED_CLAIM = ("withdrawn", "rejected")
+
+
+def latest_claimed_days(db, station_ids, year):
+    """Last day already covered by each station's open or settled claim in the given year."""
+    if not station_ids:
+        return {}
+    rows = db.execute(
+        select(SubsidyClaim.station_id, func.max(SubsidyClaim.end_date))
+        .where(
+            SubsidyClaim.station_id.in_(station_ids),
+            SubsidyClaim.status.notin_(RELEASED_CLAIM),
+            SubsidyClaim.start_date <= date(year, 12, 31),
+            SubsidyClaim.end_date >= date(year, 1, 1),
+        )
+        .group_by(SubsidyClaim.station_id)
+    )
+    return dict(rows.all())
+
+
+def claim_window(year, latest):
+    """Annual claims only cover days that have ended (Beijing time). A further claim in the same
+    year continues from the day after the station's latest claimed day, so energy recorded later
+    in the year stays claimable instead of being locked by a whole-year period."""
+    start = date(year, 1, 1)
+    if latest is not None:
+        start = max(start, latest + timedelta(days=1))
+    return start, min(date(year, 12, 31), beijing_today() - timedelta(days=1))
+
+
+def window_gap(year, start, end):
+    if start <= end:
+        return None
+    if start > date(year, 1, 1):
+        return f"{year}年度截至{end.isoformat()}的电量已申报"
+    return f"{year}年度暂无已结束的可申报日期"
 
 
 class SubsidyAnnualInput(BaseModel):
@@ -82,6 +126,7 @@ def stations(
     district: str = Query("", max_length=80),
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
+    application_year: int | None = Query(None, ge=2000, le=9998),
 ):
     if user.role != "operator":
         raise HTTPException(403, "仅所属运营商可选择申报场站")
@@ -112,7 +157,14 @@ def stations(
     if district.strip():
         stmt = stmt.where(Station.district == district.strip())
     count = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = db.execute(stmt.order_by(Station.id).offset((page - 1) * page_size).limit(page_size))
+    rows = list(
+        db.execute(stmt.order_by(Station.id).offset((page - 1) * page_size).limit(page_size))
+    )
+    claimed = (
+        latest_claimed_days(db, [row[0].id for row in rows], application_year)
+        if application_year is not None and application_year <= current_year()
+        else {}
+    )
     items = []
     for station, terminals, power, connector_count in rows:
         reason = (
@@ -122,6 +174,11 @@ def stations(
             if station.status != "operating"
             else None
         )
+        if reason is None and application_year is not None:
+            reason = window_gap(
+                application_year,
+                *claim_window(application_year, claimed.get(station.id)),
+            )
         items.append(
             {
                 "id": station.id,
@@ -158,6 +215,7 @@ def ensure_stations(db, user, ids):
     )
     if len(rows) != len(ids):
         raise HTTPException(404, "部分场站不存在或不可访问")
+    names = {station.id: station.name for station in rows}
     terminals = dict(
         db.execute(
             select(Equipment.station_id, func.count())
@@ -167,9 +225,10 @@ def ensure_stations(db, user, ids):
     )
     for station in rows:
         if station.status != "operating":
-            raise HTTPException(409, "所选场站未满足当前演示已投运条件")
+            raise HTTPException(409, f"场站「{station.name}」未满足当前演示已投运条件")
         if not terminals.get(station.id):
-            raise HTTPException(409, "所选场站无终端，不能申报")
+            raise HTTPException(409, f"场站「{station.name}」无终端，不能申报")
+    return names
 
 
 @router.post("/annual-batches", status_code=201, response_model=SubsidyAnnualResult)
@@ -235,14 +294,23 @@ def create(
             )
             db.rollback()
             return result
-        ensure_stations(db, user, normalized["station_ids"])
+        names = ensure_stations(db, user, normalized["station_ids"])
         year = payload.application_year
-        start, end = date(year, 1, 1), date(year, 12, 31)
+        claimed = latest_claimed_days(db, normalized["station_ids"], year)
         claims = []
         for index, station_id in enumerate(normalized["station_ids"]):
-            claim = subsidy.create_claim(
-                db, user, station_id, payload.policy_id, start, end, payload.application_note
-            )
+            start, end = claim_window(year, claimed.get(station_id))
+            gap = window_gap(year, start, end)
+            if gap:
+                raise HTTPException(409, f"场站「{names[station_id]}」：{gap}")
+            try:
+                claim = subsidy.create_claim(
+                    db, user, station_id, payload.policy_id, start, end, payload.application_note
+                )
+            except HTTPException as error:
+                raise HTTPException(
+                    error.status_code, f"场站「{names[station_id]}」：{error.detail}"
+                ) from error
             claim.snapshot = {**claim.snapshot, "application_year": year}
             for original in material_values:
                 values = dict(original)

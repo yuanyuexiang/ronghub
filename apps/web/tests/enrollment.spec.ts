@@ -106,10 +106,11 @@ test("a credit code already under review is refused before submission", async ({
     await page.getByLabel("企业注册地址", { exact: true }).fill("演示地址");
     await page.getByLabel("联系人姓名", { exact: true }).fill("演示联系人");
     await page.getByLabel("联系人手机", { exact: true }).fill(data.phone);
-    await page.getByLabel("上传其他补充资质材料", { exact: true }).setInputFiles({
-      name: "资质.pdf",
+    // The business flow requires the business licence (营业执照).
+    await page.getByLabel("上传营业执照", { exact: true }).setInputFiles({
+      name: "营业执照.pdf",
       mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4\nOther"),
+      buffer: Buffer.from("%PDF-1.4\nLicence"),
     });
     await page.getByRole("button", { name: "提交注册申请" }).click();
     await expect(

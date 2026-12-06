@@ -115,8 +115,9 @@ def submit(
     files = [("business_license", f) for f in business_license or [] if f.filename] + [
         ("other", f) for f in other_materials or [] if f.filename
     ]
-    if not files:
-        raise HTTPException(422, "请上传营业执照或其他资质材料")
+    # Business flow G0zd1u27A: operator registration must provide the business licence.
+    if not any(kind == "business_license" for kind, _ in files):
+        raise HTTPException(422, "请上传营业执照")
     if len(files) > enrollment.MAX_FILES:
         raise HTTPException(422, f"资质材料最多{enrollment.MAX_FILES}份")
     state, r = enrollment.lookup(db, data.credit_code, lock=True)

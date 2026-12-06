@@ -135,6 +135,8 @@ def test_single_submission_creates_pending_application_without_account(registrat
         ({"contact_phone": "12345"}, None, 422),
         ({"credit_code": "short"}, None, 422),
         ({}, [], 422),
+        # Business flow G0zd1u27A requires the business licence; other materials alone fail.
+        ({}, [("other_materials", ("补充材料.pdf", PDF, "application/pdf"))], 422),
         (
             {},
             [("business_license", ("大.pdf", PDF + b"0" * (10 * 1024 * 1024), "application/pdf"))],

@@ -184,6 +184,11 @@ export function SubsidyRuleSettings({
           {saved}
         </p>
       )}
+      {current?.calculation_basis === "device_rules_pending" && (
+        <p className="notice rule-pending-note">
+          本规则已保存，但尚未用于企业补贴核算：按设备计量、故障率/离线率门槛和场站历史星级核算需要设备级数据，执行口径待确认、数据待接入。企业申报暂按可核算的政策计算，星级系数不参与。
+        </p>
+      )}
       <div className="rule-sections">
         <section className="review-block" aria-label="充电站补贴规则">
           <h3>充电站补贴规则</h3>

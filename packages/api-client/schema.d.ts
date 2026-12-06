@@ -29692,6 +29692,7 @@ export interface operations {
                 district?: string;
                 page?: number;
                 page_size?: number;
+                application_year?: number | null;
             };
             header?: never;
             path?: never;
