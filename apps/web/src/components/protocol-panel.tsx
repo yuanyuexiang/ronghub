@@ -265,7 +265,7 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
           </span>
           <button
             type="button"
-            className="outline"
+            className="outline pager-step-text"
             disabled={loading || page === 1}
             onClick={() => setPage((p) => p - 1)}
           >
@@ -273,7 +273,7 @@ export function ProtocolPanel({ onManage }: { onManage: () => void }) {
           </button>
           <button
             type="button"
-            className="outline"
+            className="outline pager-step-text"
             disabled={loading || !list || page * list.page_size >= list.total}
             onClick={() => setPage((p) => p + 1)}
           >

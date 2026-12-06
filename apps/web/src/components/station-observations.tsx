@@ -422,7 +422,7 @@ function ActionHistory({
             </small>
             <div>
               <button
-                className="outline"
+                className="outline pager-step-text"
                 aria-label="流转动作上一页"
                 disabled={busy || page <= 1}
                 onClick={() => setPage(page - 1)}
@@ -430,7 +430,7 @@ function ActionHistory({
                 上一页
               </button>
               <button
-                className="outline"
+                className="outline pager-step-text"
                 aria-label="流转动作下一页"
                 disabled={busy || page * 10 >= data.total}
                 onClick={() => setPage(page + 1)}

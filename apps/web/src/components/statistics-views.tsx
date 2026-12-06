@@ -5,6 +5,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { LineChart } from "./line-chart";
+import { BarChart } from "./bar-chart";
 import { Pager, QueryBar, TableToolbar } from "./list-kit";
 
 type Option = { id: number; name: string };
@@ -231,6 +232,15 @@ function Construction({ dimension }: { dimension: "district" | "operator" }) {
           )}
         </TableToolbar>
       )}
+      {rows.length > 0 && (
+        <BarChart
+          label={`${dimension === "district" ? "区域" : "运营商"}场站数排名（前 10）`}
+          unit="座"
+          items={[...rows]
+            .sort((a, b) => b.stations - a.stations)
+            .map((r) => ({ label: r.name, value: r.stations }))}
+        />
+      )}
       <div className="table-wrap">
         <table className="fit-table">
           <thead>
@@ -388,6 +398,27 @@ function Utilization() {
           <span className="table-toolbar-note">利用率 = 已完成充电时长 ÷（枪数 × 统计时长）；未选择的运营商、场站显示 —</span>
         </TableToolbar>
       )}
+      {rows.length > 0 && (
+        <div className="statistics-chart">
+          <LineChart
+            label="设备平均利用率走势"
+            unit="%"
+            labels={rows.map((r) => r.period)}
+            series={(
+              [
+                ["区域设备平均利用率", "district_pct"],
+                ["运营商设备平均利用率", "operator_pct"],
+                ["场站设备平均利用率", "station_pct"],
+              ] as const
+            )
+              .map(([name, key]) => ({
+                name,
+                values: rows.map((r) => (r[key] == null ? null : Number(r[key]))),
+              }))
+              .filter((series) => series.values.some((v) => v != null))}
+          />
+        </div>
+      )}
       <div className="table-wrap">
         <table className="fit-table">
           <thead>
@@ -507,6 +538,17 @@ function EnergyRanking() {
           </button>
           {data?.total_kwh != null && <span className="table-toolbar-note">区间累计充电量 {num(data.total_kwh)} 度</span>}
         </TableToolbar>
+      )}
+      {rows.length > 0 && (
+        <BarChart
+          label={`${query.dimension === "district" ? "区域" : "场站"}充电量排名（前 10）`}
+          unit="度"
+          items={rows.map((r) => ({
+            label: r.name,
+            value: r.kwh == null ? null : Number(r.kwh),
+            display: r.kwh == null ? undefined : num(r.kwh),
+          }))}
+        />
       )}
       <div className="table-wrap">
         <table className="fit-table">

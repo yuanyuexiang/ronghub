@@ -1,0 +1,201 @@
+@layer tokens, reset, base, legacy, components, patterns, pages, utilities;
+
+/* Element defaults. Element-only selectors live here so any class rule overrides them. */
+@layer base {
+  /* from globals.css */
+  * {
+    box-sizing: border-box;
+  }
+  /* from globals.css */
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-navy-800);
+    font:
+      14px/1.6 Arial,
+      "PingFang SC",
+      "Microsoft YaHei",
+      sans-serif;
+  }
+  /* from globals.css */
+  button, input {
+    font: inherit;
+  }
+  /* from globals.css */
+  button {
+    cursor: pointer;
+  }
+  /* from globals.css */
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  /* from globals.css */
+  input {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 11px;
+    color: var(--color-navy-800);
+    background: white;
+  }
+  /* from globals.css */
+  aside {
+    width: 235px;
+    background: var(--color-navy-900);
+    color: var(--color-on-primary);
+    flex-shrink: 0;
+    padding: 28px 19px;
+    position: relative;
+  }
+  /* from globals.css */
+  nav button {
+    width: 100%;
+    border: 0;
+    color: var(--color-on-dark);
+    background: none;
+    padding: 13px 15px;
+    border-radius: var(--radius-sm);
+    text-align: left;
+    margin-bottom: 6px;
+  }
+  /* from globals.css */
+  header {
+    height: 72px;
+    background: white;
+    border-bottom: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 34px;
+  }
+  /* from globals.css */
+  header > span, header > div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  /* from globals.css */
+  header > span {
+    color: var(--color-ink-500);
+  }
+  /* from globals.css */
+  header b {
+    font-size: var(--text-caption);
+  }
+  /* from globals.css */
+  header button {
+    background: none;
+    border: 0;
+    color: var(--color-ink-500);
+  }
+  /* from globals.css */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap;
+    font-size: var(--text-dense);
+  }
+  /* from globals.css */
+  th {
+    text-align: left;
+    background: var(--color-surface-subtle);
+    color: var(--color-ink-500);
+    font-weight: var(--weight-regular);
+    padding: 13px 22px;
+  }
+  /* from globals.css */
+  td {
+    padding: 22px;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  /* from globals.css */
+  td span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-caption);
+    color: var(--color-ink-500);
+    margin-top: 5px;
+  }
+  /* from globals.css */
+  em {
+    font-style: normal;
+    font-size: var(--text-caption);
+    border-radius: var(--radius-xs);
+    padding: 5px 9px;
+  }
+  /* from globals.css */
+  @media (max-width: 1023px) {
+    aside {
+      width: 190px;
+    }
+  }
+  /* from globals.css */
+  @media (max-width: 599px) {
+    aside {
+      width: 68px;
+      padding: 22px 10px;
+    }
+  }
+  /* from globals.css */
+  @media (max-width: 599px) {
+    nav {
+      margin-top: 35px;
+    }
+  }
+  /* from globals.css */
+  @media (max-width: 599px) {
+    nav button {
+      font-size: 0;
+      padding: 13px;
+    }
+  }
+  /* from globals.css */
+  @media (max-width: 599px) {
+    header {
+      padding: 0 15px;
+    }
+  }
+  /* from globals.css */
+  @media (max-width: 599px) {
+    header > span {
+      font-size: var(--text-caption);
+    }
+  }
+  /* from globals.css */
+  select {
+    font: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: white;
+    padding: 8px;
+    max-width: 220px;
+    color: var(--color-navy-800);
+  }
+  /* from civic-theme.css */
+  body {
+    background: var(--civic-canvas);
+    color: var(--civic-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* from civic-theme.css */
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+  /* from civic-theme.css */
+  button, a, input, select, textarea {
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      color 140ms ease;
+  }
+  /* from civic-theme.css */
+  @media (prefers-reduced-motion: reduce) {
+    button, a, input, select, textarea {
+      transition-duration: 0s !important;
+    }
+  }
+}

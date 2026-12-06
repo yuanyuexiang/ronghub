@@ -437,7 +437,7 @@ export function ApplicationEvidencePanel({
                 </small>
                 <div>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     aria-label="送审版本上一页"
                     disabled={page <= 1}
                     onClick={() => setPage(page - 1)}
@@ -445,7 +445,7 @@ export function ApplicationEvidencePanel({
                     上一页
                   </button>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     aria-label="送审版本下一页"
                     disabled={page * 10 >= submissions.total}
                     onClick={() => setPage(page + 1)}

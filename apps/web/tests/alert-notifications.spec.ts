@@ -216,7 +216,6 @@ test("private notification channels and recipients freeze masked simulation hist
     await expect(panel.locator(".alert-sms-table")).toContainText(
       contact.masked_phone,
     );
-    manager.once("dialog", (dialog) => dialog.accept());
     const deleting = manager.waitForResponse(
       (r) =>
         r
@@ -227,6 +226,10 @@ test("private notification channels and recipients freeze masked simulation hist
     );
     await panel
       .getByRole("button", { name: `删除接收人 ${marker}-edited`, exact: true })
+      .click();
+    await manager
+      .getByRole("alertdialog", { name: "删除接收人", exact: true })
+      .getByRole("button", { name: "删除", exact: true })
       .click();
     const deleted = await deleting;
     expect(deleted.status()).toBe(200);

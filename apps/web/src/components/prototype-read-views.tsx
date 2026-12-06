@@ -60,7 +60,7 @@ function Pages({
   return (
     <div className="publication-pagination">
       <button
-        className="outline"
+        className="outline pager-step-text"
         disabled={disabled || page <= 1}
         onClick={() => onChange(page - 1)}
       >
@@ -70,7 +70,7 @@ function Pages({
         第{page}页 · 共{total}条
       </span>
       <button
-        className="outline"
+        className="outline pager-step-text"
         disabled={disabled || page * pageSize >= total}
         onClick={() => onChange(page + 1)}
       >
@@ -572,7 +572,7 @@ export function StationRanking({
       )}
       <div className="publication-pagination">
         <button
-          className="outline"
+          className="outline pager-step-text"
           disabled={loading || page <= 1}
           onClick={() => onPage(page - 1)}
         >
@@ -582,7 +582,7 @@ export function StationRanking({
           第{page}页 · 共{data?.total ?? 0}条
         </span>
         <button
-          className="outline"
+          className="outline pager-step-text"
           disabled={loading || page * 5 >= (data?.total ?? 0)}
           onClick={() => onPage(page + 1)}
         >

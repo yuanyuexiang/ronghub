@@ -13,6 +13,9 @@ import {
   type AlertWorkspaceView,
 } from "../components/workspace-navigation";
 import { useWorkspaceRoute } from "../components/use-workspace-route";
+import { DensityToggle } from "../components/ui/density-toggle";
+import { AuthIntro } from "../components/auth-shell";
+import { DuplicateTitleMarker } from "../components/ui/duplicate-title";
 import { BusinessViewProvider } from "../components/business-view-context";
 import { DashboardOperations } from "../components/dashboard-operations";
 import { RegulatorOverview, StationSummary } from "../components/regulator-overview";
@@ -254,26 +257,7 @@ export default function Home() {
   if (!me)
     return (
       <main className="login">
-        <section className="intro">
-          <div className="brand">
-            <Zap />
-            <div>
-              充电监管平台<small>福州市</small>
-            </div>
-          </div>
-          <p className="eyebrow">FUZHOU · CHARGING SUPERVISION</p>
-          <h1>
-            充电设施全生命周期
-            <br />
-            数字化监管
-          </h1>
-          <p>
-            福州市充电监管平台
-            <br />
-            场站信息 · 运行监测 · 行业协同
-          </p>
-          <div className="intro-foot">场站接入 · 安全监管 · 行业协同</div>
-        </section>
+        <AuthIntro titleAs="h1" />
         <section className="login-form">
           <nav className="login-return-links" aria-label="登录返回导航">
             <Link href="/portal">返回门户</Link>
@@ -677,7 +661,16 @@ export default function Home() {
                   items={[...relatedActions, ...auxiliary]}
                   onNavigate={navigateWorkspace}
                 />
-                <Bell size={17} />
+                <PageRefreshButton
+                  variant="icon"
+                  scope={tab}
+                  onRefresh={async () => {
+                    setError("");
+                    await loadSummary();
+                  }}
+                />
+                <DensityToggle />
+                <Bell size={17} aria-hidden="true" className="header-bell" />
                 <b>{me.username}</b>
                 <button onClick={logout} aria-label="退出登录">
                   <LogOut size={17} />
@@ -685,14 +678,15 @@ export default function Home() {
               </div>
             </header>
             <main className="content">
+              <DuplicateTitleMarker />
               <div className="heading">
                 <h1>
                   {tab === "工作台" && me.role === "regulator"
                     ? "运营总览"
                     : pageTitle}
                 </h1>
-                <div className="workspace-page-actions">
-                  {parentView && (
+                {parentView && (
+                  <div className="workspace-page-actions">
                     <button
                       type="button"
                       className="outline"
@@ -701,15 +695,8 @@ export default function Home() {
                       <ArrowLeft size={14} aria-hidden="true" />
                       {parentView.label}
                     </button>
-                  )}
-                  <PageRefreshButton
-                    scope={tab}
-                    onRefresh={async () => {
-                      setError("");
-                      await loadSummary();
-                    }}
-                  />
-                </div>
+                  </div>
+                )}
               </div>
               {error && (
                 <p className="error" role="alert">

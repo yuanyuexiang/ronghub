@@ -385,7 +385,7 @@ export function OrderSummaryPanel() {
           )}
           <div className="action-row application-pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page <= 1}
               onClick={() =>
                 setQuery((current) => ({ ...current, page: current.page - 1 }))
@@ -397,7 +397,7 @@ export function OrderSummaryPanel() {
               汇总第{data.page}页 · 共{data.total}组
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page * data.page_size >= data.total}
               onClick={() =>
                 setQuery((current) => ({ ...current, page: current.page + 1 }))

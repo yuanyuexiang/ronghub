@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { LoginCaptcha } from "./login-captcha";
+import { AuthShell } from "./auth-shell";
 
 export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
   const [options, setOptions] = useState<ApiSchemas["SmsAuthOptions"] | null>(
@@ -118,10 +119,8 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
     }
   }
   return (
-    <main className="auth-sms">
-      <Link className="auth-sms-brand" href="/">
-        RONGHUB · 福州市充电监管平台
-      </Link>
+    <AuthShell>
+      <div className="auth-sms">
       <section className="panel">
         <div className="panel-title">
           <div>
@@ -285,6 +284,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
           </div>
         </div>
       </section>
-    </main>
+      </div>
+    </AuthShell>
   );
 }

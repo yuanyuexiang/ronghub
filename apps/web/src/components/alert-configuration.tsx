@@ -1,6 +1,7 @@
 "use client";
 import { useBusinessView } from "./business-view-context";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "./list-kit";
 import { alertLevelLabel } from "../lib/alert-labels";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
@@ -78,6 +79,7 @@ export function AlertConfiguration({
   const manage = canRules && globalScope && role === "regulator";
   const revision = usePageRefresh(),
     sequence = useRef(0);
+  const [archiving, setArchiving] = useState<Rule | null>(null);
   const [data, setData] = useState<ApiSchemas["RulePage"] | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState("");
@@ -262,6 +264,20 @@ export function AlertConfiguration({
       className="panel alert-config-panel"
       aria-label="分级与周期告警配置"
     >
+      {archiving && (
+        <ConfirmDialog
+          title="归档分级规则"
+          message="归档后配置不再生效，历史依据保留。是否继续？"
+          confirmLabel="归档"
+          busy={busy}
+          onCancel={() => setArchiving(null)}
+          onConfirm={() => {
+            const row = archiving;
+            setArchiving(null);
+            void control(row, true);
+          }}
+        />
+      )}
       <div className="panel-title">
         <div>
           <h3>分级与周期告警配置</h3>
@@ -415,14 +431,7 @@ export function AlertConfiguration({
                           <button
                             className="outline danger"
                             disabled={busy}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  "归档后配置不再生效，历史依据保留。是否继续？",
-                                )
-                              )
-                                void control(row, true);
-                            }}
+                            onClick={() => setArchiving(row)}
                           >
                             归档分级规则
                           </button>
@@ -437,7 +446,7 @@ export function AlertConfiguration({
           </div>
           <div className="alert-config-pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page <= 1}
               onClick={() => setQuery({ ...query, page: query.page - 1 })}
             >
@@ -447,7 +456,7 @@ export function AlertConfiguration({
               第{data.page}页 · 共{data.total}条
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page * data.page_size >= data.total}
               onClick={() => setQuery({ ...query, page: query.page + 1 })}
             >

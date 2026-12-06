@@ -1,0 +1,156 @@
+@layer tokens, reset, base, legacy, components, patterns, pages, utilities;
+
+/*
+ * Page-specific overrides that must beat the shared component and pattern layers.
+ * Keep each block scoped to one page or record view.
+ */
+@layer pages {
+  /* 补贴申请记录：金额列不换行、列距收窄 */
+  :where(.prototype-workspace) .subsidy-claims-table :is(th:nth-child(2), td.numeric-cell) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  :where(.prototype-workspace) .subsidy-claims-table td.numeric-cell {
+    padding-inline: 10px;
+  }
+
+  /* 待办事项·通知：手机端改为卡片列表 */
+  @media (max-width: 599px) {
+    :where(.prototype-workspace) .operator-notice-inbox
+      > .panel-title {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .operator-notice-inbox table.aligned-records {
+      display: block;
+      min-width: 0;
+    }
+    .operator-notice-inbox thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .operator-notice-inbox tbody {
+      display: block;
+    }
+    .operator-notice-inbox tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 12px 14px;
+      padding: 16px 24px;
+      border-top: 1px solid var(--civic-border);
+    }
+    :where(.prototype-workspace) .panel.operator-notice-inbox
+      > .table-wrap
+      > table
+      > tbody
+      > tr
+      > td {
+      border: 0;
+      padding: 0;
+    }
+    .operator-notice-title {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .operator-notice-state {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+    .operator-notice-mobile-label {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: var(--text-caption);
+    }
+    .operator-notice-row-action {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 360px) and (max-width: 599px) {
+    .operator-notice-inbox .application-filters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .operator-notice-inbox
+      .application-filters
+      > label:is(:first-child, :nth-child(4)) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* Sign-in pages share one shell (AuthShell): brand panel left, task right. */
+  .intro .auth-brand {
+    color: var(--color-on-primary);
+    font-size: var(--text-title);
+    letter-spacing: 1px;
+    text-decoration: none;
+  }
+  .intro .auth-brand > span {
+    display: grid;
+    gap: 2px;
+  }
+  .intro .auth-brand small {
+    color: var(--color-on-dark-muted);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+  }
+  .intro .intro-title {
+    margin: 0.4em 0 0.5em;
+    color: var(--color-on-primary);
+    font-size: 46px;
+    font-weight: var(--weight-semibold);
+    line-height: 1.5;
+    letter-spacing: 3px;
+  }
+  .auth-shell > .auth-shell-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: var(--space-10) var(--space-8);
+    background: var(--color-surface);
+  }
+  .auth-shell .auth-sms {
+    width: min(460px, 100%);
+    margin: 0;
+  }
+  .auth-shell .auth-sms > .panel {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .auth-shell .auth-sms > .panel > .panel-title {
+    padding: 0 0 var(--space-2);
+    border: 0;
+  }
+  .auth-shell .auth-sms-body {
+    padding: 0;
+  }
+  @media (max-width: 1023px) {
+    .intro .intro-title {
+      font-size: var(--text-hero);
+    }
+  }
+  @media (max-width: 599px) {
+    .auth-shell > .auth-shell-main {
+      padding: var(--space-6) var(--space-4);
+    }
+  }
+
+  /* 评审结果：缺失的总分与星级不放大、不着色（MASTER 5.8） */
+  .rating-station-grade :is(strong, b).is-missing {
+    color: var(--color-ink-500);
+    font-size: var(--text-title);
+    font-weight: var(--weight-regular);
+  }
+}

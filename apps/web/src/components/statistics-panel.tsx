@@ -145,7 +145,7 @@ export function StatisticsPanel({ role }: { role: string }) {
   const pagination = (
     <div className="publication-pagination">
       <button
-        className="outline"
+        className="outline pager-step-text"
         disabled={page <= 1}
         onClick={() => setPage(page - 1)}
       >
@@ -155,7 +155,7 @@ export function StatisticsPanel({ role }: { role: string }) {
         第{page}页 · 共{totalGroups}条
       </span>
       <button
-        className="outline"
+        className="outline pager-step-text"
         disabled={page * pageSize >= totalGroups}
         onClick={() => setPage(page + 1)}
       >

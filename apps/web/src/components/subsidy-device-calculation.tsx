@@ -299,7 +299,7 @@ export function SubsidyDeviceCalculation({
           {!data.total && <p className="empty">当前条件没有设备核算结果</p>}
           <div className="pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={page <= 1}
               onClick={() => setQuery({ ...query, page: page - 1 })}
             >
@@ -309,7 +309,7 @@ export function SubsidyDeviceCalculation({
               设备核算第{data.page}页 · 共{data.total}行
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={page * data.page_size >= data.total}
               onClick={() => setQuery({ ...query, page: page + 1 })}
             >

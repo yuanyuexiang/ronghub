@@ -1,0 +1,182 @@
+/*
+ * Design tokens — design-system/MASTER.md section 3 (direction A, confirmed 2026-12-06).
+ * Every colour, type size, space, radius, shadow and duration in the app should come from here.
+ * Contrast of the text/background pairs is checked by scripts/check-css-tokens.py.
+ */
+@layer tokens, reset, base, legacy, components, patterns, pages, utilities;
+
+@layer tokens {
+  :root {
+    /* Brand and interaction */
+    --color-navy-900: #14243a;
+    --color-navy-800: #1d3557;
+    --color-navy-700: #284873;
+    --color-primary-600: #315fd4;
+    --color-primary-700: #254bb8;
+    --color-primary-800: #1e3e9a;
+    --color-primary-200: #bacdf8;
+    --color-primary-100: #dde7fc;
+    --color-primary-50: #eff4fe;
+    --color-on-primary: #ffffff;
+
+    /* Neutrals */
+    --color-ink-900: #1a2433;
+    --color-ink-700: #3a4658;
+    --color-ink-600: #4f5d70;
+    --color-ink-500: #5f6d80;
+    --color-ink-400: #8a96a8;
+    --color-border-control: #8390a3;
+    --color-border-strong: #c5cfdc;
+    --color-border: #dde3ec;
+    --color-border-subtle: #ebeff5;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #f7f9fc;
+    --color-surface-muted: #eef2f7;
+    --color-canvas: #f3f5f9;
+
+    /* Text on navy surfaces: sidebar, auth brand panels, portal hero and footer */
+    --color-on-dark: #c5d0e0;
+    --color-on-dark-muted: #93a3ba;
+    --color-sidebar-text: var(--color-on-dark);
+    --color-sidebar-muted: var(--color-on-dark-muted);
+    --color-sidebar-active: #ffffff;
+
+    /* Status: text / tint / border / solid */
+    --color-success-fg: #13703f;
+    --color-success-bg: #e7f6ee;
+    --color-success-border: #a9ddbf;
+    --color-success-solid: #18794e;
+    --color-warning-fg: #8a5300;
+    --color-warning-bg: #fff4e0;
+    --color-warning-border: #f3cd8a;
+    --color-warning-solid: #b26b00;
+    --color-danger-fg: #b42318;
+    --color-danger-bg: #fdecea;
+    --color-danger-border: #f4b8b2;
+    --color-danger-solid: #c2362b;
+    --color-info-fg: #2850b8;
+    --color-info-bg: #eaf0fe;
+    --color-info-border: #b9cbf6;
+    --color-info-solid: #315fd4;
+    --color-neutral-fg: #4f5d70;
+    --color-neutral-bg: #eef1f5;
+    --color-neutral-border: #d3dae4;
+    --color-neutral-solid: #5f6d80;
+
+    /* Data visualisation: categorical slots, fixed order */
+    --color-series-1: #257de0;
+    --color-series-2: #f47230;
+    --color-series-3: #00b894;
+    --color-series-4: #f2a600;
+    --color-series-5: #ee7fac;
+    --color-series-6: #008a17;
+    --color-rating-star: #f2a600;
+
+    /* Typography */
+    --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC",
+      -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --text-caption: 12px;
+    --text-dense: 13px;
+    --text-body: 14px;
+    --text-title-sm: 16px;
+    --text-title: 18px;
+    --text-page: 22px;
+    --text-kpi: 26px;
+    --text-hero: 32px;
+    --leading-caption: 18px;
+    --leading-dense: 20px;
+    --leading-body: 22px;
+    --leading-title: 1.4;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+
+    /* Space (4px grid) */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+
+    /* Shape and depth */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-full: 999px;
+    --shadow-1: 0 1px 2px rgb(16 24 40 / 6%);
+    --shadow-2: 0 6px 16px rgb(16 24 40 / 10%);
+    --shadow-3: 0 16px 40px rgb(16 24 40 / 18%);
+    --z-sticky: 10;
+    --z-header: 20;
+    --z-dropdown: 100;
+    --z-sidebar-flyout: 200;
+    --z-overlay: 1000;
+    --z-toast: 1100;
+
+    /* Motion */
+    --motion-fast: 120ms ease-out;
+    --motion-base: 180ms ease-out;
+    --motion-enter: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --motion-exit: 150ms ease-in;
+
+    /* Layout */
+    --sidebar-width: 232px;
+    --header-height: 56px;
+    --control-height: 36px;
+    --control-height-sm: 32px;
+    --row-height: 44px;
+    --row-height-compact: 36px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --motion-fast: 0ms linear;
+      --motion-base: 0ms linear;
+      --motion-enter: 0ms linear;
+      --motion-exit: 0ms linear;
+    }
+  }
+
+  /*
+   * Legacy aliases. Older stylesheets reference these names; they now resolve to the tokens
+   * above so every theme layer agrees. Remove an alias once nothing references it.
+   */
+  :root {
+    --civic-navy: var(--color-navy-900);
+    --civic-primary: var(--color-primary-600);
+    --civic-primary-hover: var(--color-primary-700);
+    --civic-ink: var(--color-ink-900);
+    --civic-secondary: var(--color-ink-500);
+    --civic-canvas: var(--color-canvas);
+    --civic-surface: var(--color-surface);
+    --civic-tint: var(--color-primary-50);
+    --civic-border: var(--color-border);
+    --civic-rule: var(--color-border-subtle);
+    --civic-success: var(--color-success-solid);
+    --civic-warning: var(--color-warning-fg);
+    --civic-danger: var(--color-danger-fg);
+    --civic-radius: var(--radius-md);
+    --civic-shadow: var(--shadow-1);
+    --workspace-blue: var(--color-navy-900);
+    --workspace-accent: var(--color-primary-600);
+    --control-border: var(--color-border-control);
+    --control-hover: var(--color-ink-500);
+    --control-muted: var(--color-ink-500);
+    --control-radius: var(--radius-sm);
+    --panel-content-inset: var(--space-6);
+    /* Names used without ever being defined before 2026-12-06. */
+    --muted: var(--color-ink-500);
+    --brand: var(--color-primary-600);
+    --line: var(--color-border);
+    --border: var(--color-border);
+    --surface-soft: var(--color-surface-subtle);
+    --text-secondary: var(--color-ink-600);
+    --text-muted: var(--color-ink-500);
+    --panel-padding: var(--space-5);
+  }
+}

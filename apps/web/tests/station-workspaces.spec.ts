@@ -363,6 +363,6 @@ test("association directory applies access, rating and pagination as independent
   );
   await page.getByLabel("每页条数").selectOption("40");
   expect((await resized).status()).toBe(200);
-  await page.getByRole("button", { name: "隐藏", exact: true }).click();
+  await page.getByRole("button", { name: "收起", exact: true }).click();
   await expect(page.getByLabel("接入状态筛选")).toBeHidden();
 });

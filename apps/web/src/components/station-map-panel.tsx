@@ -478,7 +478,7 @@ export function StationMapPanel({
             aria-expanded={filtersVisible}
             onClick={() => setFiltersVisible((visible) => !visible)}
           >
-            {filtersVisible ? "隐藏筛选" : "展开筛选"}
+            {filtersVisible ? "收起筛选" : "展开筛选"}
           </button>
           <button
             className="primary"
@@ -844,7 +844,7 @@ export function StationMapPanel({
                 )}
                 <div className="action-row">
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     aria-label="地图列表上一页"
                     disabled={page <= 1 || loading}
                     onClick={() => setPage((p) => p - 1)}
@@ -852,7 +852,7 @@ export function StationMapPanel({
                     上一页
                   </button>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     aria-label="地图列表下一页"
                     disabled={page * 20 >= total || loading}
                     onClick={() => setPage((p) => p + 1)}

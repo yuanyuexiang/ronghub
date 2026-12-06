@@ -186,7 +186,7 @@ test("three roles use scoped map, clustering, filters and unlocated station deta
     await assoc.getByRole("combobox", { name: "运营状态", exact: true }).click();
     await states.getByRole("button", { name: "清空已选", exact: true }).click();
     await assoc.keyboard.press("Escape");
-    await assoc.getByRole("button", { name: "隐藏筛选" }).click();
+    await assoc.getByRole("button", { name: "收起筛选" }).click();
     await expect(
       assoc.getByRole("combobox", { name: "归属地区", exact: true }),
     ).toBeHidden();

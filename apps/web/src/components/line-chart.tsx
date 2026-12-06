@@ -1,5 +1,6 @@
 "use client";
 
+import { Inbox } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Categorical slots 1–3 of the validated reference palette (light mode). */
@@ -76,7 +77,7 @@ export function LineChart({
           ))}
         </div>
       )}
-      <div className="line-chart-plot" ref={box}>
+      <div className="line-chart-plot" ref={box} hidden={empty}>
         <svg
           ref={svg}
           viewBox={`0 0 ${width} ${height}`}
@@ -99,7 +100,7 @@ export function LineChart({
                 x2={width - pad.right}
                 y1={y(t)}
                 y2={y(t)}
-                stroke="#eef1f6"
+                style={{ stroke: "var(--color-border-subtle)" }}
                 strokeWidth={1}
               />
               <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" className="axis">
@@ -118,7 +119,7 @@ export function LineChart({
               x2={x(hover)}
               y1={pad.top}
               y2={pad.top + plotH}
-              stroke="#c5cedb"
+              style={{ stroke: "var(--color-border-strong)" }}
               strokeDasharray="3 3"
             />
           )}
@@ -146,7 +147,7 @@ export function LineChart({
                       cy={y(v)}
                       r={hover === i ? 5 : 4}
                       fill={color}
-                      stroke="#fff"
+                      style={{ stroke: "var(--color-surface)" }}
                       strokeWidth={2}
                     />
                   ),
@@ -155,7 +156,6 @@ export function LineChart({
             );
           })}
         </svg>
-        {empty && <p className="line-chart-empty">暂无数据</p>}
         {hover !== null && !empty && (
           <div
             className="line-chart-tip"
@@ -172,6 +172,12 @@ export function LineChart({
           </div>
         )}
       </div>
+      {empty && (
+        <div className="chart-empty line-chart-empty">
+          <Inbox size={28} strokeWidth={1.5} aria-hidden="true" />
+          <p>暂无数据</p>
+        </div>
+      )}
       <table className="sr-only">
         <caption>{label}</caption>
         <thead>

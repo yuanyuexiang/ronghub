@@ -352,7 +352,7 @@ export function SingleRuntimePanel() {
           )}
           <div className="action-row application-pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page <= 1}
               onClick={() =>
                 setQuery((current) =>
@@ -366,7 +366,7 @@ export function SingleRuntimePanel() {
               运行记录第{data.page}页 · 共{data.total}个区间
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page * data.page_size >= data.total}
               onClick={() =>
                 setQuery((current) =>

@@ -57,7 +57,7 @@ test("prototype module navigation connects map and alert views without losing fi
   await expect(
     page.getByRole("combobox", { name: "站点类型", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "隐藏筛选", exact: true }).click();
+  await page.getByRole("button", { name: "收起筛选", exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "站点类型", exact: true }),
   ).toBeHidden();

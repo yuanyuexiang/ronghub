@@ -1,6 +1,7 @@
 "use client";
 import { requestKey } from "../lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "./list-kit";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
@@ -30,6 +31,7 @@ export function ConfiguredObservations({
 }) {
   const canWrite = useCapability("alerts.samples") && role === "regulator",
     revision = usePageRefresh();
+  const [ending, setEnding] = useState(false);
   const [station, setStation] = useState(""),
     [rule, setRule] = useState<Rule | null>(null),
     [ruleRows, setRuleRows] = useState<Rule[]>([]),
@@ -272,6 +274,18 @@ export function ConfiguredObservations({
       className="panel configured-observations"
       aria-label="独立分级告警观测"
     >
+      {ending && (
+        <ConfirmDialog
+          title="结束原请求"
+          message="原请求可能已经完成。请先查询并核对原回执；确认结束重试并重新填报？"
+          onCancel={() => setEnding(false)}
+          onConfirm={() => {
+            setEnding(false);
+            setPending(null);
+            setError("");
+          }}
+        />
+      )}
       <div className="panel-title">
         <div>
           <h3>独立分级告警观测</h3>
@@ -342,7 +356,7 @@ export function ConfiguredObservations({
           </div>
           <div className="action-row">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={ruleQuery.page <= 1}
               onClick={() =>
                 setRuleQuery({ ...ruleQuery, page: ruleQuery.page - 1 })
@@ -354,7 +368,7 @@ export function ConfiguredObservations({
               {ruleQuery.page}页 / {ruleTotal}条
             </small>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={ruleQuery.page * 20 >= ruleTotal}
               onClick={() =>
                 setRuleQuery({ ...ruleQuery, page: ruleQuery.page + 1 })
@@ -415,7 +429,7 @@ export function ConfiguredObservations({
                 </div>
                 <div className="action-row">
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     disabled={equipmentQuery.page <= 1}
                     onClick={() =>
                       setEquipmentQuery({
@@ -430,7 +444,7 @@ export function ConfiguredObservations({
                     {equipmentQuery.page}页 / {equipmentTotal}条
                   </small>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     disabled={equipmentQuery.page * 20 >= equipmentTotal}
                     onClick={() =>
                       setEquipmentQuery({
@@ -548,16 +562,7 @@ export function ConfiguredObservations({
         <button
           className="outline"
           disabled={busy}
-          onClick={() => {
-            if (
-              window.confirm(
-                "原请求可能已经完成。请先查询并核对原回执；确认结束重试并重新填报？",
-              )
-            ) {
-              setPending(null);
-              setError("");
-            }
-          }}
+          onClick={() => setEnding(true)}
         >
           结束原请求并重新核对
         </button>
@@ -684,7 +689,7 @@ export function ConfiguredObservations({
           </div>
           <div className="configured-observations-actions">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={query.page <= 1}
               onClick={() => setQuery({ ...query, page: query.page - 1 })}
             >
@@ -694,7 +699,7 @@ export function ConfiguredObservations({
               第{data.page}页 · 共{data.total}条
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={query.page * 20 >= data.total}
               onClick={() => setQuery({ ...query, page: query.page + 1 })}
             >

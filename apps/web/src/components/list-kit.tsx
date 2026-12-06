@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Star } from "lucide-react";
 import { typedApi } from "../lib/typed-api";
 
 /**
  * Shared list scaffolding from the customer prototype: a query bar whose first
- * row holds the prototype's fields with 隐藏 / 查询 / 重置 on the right, a
+ * row holds the prototype's fields with 展开·收起 / 查询 / 重置 on the right, a
  * toolbar of buttons above the table's left edge, and numbered pagination
  * (共 N 条 · 条/页 · 页码 · 前往 N 页).
  */
@@ -71,7 +72,7 @@ export function QueryBar({
           aria-expanded={!folded}
           onClick={() => setFolded(!folded)}
         >
-          {folded ? "展开" : "隐藏"}
+          {folded ? "展开" : "收起"}
         </button>
         <button className="primary" disabled={busy} aria-label={searchLabel}>
           查询
@@ -218,16 +219,15 @@ export function Pager({
   );
 }
 
-/** ★★★☆☆ for a rated station, — when unrated. */
+/** Five star icons for a rated station (filled up to the rating), — when unrated. */
 export function Stars({ value }: { value: number | null | undefined }) {
   if (value == null) return <span className="muted">—</span>;
   const n = Math.max(0, Math.min(5, Math.round(value)));
   return (
-    <span className="stars" aria-label={`${n}星`} title={`${n}星`}>
-      <span aria-hidden>{"★".repeat(n)}</span>
-      <span className="stars-empty" aria-hidden>
-        {"★".repeat(5 - n)}
-      </span>
+    <span className="stars star-rating" role="img" aria-label={`${n}星`} title={`${n}星`}>
+      {Array.from({ length: 5 }, (_, i) => (
+        <Star key={i} size={14} strokeWidth={1.75} aria-hidden="true" className={i < n ? "filled" : undefined} />
+      ))}
     </span>
   );
 }

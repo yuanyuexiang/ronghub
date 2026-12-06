@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Missing } from "./ui/missing";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import {
@@ -196,8 +197,10 @@ export function RatingStationResults({
                 </div>
                 <div className="rating-station-grade">
                   <span>评审总分</span>
-                  <strong>{score ?? "未留存"}</strong>
-                  <b>
+                  <strong className={score == null ? "is-missing" : undefined}>
+                    {score ?? <Missing reason="评审总分未留存" />}
+                  </strong>
+                  <b className={result?.effective_stars == null ? "is-missing" : undefined}>
                     {result?.effective_stars == null
                       ? "尚未定级"
                       : `${result.effective_stars} 星`}

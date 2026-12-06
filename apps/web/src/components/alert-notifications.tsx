@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "./list-kit";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 type Preference = ApiSchemas["PreferenceResponse"];
@@ -225,13 +226,9 @@ export function AlertNotifications({
       setBusy(false);
     }
   }
+  const [removing, setRemoving] = useState<Recipient | null>(null);
   async function remove(row: Recipient) {
-    if (
-      !window.confirm(
-        "删除后停止接收，历史模拟回执继续保留。是否删除该接收人？",
-      )
-    )
-      return;
+    setRemoving(null);
     setBusy(true);
     setWriteError("");
     try {
@@ -259,6 +256,16 @@ export function AlertNotifications({
       className="panel alert-notifications-panel"
       aria-label="告警通知配置"
     >
+      {removing && (
+        <ConfirmDialog
+          title="删除接收人"
+          message="删除后停止接收，历史模拟回执继续保留。是否删除该接收人？"
+          confirmLabel="删除"
+          busy={busy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => void remove(removing)}
+        />
+      )}
       <div className="panel-title">
         <div>
           <h3>告警通知配置</h3>
@@ -402,7 +409,7 @@ export function AlertNotifications({
                             className="outline danger"
                             disabled={busy}
                             aria-label={`删除接收人 ${row.name}`}
-                            onClick={() => remove(row)}
+                            onClick={() => setRemoving(row)}
                           >
                             删除
                           </button>
@@ -417,7 +424,7 @@ export function AlertNotifications({
               </div>
               <div className="notification-pagination">
                 <button
-                  className="outline"
+                  className="outline pager-step-text"
                   disabled={busy || query.page <= 1}
                   onClick={() => setQuery({ ...query, page: query.page - 1 })}
                 >
@@ -427,7 +434,7 @@ export function AlertNotifications({
                   第{contacts.page}页 · 共{contacts.total}人
                 </span>
                 <button
-                  className="outline"
+                  className="outline pager-step-text"
                   disabled={busy || query.page * 20 >= contacts.total}
                   onClick={() => setQuery({ ...query, page: query.page + 1 })}
                 >
@@ -672,7 +679,7 @@ export function AlertNotifications({
                   </div>
                   <div className="notification-pagination">
                     <button
-                      className="outline"
+                      className="outline pager-step-text"
                       disabled={historyQuery.page <= 1}
                       onClick={() =>
                         setHistoryQuery({
@@ -685,7 +692,7 @@ export function AlertNotifications({
                     </button>
                     <span>第{historyQuery.page}页</span>
                     <button
-                      className="outline"
+                      className="outline pager-step-text"
                       disabled={
                         historyQuery.page * 20 >=
                         Math.max(routes.total, deliveries.total)

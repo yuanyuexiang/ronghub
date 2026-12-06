@@ -4,6 +4,7 @@ import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { useEffect, useState, useRef } from "react";
+import { ConfirmDialog } from "./list-kit";
 type Task = ApiSchemas["SyncTaskItem"];
 const statuses: Record<string, string> = {
   pending: "等待执行",
@@ -24,6 +25,7 @@ const countLabels: Record<string, string> = {
 };
 export function SyncPanel({ csrf }: { csrf: string }) {
   const canWrite = useCapability("sync.write");
+  const [ending, setEnding] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]),
     [operators, setOperators] = useState<ApiSchemas["OperatorList"]["items"]>(
       [],
@@ -153,6 +155,18 @@ export function SyncPanel({ csrf }: { csrf: string }) {
   }
   return (
     <section className="panel">
+      {ending && (
+        <ConfirmDialog
+          title="结束本次重试"
+          message="原任务可能已创建，结束重试不会撤销任务。继续？"
+          onCancel={() => setEnding(false)}
+          onConfirm={() => {
+            setEnding(false);
+            remember(null);
+            setError("");
+          }}
+        />
+      )}
       <div className="panel-title">
         <div>
           <h2>数据同步任务</h2>
@@ -203,16 +217,7 @@ export function SyncPanel({ csrf }: { csrf: string }) {
             <button
               className="outline"
               disabled={busy}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "原任务可能已创建，结束重试不会撤销任务。继续？",
-                  )
-                ) {
-                  remember(null);
-                  setError("");
-                }
-              }}
+              onClick={() => setEnding(true)}
             >
               结束本次重试
             </button>

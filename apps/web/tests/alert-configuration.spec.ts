@@ -138,9 +138,12 @@ test("multi-level rule form previews exact evidence, preserves drafts, copies im
     await expect(
       firstRow.getByRole("button", { name: "启用分级规则", exact: true }),
     ).toBeEnabled();
-    manager.once("dialog", (dialog) => dialog.accept());
     await firstRow
       .getByRole("button", { name: "归档分级规则", exact: true })
+      .click();
+    await manager
+      .getByRole("alertdialog", { name: "归档分级规则", exact: true })
+      .getByRole("button", { name: "归档", exact: true })
       .click();
     await expect(row).toHaveCount(1);
     await panel.getByText("包含已归档", { exact: true }).check();

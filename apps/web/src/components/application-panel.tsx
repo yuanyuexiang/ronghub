@@ -1076,7 +1076,7 @@ export function ApplicationPanel({
           </div>
           <div className="action-row application-pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={
                 busy ||
                 materialBusy ||
@@ -1092,7 +1092,7 @@ export function ApplicationPanel({
               申请第{query.page}页 · 共{total}条
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={
                 busy ||
                 materialBusy ||

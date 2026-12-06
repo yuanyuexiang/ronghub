@@ -340,7 +340,7 @@ export function SubsidyDeviceDays() {
           )}
           <div className="pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={exporting || data.page <= 1}
               onClick={() => setApplied({ ...applied!, page: data.page - 1 })}
             >
@@ -350,7 +350,7 @@ export function SubsidyDeviceDays() {
               第{data.page}页 · 共{data.total}条设备日观测
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={exporting || data.page * data.page_size >= data.total}
               onClick={() => setApplied({ ...applied!, page: data.page + 1 })}
             >

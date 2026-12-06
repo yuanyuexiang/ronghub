@@ -1,5 +1,5 @@
 "use client";
-import { Pager, QueryBar } from "./list-kit";
+import { Pager, QueryBar, Stars } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -242,7 +242,7 @@ export function RatingPublications({
                         </small>
                       </div>
                       <div className="photo-slot" aria-hidden>
-                        {a.effective_stars ? "★".repeat(a.effective_stars) : "—"}
+                        {a.effective_stars ? <Stars value={a.effective_stars} /> : "—"}
                       </div>
                     </div>
                     <dl>

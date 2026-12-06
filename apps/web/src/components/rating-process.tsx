@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { Pager, QueryBar, TableToolbar } from "./list-kit";
+import { Pager, QueryBar, Stars, TableToolbar } from "./list-kit";
 const actions: Record<string, string> = {
   review: "人工复核",
   publish: "结果公示",
@@ -129,7 +129,7 @@ export function RatingProcess({
     else groups.push({ name: row.station_name, rows: [row] });
   }
   const stars = (value: number | null | undefined) =>
-    value == null ? "—" : value === 0 ? "0星" : `${"★".repeat(value)}`;
+    value == null ? "—" : value === 0 ? "0星" : <Stars value={value} />;
   return (
     <section className="panel rating-process-panel" aria-label="评审过程记录">
       <div className="panel-title">

@@ -181,14 +181,14 @@ export function AlertPeriodFacts() {
                     共 {data.total} 条 · 第 {query.page} 页
                   </span>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     disabled={query.page <= 1}
                     onClick={() => setQuery({ ...query, page: query.page - 1 })}
                   >
                     上一页
                   </button>
                   <button
-                    className="outline"
+                    className="outline pager-step-text"
                     disabled={query.page * data.page_size >= data.total}
                     onClick={() => setQuery({ ...query, page: query.page + 1 })}
                   >

@@ -362,7 +362,7 @@ export function RatingStandardWorkbench({
               </div>
               <div className="business-form">
                 <button
-                  className="outline"
+                  className="outline pager-step-text"
                   disabled={locked || query.page === 1}
                   onClick={() => setQuery({ ...query, page: query.page - 1 })}
                 >
@@ -372,7 +372,7 @@ export function RatingStandardWorkbench({
                   第{query.page}页 · 共{page?.total ?? 0}条
                 </span>
                 <button
-                  className="outline"
+                  className="outline pager-step-text"
                   disabled={locked || query.page * 10 >= (page?.total ?? 0)}
                   onClick={() => setQuery({ ...query, page: query.page + 1 })}
                 >

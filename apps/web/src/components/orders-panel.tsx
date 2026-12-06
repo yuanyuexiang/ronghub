@@ -301,7 +301,7 @@ export function OrdersPanel() {
           )}
           <div className="action-row application-pagination">
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page <= 1}
               onClick={() =>
                 setQuery((current) => ({ ...current, page: current.page - 1 }))
@@ -313,7 +313,7 @@ export function OrdersPanel() {
               订单第{data.page}页 · 共{data.total}条
             </span>
             <button
-              className="outline"
+              className="outline pager-step-text"
               disabled={busy || data.page * data.page_size >= data.total}
               onClick={() =>
                 setQuery((current) => ({ ...current, page: current.page + 1 }))

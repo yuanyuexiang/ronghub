@@ -483,6 +483,7 @@ export function SubsidyStatistics() {
             </div>
             <div className="subsidy-statistics-pagination">
               <button
+                className="pager-step-text"
                 type="button"
                 disabled={loading || exporting || data.page <= 1}
                 onClick={() =>
@@ -495,6 +496,7 @@ export function SubsidyStatistics() {
                 补贴统计第{data.page}页 · 共{data.total}组
               </span>
               <button
+                className="pager-step-text"
                 type="button"
                 disabled={
                   loading ||

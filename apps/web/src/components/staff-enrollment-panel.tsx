@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { LoginCaptcha } from "./login-captcha";
+import { AuthShell } from "./auth-shell";
 const roles = { regulator: "监管工作人员", association: "协会工作人员" };
 const statuses = {
   pending: "等待人工审核",
@@ -102,10 +103,8 @@ export function StaffEnrollmentPanel() {
     }
   }
   return (
-    <main className="auth-sms">
-      <Link className="auth-sms-brand" href="/">
-        RONGHUB · 福州市充电监管平台
-      </Link>
+    <AuthShell>
+      <div className="auth-sms">
       <section className="panel">
         <div className="panel-title">
           <div>
@@ -254,6 +253,7 @@ export function StaffEnrollmentPanel() {
           </div>
         </div>
       </section>
-    </main>
+      </div>
+    </AuthShell>
   );
 }

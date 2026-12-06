@@ -173,8 +173,8 @@ export function OperatorRegistration() {
         <div className="brand register-brand">
           <Zap />
           <div>
-            充电设施运营服务平台
-            <small>福州市新能源汽车充电基础设施 · 运营商端</small>
+            福州市充电监管平台
+            <small>运营商入驻注册</small>
           </div>
         </div>
         <h1>充电运营企业入驻注册</h1>

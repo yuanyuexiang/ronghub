@@ -1,0 +1,365 @@
+@layer tokens, reset, base, legacy, components, patterns, pages, utilities;
+
+/*
+ * Page patterns built from the shared components (design-system/MASTER.md 4.3, 5.2, 5.9):
+ * query bars, list toolbars, KPI tiles and empty results. Loaded after list-kit.css so these
+ * rules settle the final look of the list scaffolding.
+ */
+@layer patterns {
+  /* 5.2 Query bar: labels in an 80px right-aligned column so every row lines up. */
+  :where(.workspace main.content) .query-fields > label:not(.inline-check) {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-2);
+    line-height: 1.35;
+    text-align: right;
+    white-space: normal;
+  }
+  :where(.workspace main.content) .query-fields > label:not(.inline-check) > * {
+    min-width: 0;
+    text-align: start;
+  }
+  :where(.workspace main.content) .query-fields > label:not(.inline-check) > :is(input, select),
+  :where(.workspace main.content) .query-fields > .query-range :is(input, select) {
+    height: var(--control-height);
+  }
+  :where(.workspace main.content) .query-fields > .query-range > span.query-range-label {
+    flex: none;
+    width: 80px;
+    text-align: right;
+  }
+  :where(.workspace main.content) .query-actions button {
+    height: var(--control-height);
+  }
+
+  /* 5.1 One primary action per toolbar: later filled buttons read as secondary. */
+  :where(.workspace main.content) .table-toolbar > :is(button, a).primary ~ :is(button, a).primary {
+    border-color: var(--color-border-strong);
+    background-color: var(--color-surface);
+    color: var(--color-ink-700);
+  }
+  :where(.workspace main.content) .table-toolbar > :is(button, a).primary ~ :is(button, a).primary:not(:disabled):hover {
+    border-color: var(--color-primary-200);
+    background-color: var(--color-primary-50);
+    color: var(--color-primary-700);
+  }
+  :where(.workspace main.content) .table-toolbar > :is(button, a) {
+    height: var(--control-height-sm);
+  }
+
+  /* 5.9 KPI tiles: 13px ink label above a 26px tabular value. */
+  .regulator-overview .overview-tiles article span {
+    color: var(--color-ink-600);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-medium);
+  }
+  .regulator-overview .overview-tiles article strong {
+    color: var(--color-ink-900);
+    font-size: var(--text-kpi);
+    font-weight: var(--weight-semibold);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .regulator-overview .overview-tiles.compact article strong {
+    font-size: var(--text-title);
+  }
+
+  /* 5.13 Empty results inside cards: centred icon and reason instead of a dashed box. */
+  :where(.workspace main.content) p.empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-5);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-ink-500);
+    font-size: var(--text-body);
+    text-align: center;
+  }
+  :where(.workspace main.content) p.empty::before {
+    content: "";
+    width: 32px;
+    height: 32px;
+    background: var(--color-ink-400);
+    -webkit-mask: var(--icon-inbox) center / contain no-repeat;
+    mask: var(--icon-inbox) center / contain no-repeat;
+  }
+}
+
+@layer tokens {
+  :root {
+    /* lucide "inbox" (ISC licence), used as a mask so it takes the text colour token. */
+    --icon-inbox: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 16 12 14 15 10 15 8 12 2 12'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E");
+  }
+}
+
+@layer patterns {
+  /* 5.6 Tabs: one underline style for view switches, record sections and statistic dimensions.
+     The pressed/selected state keeps its aria-pressed semantics. */
+  :where(.workspace main.content, .station-detail-body)
+    :is(.record-tabs, .business-view-navigation, .tab-strip, .alert-category-tabs, .alert-workspace-nav, .evidence-tabs) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0 var(--space-1);
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  :where(.workspace main.content, .station-detail-body)
+    :is(.record-tabs, .business-view-navigation, .tab-strip, .alert-category-tabs, .alert-workspace-nav, .evidence-tabs)
+    > button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0 0 -1px;
+    padding: 8px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-600);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    text-align: left;
+  }
+  :where(.workspace main.content, .station-detail-body)
+    :is(.record-tabs, .business-view-navigation, .tab-strip, .alert-category-tabs, .alert-workspace-nav, .evidence-tabs)
+    > button:not(:disabled):hover {
+    border-color: transparent;
+    border-bottom-color: var(--color-border-strong);
+    background: transparent;
+    color: var(--color-primary-700);
+  }
+  :where(.workspace main.content, .station-detail-body)
+    :is(.record-tabs, .business-view-navigation, .tab-strip, .alert-category-tabs, .alert-workspace-nav, .evidence-tabs)
+    > button:is([aria-pressed="true"], [aria-selected="true"], .active) {
+    border-bottom-color: var(--color-primary-600);
+    background: transparent;
+    color: var(--color-primary-600);
+    font-weight: var(--weight-semibold);
+  }
+  /* A tab bar inside a card lines up with the card's text inset. */
+  :where(.workspace main.content)
+    .panel
+    > :is(.record-tabs, .business-view-navigation, .tab-strip, .alert-category-tabs, .evidence-tabs) {
+    margin-top: var(--space-2);
+    padding-inline: var(--panel-content-inset, 20px);
+  }
+  .alert-workspace-nav > button > strong {
+    color: inherit;
+    font-size: var(--text-body);
+    font-weight: inherit;
+  }
+  .alert-workspace-nav > button > span {
+    color: var(--color-ink-500);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-regular);
+  }
+}
+
+@layer patterns {
+  /* 5.12 Charts: ranked bars and trend lines above the detail tables. */
+  .statistics-chart,
+  .bar-chart {
+    margin: 0;
+    padding: var(--space-4) var(--panel-content-inset, 20px) var(--space-2);
+  }
+  .bar-chart > figcaption {
+    margin-bottom: var(--space-3);
+    color: var(--color-ink-700);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-semibold);
+  }
+  .bar-chart > ol {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .bar-chart li {
+    display: grid;
+    grid-template-columns: minmax(72px, 200px) minmax(0, 1fr) minmax(88px, auto);
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--text-dense);
+  }
+  .bar-chart-name {
+    overflow: hidden;
+    color: var(--color-ink-700);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar-chart-track {
+    height: 12px;
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    background: linear-gradient(to right, var(--color-border) 1px, transparent 1px);
+  }
+  .bar-chart-track > i {
+    display: block;
+    height: 100%;
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    background: var(--color-series-1);
+  }
+  .bar-chart-value {
+    color: var(--color-ink-900);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .line-chart-plot[hidden] {
+    display: none;
+  }
+  .line-chart svg text.axis {
+    fill: var(--color-ink-500);
+  }
+  .chart-empty,
+  .line-chart-empty {
+    position: static;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-5);
+    color: var(--color-ink-500);
+    font-size: var(--text-body);
+    text-align: center;
+  }
+  .chart-empty > svg {
+    color: var(--color-ink-400);
+  }
+  .chart-empty > p {
+    margin: 0;
+  }
+  @media (max-width: 599px) {
+    .bar-chart li {
+      grid-template-columns: minmax(64px, 96px) minmax(0, 1fr) auto;
+      gap: var(--space-2);
+    }
+  }
+}
+
+@layer patterns {
+  /* Phase 6: on tablets and phones the first column (the record name) stays in view while a
+     wide table scrolls sideways. */
+  @media (max-width: 1023px) {
+    :where(.prototype-workspace)
+      :is(.table-wrap, .table-scroll)
+      > table
+      > :is(thead, tbody)
+      > tr
+      > :is(th, td):first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background-color: var(--color-surface);
+      box-shadow: inset -1px 0 0 var(--color-border-subtle);
+    }
+    :where(.prototype-workspace) :is(.table-wrap, .table-scroll) > table > thead > tr > th:first-child {
+      z-index: 2;
+      background-color: var(--color-surface-subtle);
+    }
+  }
+
+  /* Pointer targets: text actions inside rows are at least 24px tall (WCAG 2.5.8). */
+  :where(.workspace main.content) :is(td, div) .row-links > button.row-link {
+    min-height: 24px;
+  }
+}
+
+@layer patterns {
+  /* Phones: query labels sit above full-width controls; date ranges get their own row. */
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .query-bar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    :where(.workspace main.content) .query-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :where(.workspace main.content) .query-fields > label:not(.inline-check) {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--space-1);
+      text-align: left;
+    }
+    :where(.workspace main.content) .query-fields > .query-range {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-column: auto;
+      row-gap: var(--space-1);
+    }
+    :where(.workspace main.content) .query-fields > .query-range > span.query-range-label {
+      grid-column: 1 / -1;
+      width: auto;
+      text-align: left;
+    }
+    :where(.workspace main.content) .query-actions {
+      justify-content: flex-end;
+    }
+  }
+}
+
+@layer patterns {
+  /* Hand-written 上一页 / 下一页 controls (kept for their accessible names) look like Pager's steps. */
+  :where(.prototype-workspace) button.pager-step-text {
+    width: auto;
+    min-height: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-ink-700);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-medium);
+  }
+  :where(.prototype-workspace) button.pager-step-text:not(:disabled):hover {
+    border-color: var(--color-primary-200);
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+  }
+  :where(.prototype-workspace) button.pager-step-text:disabled {
+    border-color: var(--color-border);
+    background: var(--color-canvas);
+    color: var(--color-ink-400);
+  }
+  :where(.prototype-workspace) :has(> button.pager-step-text) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+  }
+}
+
+@layer patterns {
+  /* 5.8 Fact lists ("字段：值") on detail and review pages: quiet labels, readable values. */
+  :where(.prototype-workspace, .modal)
+    :is(.station-facts, .review-facts, .progress-facts, .reply-facts, .account-review-facts, .record-summary-grid)
+    dt {
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-regular);
+  }
+  :where(.prototype-workspace, .modal)
+    :is(.station-facts, .review-facts, .progress-facts, .reply-facts, .account-review-facts, .record-summary-grid)
+    dd {
+    color: var(--color-ink-900);
+    font-size: var(--text-body);
+    font-weight: var(--weight-regular);
+    overflow-wrap: anywhere;
+  }
+}

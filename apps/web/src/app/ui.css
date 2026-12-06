@@ -1,0 +1,228 @@
+@layer tokens, reset, base, legacy, components, patterns, pages, utilities;
+
+/*
+ * Shared component looks from design-system/MASTER.md section 5. These rules sit in the
+ * components layer: they replace the older theme files' versions, while pattern and page
+ * rules (list-kit.css, pages.css) can still specialise them.
+ */
+@layer components {
+  /* 5.3 Tables: 40px header, 44px rows (36px in compact density), tabular numbers. */
+  :where(.prototype-workspace) table th {
+    padding-block: 9px;
+    background: var(--color-surface-subtle);
+    color: var(--color-ink-700);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-dense);
+  }
+  :where(.prototype-workspace) table td {
+    padding-block: 11px;
+    border-top: 1px solid var(--color-border-subtle);
+    line-height: var(--leading-body);
+  }
+  :where(.prototype-workspace) table > tbody > tr:hover > td {
+    background-color: var(--color-surface-subtle);
+  }
+  :root[data-density="compact"] :where(.prototype-workspace) table th {
+    padding-block: 7px;
+  }
+  :root[data-density="compact"] :where(.prototype-workspace) table td {
+    padding-block: 7px;
+  }
+  :where(.prototype-workspace) :is(td, th):is(.numeric-cell, .num, .amount) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 5.4 Status tags: dot + text on a tinted ground. The same look applies to the older
+     <em class="green|amber|red|…"> tags until each page moves to <StatusTag>. */
+  .status-tag,
+  :where(.prototype-workspace) em:is(.green, .amber, .yellow, .red, .blue, .grey) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--tag-border, var(--color-neutral-border));
+    border-radius: var(--radius-xs);
+    background: var(--tag-bg, var(--color-neutral-bg));
+    color: var(--tag-fg, var(--color-neutral-fg));
+    font-size: var(--text-caption);
+    font-style: normal;
+    font-weight: var(--weight-medium);
+    line-height: 20px;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .status-tag::before,
+  :where(.prototype-workspace) em:is(.green, .amber, .yellow, .red, .blue, .grey)::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tag-dot, var(--color-neutral-solid));
+  }
+  .status-tag[data-tone="success"],
+  :where(.prototype-workspace) em.green {
+    --tag-fg: var(--color-success-fg);
+    --tag-bg: var(--color-success-bg);
+    --tag-border: var(--color-success-border);
+    --tag-dot: var(--color-success-solid);
+  }
+  .status-tag[data-tone="warning"],
+  :where(.prototype-workspace) em:is(.amber, .yellow) {
+    --tag-fg: var(--color-warning-fg);
+    --tag-bg: var(--color-warning-bg);
+    --tag-border: var(--color-warning-border);
+    --tag-dot: var(--color-warning-solid);
+  }
+  .status-tag[data-tone="danger"],
+  :where(.prototype-workspace) em.red {
+    --tag-fg: var(--color-danger-fg);
+    --tag-bg: var(--color-danger-bg);
+    --tag-border: var(--color-danger-border);
+    --tag-dot: var(--color-danger-solid);
+  }
+  .status-tag[data-tone="info"],
+  :where(.prototype-workspace) em.blue {
+    --tag-fg: var(--color-info-fg);
+    --tag-bg: var(--color-info-bg);
+    --tag-border: var(--color-info-border);
+    --tag-dot: var(--color-info-solid);
+  }
+
+  /* 5.8 Cards: white, 1px border, 8px corners, no shadow; 16px/600 titles. */
+  :where(.prototype-workspace) .panel {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+  :where(.prototype-workspace) .panel-title :is(h2, h3) {
+    color: var(--color-ink-900);
+    font-size: var(--text-title-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1.5;
+  }
+
+  /* 5.9 KPI values: tabular figures so columns of numbers line up. */
+  :where(.prototype-workspace) :is(.metrics, .overview-tiles, .workbench-figures, .combined-kpis) strong {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 5.6 Tabs: one underline style; the selected tab is primary text with a 2px rule. */
+  :where(.workspace main.content, .station-detail-body) :is(.record-tabs, .business-view-navigation) button[aria-pressed="true"] {
+    background: transparent;
+  }
+
+  /* 5.10 Dialogs: 480 / 640 / 880 wide, body scrolls inside the viewport. */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: rgb(15 30 50 / 40%);
+  }
+  .modal-backdrop > .modal {
+    width: min(640px, 100%);
+    max-height: calc(100dvh - 96px);
+    overflow: auto;
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-3);
+    overscroll-behavior: contain;
+  }
+  .modal-backdrop > .modal.confirm-dialog {
+    width: min(480px, 100%);
+  }
+  .modal-backdrop > .modal.wide {
+    width: min(880px, 100%);
+  }
+  .modal-backdrop > .modal > h3:first-child,
+  .modal-backdrop > .modal > header h3 {
+    margin: 0 0 var(--space-4);
+    color: var(--color-ink-900);
+    font-size: var(--text-title);
+    font-weight: var(--weight-semibold);
+    text-align: left;
+  }
+  .modal-backdrop > .modal > .action-row:last-child {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+
+  /* 5.13 Empty states: icon + reason + optional next step. */
+  .empty-state {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-5);
+    color: var(--color-ink-500);
+    font-size: var(--text-body);
+    text-align: center;
+  }
+  .empty-state > svg {
+    color: var(--color-ink-400);
+  }
+  .empty-state > p {
+    margin: 0;
+  }
+
+  /* Missing values: an em dash with the reason on hover, never enlarged or bold. */
+  .missing-value {
+    color: var(--color-ink-500);
+    font-weight: var(--weight-regular);
+    cursor: help;
+  }
+
+  /* Star ratings drawn with icons (MASTER 5.13). */
+  .star-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .star-rating svg {
+    color: var(--color-border-strong);
+  }
+  .star-rating svg.filled {
+    color: var(--color-rating-star);
+    fill: currentColor;
+  }
+  .star-rating .star-rating-text {
+    margin-inline-start: 6px;
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+  }
+
+  /* Toast for successful operations (role="status"). */
+  .toast-region {
+    position: fixed;
+    top: calc(var(--header-height) + var(--space-2));
+    right: var(--space-6);
+    z-index: var(--z-toast);
+    display: grid;
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+  .toast-region > .toast {
+    pointer-events: auto;
+    max-width: 420px;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-success-solid);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-2);
+    color: var(--color-ink-700);
+    font-size: var(--text-dense);
+  }
+}
