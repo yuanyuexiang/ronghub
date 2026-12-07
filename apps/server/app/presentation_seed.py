@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import secrets
 import zipfile
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -46,6 +47,7 @@ from app.models import (
     RatingApplication,
     RatingAttachment,
     RatingStandard,
+    RoleProfile,
     RuntimeInterval,
     Station,
     StationApplication,
@@ -191,6 +193,29 @@ def put_rows(db, model, rows, *, update_energy=False, today=None):
             )
             statement = statement.on_conflict_do_nothing(index_elements=keys)
         db.execute(statement)
+
+
+def seed_rating_materials(db, application, owner, paths, *, archive=False):
+    filenames = {
+        "inspection_report": "设施检查资料说明",
+        "site_plan": "场站平面信息",
+        "service_record": "运营服务记录",
+        "safety_record": "安全管理记录",
+        "field_record": "现场核查记录",
+    }
+    for category, filename in filenames.items():
+        payload = pdf_bytes(category)
+        if archive:
+            packet = io.BytesIO()
+            with zipfile.ZipFile(packet, "w", zipfile.ZIP_DEFLATED) as output:
+                output.writestr("reference.pdf", payload)
+            payload = packet.getvalue()
+        file = material(payload, filename + (".zip" if archive else ".pdf"), paths, archive)
+        db.add(
+            RatingAttachment(
+                application_id=application.id, uploaded_by=owner.id, category=category, **file
+            )
+        )
 
 
 def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=None, day=None):
@@ -683,26 +708,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
             app = rating.create(
                 db, owner, station.id, standard.id, values, "场站服务资料已整理，请核对评审依据。"
             )
-            for category in [
-                "inspection_report",
-                "site_plan",
-                "service_record",
-                "safety_record",
-                "field_record",
-            ]:
-                filename = {
-                    "inspection_report": "设施检查资料说明.pdf",
-                    "site_plan": "场站平面信息.pdf",
-                    "service_record": "运营服务记录.pdf",
-                    "safety_record": "安全管理记录.pdf",
-                    "field_record": "现场核查记录.pdf",
-                }[category]
-                file = material(pdf_bytes(category), filename, paths)
-                db.add(
-                    RatingAttachment(
-                        application_id=app.id, uploaded_by=owner.id, category=category, **file
-                    )
-                )
+            seed_rating_materials(db, app, owner, paths)
             db.flush()
             if index % 6 != 5:
                 rating.act(db, owner, app.id, "submit", app.version, "资料提交", {})
@@ -1073,10 +1079,187 @@ def seed_rating_catalogue(db, association, *, namespace=SOURCE, day=None):
     )
 
 
+def seed_rating_review_sample(db, paths):
+    """Submit a single V2 demo application on a station with no historical rating."""
+    if not settings.demo_mode:
+        raise ValueError("Presentation seed requires DEMO_MODE=true")
+    station = db.scalar(
+        select(Station).where(
+            Station.source == SOURCE,
+            Station.external_id == "RH-019",
+            Station.location_is_demo.is_(True),
+        )
+    )
+    standard = db.scalar(
+        select(RatingStandard).where(
+            RatingStandard.code == f"SC-{SOURCE.upper()}",
+            RatingStandard.version == 2,
+            RatingStandard.is_demo.is_(True),
+        )
+    )
+    if station is None or standard is None:
+        raise ValueError("The base presentation station and V2 catalogue are required")
+    owner = db.scalar(
+        select(User).where(
+            User.username.in_(("operator_a", "operator_b")),
+            User.operator_id == station.operator_id,
+            User.role == "operator",
+            User.enabled.is_(True),
+        )
+    )
+    if owner is None:
+        raise ValueError("An enabled demo owner is required")
+    for capability in ("ratings.create", "ratings.materials", "ratings.submit"):
+        require(db, owner, capability)
+
+    lock_key = int.from_bytes(hashlib.sha256(SOURCE.encode()).digest()[:8], "big")
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key & 0x7FFFFFFFFFFFFFFF})
+    note = "新版评价标准演示申请，附场站资料及运营服务记录，已提交协会评审。"
+    existing = db.scalar(
+        select(RatingApplication)
+        .where(
+            RatingApplication.station_id == station.id,
+            RatingApplication.standard_id == standard.id,
+            RatingApplication.is_demo.is_(True),
+        )
+        .limit(1)
+    )
+    if existing is not None:
+        return {"id": existing.id, "status": existing.status, "created": False}
+
+    application = rating.create(
+        db,
+        owner,
+        station.id,
+        standard.id,
+        {
+            "safety_assessment": "91",
+            "safety_records": "87",
+            "service_assessment": "92",
+            "service_records": "89",
+            "environment_assessment": "90",
+            "environment_facilities": "86",
+        },
+        note,
+    )
+    seed_rating_materials(db, application, owner, paths, archive=True)
+    db.flush()
+    rating.act(db, owner, application.id, "submit", application.version, "提交新版指标演示资料", {})
+    return {"id": application.id, "status": application.status, "created": True}
+
+
+def seed_role_samples(db):
+    """Populate the local permissions workspace with limited example roles."""
+    from app.routers.accounts import (
+        account_output,
+        audit,
+        mutation_admin,
+        passwords,
+        profile_output,
+        validate_grant,
+    )
+
+    if not settings.demo_mode:
+        raise ValueError("Presentation seed requires DEMO_MODE=true")
+    regulator = db.scalar(select(User).where(User.username == "regulator", User.enabled.is_(True)))
+    if regulator is None:
+        raise ValueError("The enabled demo regulator is required")
+    company_id = db.scalar(
+        select(User.operator_id)
+        .join(Station, Station.operator_id == User.operator_id)
+        .where(
+            User.username == "operator_a",
+            User.role == "operator",
+            Station.source == SOURCE,
+            Station.location_is_demo.is_(True),
+        )
+        .limit(1)
+    )
+    if company_id is None:
+        raise ValueError("Run the base presentation seed before adding role samples")
+    mutation_admin(regulator, db, "roles.manage")
+    require(db, regulator, "accounts.manage")
+    examples = (
+        (
+            "演示·监管业务只读",
+            "regulator",
+            ["stations.read", "applications.read", "subsidy.read", "statistics.read"],
+        ),
+        (
+            "演示·协会星级评审",
+            "association",
+            ["stations.read", "ratings.read", "ratings.review", "statistics.read"],
+        ),
+        (
+            "演示·运营商业务只读",
+            "operator",
+            ["stations.read", "applications.read", "ratings.read", "subsidy.read"],
+        ),
+    )
+    roles = {}
+    for name, base, grants in examples:
+        profile = db.scalar(select(RoleProfile).where(RoleProfile.name == name))
+        if profile is None:
+            validate_grant(db, regulator, base, grants)
+            profile = RoleProfile(name=name, base_role=base, permissions=sorted(grants))
+            db.add(profile)
+            db.flush()
+            audit(db, regulator, "role.create", profile.id, None, profile_output(profile))
+        elif profile.base_role != base:
+            raise ValueError(f"Role already exists with another account type: {name}")
+        roles[base] = profile
+
+    username = "demo_role_operator"
+    sample = db.scalar(select(User).where(User.username == username))
+    if sample is None:
+        profile = roles["operator"]
+        if not set(profile.permissions).issubset(examples[-1][2]):
+            raise ValueError(
+                "The example operator role was changed and cannot be assigned by the seed"
+            )
+        validate_grant(db, regulator, profile.base_role, profile.permissions)
+        sample = User(
+            username=username,
+            password_hash=passwords.hash(secrets.token_urlsafe(32)),
+            must_change_password=True,
+            enabled=False,
+            role=profile.base_role,
+            role_profile_id=profile.id,
+            operator_id=company_id,
+        )
+        db.add(sample)
+        db.flush()
+        audit(
+            db,
+            regulator,
+            "account.create",
+            sample.id,
+            None,
+            {**account_output(db, sample), "reason": "停用的角色关联演示账号"},
+        )
+    elif sample.role != "operator" or sample.operator_id != company_id:
+        raise ValueError("The example username already belongs to another account")
+    return {
+        "roles": [profile_output(profile) for profile in roles.values()],
+        "sample": account_output(db, sample),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument(
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--role-samples",
+        action="store_true",
+        help="Create limited example roles and a disabled linked operator account",
+    )
+    scope.add_argument(
+        "--rating-review-sample",
+        action="store_true",
+        help="Add one submitted V2 rating to the existing presentation dataset",
+    )
+    scope.add_argument(
         "--publish-portal",
         action="store_true",
         help="Explicitly publish only this dataset's new synthetic service guides",
@@ -1089,8 +1272,10 @@ def main():
             json.dumps(
                 {
                     "namespace": SOURCE,
-                    "planned_stations": 24,
-                    "planned_devices": 96,
+                    "rating_review_sample": args.rating_review_sample,
+                    "role_samples": args.role_samples,
+                    "planned_stations": 0 if args.rating_review_sample or args.role_samples else 24,
+                    "planned_devices": 0 if args.rating_review_sample or args.role_samples else 96,
                     "planned_publications": len(PUBLICATIONS) if args.publish_portal else 0,
                     "apply": False,
                 }
@@ -1100,7 +1285,12 @@ def main():
     paths = []
     try:
         with SessionLocal.begin() as db:
-            report = seed(db, publish_portal=args.publish_portal, paths=paths)
+            if args.role_samples:
+                report = seed_role_samples(db)
+            elif args.rating_review_sample:
+                report = seed_rating_review_sample(db, paths)
+            else:
+                report = seed(db, publish_portal=args.publish_portal, paths=paths)
     except BaseException:
         for path in paths:
             path.unlink(missing_ok=True)

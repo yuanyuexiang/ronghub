@@ -131,7 +131,7 @@ test("content editor hides the list and protects unsaved text", async ({
   await page.getByRole("button", { name: "新建内容草稿", exact: true }).click();
   await page.getByLabel("内容标题", { exact: true }).fill("未提交的内容");
   await expect(
-    page.getByRole("heading", { name: "资讯发布", exact: true }),
+    page.getByRole("heading", { name: "新增发布资讯", level: 2, exact: true }),
   ).toBeHidden();
   await expect(
     page.getByRole("toolbar", { name: "正文格式工具", exact: true }),
@@ -148,7 +148,7 @@ test("content editor hides the list and protects unsaved text", async ({
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "取消正文编辑", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "资讯发布", exact: true }),
+    page.getByRole("heading", { name: "新增发布资讯", level: 2, exact: true }),
   ).toBeVisible();
 });
 
@@ -396,7 +396,7 @@ test("long content detail keeps its focused heading below the sticky header", as
       .getByRole("button", { name: "关闭内容详情", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "资讯发布", exact: true }),
+      page.getByRole("heading", { name: "新增发布资讯", level: 2, exact: true }),
     ).toBeFocused();
   } finally {
     execFileSync(

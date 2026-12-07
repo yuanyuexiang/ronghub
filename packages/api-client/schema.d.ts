@@ -4163,11 +4163,17 @@ export interface components {
             menu: string;
             /** Object Id */
             object_id: number | null;
+            /** Operation Menu */
+            operation_menu: string;
+            /** Operation Type */
+            operation_type: string;
             /**
              * Result
              * @constant
              */
             result: "committed";
+            /** Summary */
+            summary: string;
         };
         /** AuditPage */
         AuditPage: {
@@ -4179,6 +4185,10 @@ export interface components {
             };
             /** Notice */
             notice: string;
+            /** Operation Types */
+            operation_types: {
+                [key: string]: string;
+            };
             /** Page */
             page: number;
             /** Page Size */
@@ -15645,6 +15655,7 @@ export interface operations {
                 actor?: string;
                 action?: string;
                 verb?: string;
+                operation_type?: string;
                 menu?: string;
                 object_id?: number | null;
                 start_at?: string | null;
@@ -15729,6 +15740,7 @@ export interface operations {
                 actor?: string;
                 action?: string;
                 verb?: string;
+                operation_type?: string;
                 menu?: string;
                 object_id?: number | null;
                 start_at?: string | null;

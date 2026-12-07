@@ -217,16 +217,18 @@ export function EnergyHistory({
                     <tbody>
                       <tr>
                         <td colSpan={6}>
-                          当前区间暂无每日运营记录，不以零值补齐。
+                          所选日期和来源暂无每日运营记录。
                         </td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
               )}
-              <p className="empty">
-                该窗口及来源没有留存独立日电量，不能据此判断电量为零。
-              </p>
+              {!ratingColumns && (
+                <p className="empty">
+                  该窗口及来源没有留存独立日电量，不能据此判断电量为零。
+                </p>
+              )}
             </>
           ) : (
             <>

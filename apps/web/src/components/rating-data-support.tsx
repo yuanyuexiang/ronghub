@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { QueryBar, StationSearch } from "./list-kit";
+import { usePreferredRatingStation } from "./rating-publications";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
 import { StationDetail } from "./station-detail";
 
@@ -24,6 +25,7 @@ export function RatingDataSupport({
   const [station, setStation] = useState<{ id: number; name: string } | null>(initialStation ?? null);
   const [showProfile, setShowProfile] = useState(false);
   const stationId = station?.id ?? null;
+  const preferred = usePreferredRatingStation(!initialStation);
   return (
     <section className="panel rating-data-support" aria-label="评价数据支撑工作区">
       <div className="panel-title">
@@ -52,7 +54,8 @@ export function RatingDataSupport({
         <StationSearch
           ariaLabel="评价数据场站"
           value={draft}
-          autoFirst
+          autoFirst={preferred !== undefined}
+          preferred={preferred}
           onSelect={(next) => {
             setDraft(next);
             if (next && station === null) setStation(next);
@@ -60,7 +63,11 @@ export function RatingDataSupport({
         />
       </QueryBar>
       {stationId === null ? (
-        <p className="empty">请输入场站名称后查询</p>
+        preferred === undefined ? (
+          <p className="rating-loading muted" role="status">正在读取场站…</p>
+        ) : (
+          <p className="empty">请输入场站名称后查询</p>
+        )
       ) : (
         <div className="rating-data-history">
           <StationSupportProfile key={`profile-${stationId}`} stationId={stationId} />

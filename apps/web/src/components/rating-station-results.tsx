@@ -12,7 +12,7 @@ import {
 import { usePageRefresh } from "./page-refresh";
 import { QueryBar, StationSearch } from "./list-kit";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
-import { RatingPublications, resultStates } from "./rating-publications";
+import { RatingPublications, resultStates, usePreferredRatingStation } from "./rating-publications";
 
 type Station = ApiSchemas["StationDetail"];
 type Publication = ApiSchemas["RatingPublication"];
@@ -40,6 +40,7 @@ export function RatingStationResults({
     [error, setError] = useState(""),
     [help, setHelp] = useState(false);
   const refresh = usePageRefresh();
+  const preferred = usePreferredRatingStation(canStations);
   useEffect(() => {
     if (stationId === null || !canStations) return;
     const controller = new AbortController();
@@ -134,7 +135,8 @@ export function RatingStationResults({
             <StationSearch
               ariaLabel="评价结果场站"
               value={draft}
-              autoFirst
+              autoFirst={preferred !== undefined}
+              preferred={preferred}
               onSelect={(next) => {
                 setDraft(next);
                 if (next && stationId === null) setStationId(next.id);
@@ -151,9 +153,11 @@ export function RatingStationResults({
               正在读取场站评价结果…
             </p>
           )}
-          {!stationId && (
+          {stationId === null && (preferred === undefined ? (
+            <p className="rating-loading muted" role="status">正在读取场站…</p>
+          ) : (
             <p className="empty">请输入场站名称后查询</p>
-          )}
+          ))}
           {station && (
             <>
               <article

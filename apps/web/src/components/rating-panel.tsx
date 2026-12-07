@@ -197,7 +197,7 @@ export function RatingPanel({
   >();
   const canConfigure = canStandards && globalScope && role === "association";
   const [nextStandardVersion, setNextStandardVersion] = useState<number>();
-  const [catalogueLoaded, setCatalogueLoaded] = useState(false);
+  const [catalogueState, setCatalogueState] = useState<"loading" | "ready" | "error">("loading");
   function openStandardEditor(seed?: Standard, focus?: RatingStandardFocus) {
     void run(async () => {
       let nextVersion: number | undefined;
@@ -253,7 +253,7 @@ export function RatingPanel({
   async function load(refreshQueue = true, refreshPublication = true) {
     const s = await api.standards();
     setStandards(s.items);
-    setCatalogueLoaded(true);
+    setCatalogueState("ready");
     const available = s.items.find(
       (row) =>
         row.enabled &&
@@ -267,7 +267,12 @@ export function RatingPanel({
   }
   const pageRefreshRevision = usePageRefresh();
   useEffect(() => {
-    load(false, false).catch((error) => setError(error.message));
+    setCatalogueState((state) => state === "ready" ? state : "loading");
+    setError("");
+    load(false, false).catch((error) => {
+      setCatalogueState((state) => state === "ready" ? state : "error");
+      setError(error instanceof Error ? error.message : "评价标准读取失败");
+    });
   }, [pageRefreshRevision]);
   function showDetail(a: Application) {
     setDetail(a);
@@ -837,11 +842,16 @@ export function RatingPanel({
           </div>
           {view === "standards" && (
             <div hidden={showBuilder}>
-              <RatingIndicatorCatalogue
-                standards={standards}
-                busy={busy || materialBusy || !catalogueLoaded}
-                onConfigure={canConfigure ? openStandardEditor : undefined}
-              />
+              {catalogueState === "loading" && (
+                <p className="rating-loading muted" role="status">正在读取评价标准…</p>
+              )}
+              {catalogueState === "ready" && (
+                <RatingIndicatorCatalogue
+                  standards={standards}
+                  busy={busy || materialBusy}
+                  onConfigure={canConfigure ? openStandardEditor : undefined}
+                />
+              )}
             </div>
           )}
           {showBuilder && globalScope && (
@@ -904,7 +914,10 @@ export function RatingPanel({
                         按现行评价标准「{usableStandards[0].name} V{usableStandards[0].version}」评定
                       </p>
                     )}
-                    {!usableStandards.length && (
+                    {catalogueState === "loading" && (
+                      <p className="muted rating-standard-note" role="status">正在读取评价标准…</p>
+                    )}
+                    {catalogueState === "ready" && !usableStandards.length && (
                       <p className="error rating-standard-note">暂无可用的评价标准，请联系协会</p>
                     )}
                     {usableStandards.length > 1 && (

@@ -116,6 +116,7 @@ export function AuthorizationPanel({
     [linkedRole, setLinkedRole] = useState<Profile | null>(null),
     [linkedAccounts, setLinkedAccounts] = useState<Account[] | null>(null),
     [linkedTotal, setLinkedTotal] = useState(0),
+    [linkedError, setLinkedError] = useState(""),
     [removingRole, setRemovingRole] = useState<Profile | null>(null),
     [roleName, setRoleName] = useState(""),
     [base, setBase] = useState("operator"),
@@ -235,6 +236,24 @@ export function AuthorizationPanel({
         .then((d) => setOperators(d.items))
         .catch((e) => setError(e.message));
   }, [canAccounts, pageRefreshRevision]);
+  useEffect(() => {
+    if (!canAccounts || !linkedRole) return;
+    let active = true;
+    api
+      .list({ role_profile_id: linkedRole.id, page: 1 })
+      .then((data) => {
+        if (!active) return;
+        setLinkedAccounts(data.items);
+        setLinkedTotal(data.total);
+      })
+      .catch((error) => {
+        if (active)
+          setLinkedError(error instanceof Error ? error.message : "关联账号读取失败");
+      });
+    return () => {
+      active = false;
+    };
+  }, [canAccounts, linkedRole]);
   function queryAccounts(filters: typeof emptyAccountFilters) {
     setAccountFilters(filters);
     appliedListQuery.current = filters;
@@ -578,15 +597,9 @@ export function AuthorizationPanel({
                             disabled={busy}
                             onClick={() => {
                               // Prototype nvGX7ms6t 关联账号 dialog.
-                              setLinkedRole(p);
                               setLinkedAccounts(null);
-                              api
-                                .list({ role_profile_id: p.id, page: 1 })
-                                .then((data) => {
-                                  setLinkedAccounts(data.items);
-                                  setLinkedTotal(data.total);
-                                })
-                                .catch((e) => setError(e.message));
+                              setLinkedError("");
+                              setLinkedRole(p);
                             }}
                           >
                             关联账号
@@ -598,9 +611,13 @@ export function AuthorizationPanel({
                 ))}
               </tbody>
             </table>
-            {!listLoading && !visibleRoles.length && (
+            {!listLoading && !error && !visibleRoles.length && (
               <p className="empty">
-                {profiles.length ? "没有符合条件的角色" : "暂无自定义角色，现有账号按基础身份授权"}
+                {profiles.length
+                  ? "没有符合条件的角色"
+                  : globalScope
+                    ? "暂无自定义角色。点击「新增」创建角色，再到同类型账号的详情中分配。"
+                    : "暂无可使用的自定义角色，现有账号按基础身份授权。"}
               </p>
             )}
           </div>
@@ -613,7 +630,12 @@ export function AuthorizationPanel({
                 aria-label="关联账号"
               >
                 <h3>关联账号 · {linkedRole.name}</h3>
-                {!linkedAccounts ? (
+                <p className="muted">
+                  请在同类型账号的「详情」中选择权限角色，填写变更依据后保存。
+                </p>
+                {linkedError ? (
+                  <p role="alert" className="error">{linkedError}</p>
+                ) : !linkedAccounts ? (
                   <p role="status">正在读取关联账号…</p>
                 ) : (
                   <div className="table-wrap">
@@ -651,6 +673,19 @@ export function AuthorizationPanel({
                 <div className="action-row">
                   <button type="button" className="outline" onClick={() => setLinkedRole(null)}>
                     关闭
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!canLeave()) return;
+                      queryAccounts({ ...emptyAccountFilters, role: linkedRole.base_role });
+                      setLinkedRole(null);
+                      setView("accounts");
+                    }}
+                  >
+                    前往账号管理
                   </button>
                 </div>
               </div>
@@ -1183,6 +1218,9 @@ export function AuthorizationPanel({
                       </option>
                     ))}
                 </select>
+                <small className="muted">
+                  每个账号可关联一个同类型的权限角色。保存后该账号需重新登录。
+                </small>
               </label>
               <label>
                 账号启用

@@ -349,18 +349,24 @@ export function StationSearch({
   value,
   onSelect,
   autoFirst = false,
+  preferred,
 }: {
   label?: string;
   ariaLabel?: string;
   value: { id: number; name: string } | null;
   onSelect: (station: { id: number; name: string } | null) => void;
   autoFirst?: boolean;
+  preferred?: { id: number; name: string } | null;
 }) {
   const [text, setText] = useState(value?.name ?? "");
   const [options, setOptions] = useState<{ id: number; name: string }[]>([]);
   const listId = useId();
   useEffect(() => setText(value?.name ?? ""), [value?.id, value?.name]);
   useEffect(() => {
+    if (autoFirst && preferred && !value && !text.trim()) {
+      onSelect(preferred);
+      return;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       typedApi
@@ -393,7 +399,7 @@ export function StationSearch({
     };
     // onSelect is a caller callback; re-querying on its identity would loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, autoFirst, value]);
+  }, [text, autoFirst, preferred, value]);
   return (
     <label>
       {label}

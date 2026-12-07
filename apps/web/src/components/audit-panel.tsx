@@ -9,7 +9,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 type Result = ApiSchemas["AuditPage"];
 type Filters = {
   actor: string;
-  action: string;
+  operationType: string;
   menu: string;
   object_id: string;
   start_at: string;
@@ -17,68 +17,133 @@ type Filters = {
 };
 const empty: Filters = {
   actor: "",
-  action: "",
+  operationType: "",
   menu: "",
   object_id: "",
   start_at: "",
   end_at: "",
 };
 const recent = (): Filters => ({ ...empty, start_at: day(-30), end_at: day() });
-// Prototype _Ot7tc2Oo: 操作菜单 shows at most two menu levels; 操作类型 is the verb.
-const MENU_PATHS: [string[], string][] = [
-  [["auth", "login", "logout", "password", "phone"], "登录"],
-  [["account", "accounts", "staff_application"], "权限管理-账号管理"],
-  [["role", "roles"], "权限管理-角色管理"],
-  [["registration", "registrations", "company", "companies"], "场站信息管理-场站运营商管理"],
-  [["application", "applications"], "场站信息管理-接入管理"],
-  [["station", "stations", "sync"], "场站信息管理-场站数据同步与场站信息查询"],
-  [["inspection", "inspections"], "智慧安全监管-巡检任务管理"],
-  [["hazard", "hazards"], "智慧安全监管-隐患督办管理"],
-  [["subsidy"], "补贴管理-补贴申请记录"],
-  [["rating", "ratings"], "星级评价管理-企业申报"],
-  [["alert", "alerts"], "预警中心-告警配置"],
-  [["orders", "statistics"], "统计分析"],
-  [["article", "content"], "信息发布"],
-  [["audits"], "操作日志"],
-  [["presentation"], "系统初始化"],
-];
-const VERBS: [string, string][] = [
-  ["create", "新增"],
-  ["annual_create", "新增"],
-  ["standard_create", "新增"],
-  ["edit", "修改"],
-  ["update", "修改"],
-  ["status", "启停"],
-  ["delete", "删除"],
-  ["remove", "删除"],
-  ["submit", "提交"],
-  ["withdraw", "撤回"],
-  ["review", "审核"],
-  ["batch_review", "批量审核"],
-  ["approve", "审核通过"],
-  ["reject", "驳回"],
-  ["publish", "发布"],
-  ["export", "导出"],
-  ["close", "关闭"],
-  ["reply", "回复"],
-  ["return", "退回"],
-  ["assign", "下发"],
-  ["adjust", "调整金额"],
-  ["disburse", "登记发放"],
-  ["enqueue", "同步"],
-  ["login", "登录"],
-  ["logout", "退出"],
-  ["seed", "初始化"],
-  ["content", "初始化"],
-];
-function operationMenu(action: string, fallback: string) {
-  const head = action.split(".")[0];
-  return MENU_PATHS.find(([prefixes]) => prefixes.includes(head))?.[1] ?? fallback;
+const DATE_LABEL = "默认近 31 天 · 北京时间";
+
+const DETAIL_LABELS: Record<string, string> = {
+  status: "状态",
+  progress: "办理进度",
+  enabled: "启用状态",
+  archived: "归档状态",
+  target_username: "目标账号",
+  role_profile_id: "关联角色编号",
+  allowed_districts: "授权区域",
+  base_role: "基础角色",
+  station_id: "场站编号",
+  operator_id: "运营商编号",
+  total_kwh: "电量（度）",
+  base_amount: "汇算补贴（元）",
+  adjusted_amount: "调整后补贴（元）",
+  total_score: "总分",
+  stars: "星级",
+  count: "处理条数",
+  decision: "处理结论",
+  due_at: "截止时间",
+  start_date: "开始日期",
+  end_date: "结束日期",
+  valid_until: "有效期至",
+  published_at: "发布时间",
+};
+
+const DETAIL_VALUES: Record<string, string> = {
+  draft: "草稿",
+  submitted: "已提交",
+  pending_review: "待审核",
+  approved: "已审核通过",
+  rejected: "已驳回",
+  approve: "通过",
+  reject: "驳回",
+  closed: "已关闭",
+  published: "已发布",
+  disbursed: "已登记发放",
+  regulator: "监管端",
+  association: "协会端",
+  operator: "运营商端",
+};
+
+type Detail = ApiSchemas["AuditItem"]["detail"];
+
+function asDetails(value: unknown): Detail {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Detail)
+    : {};
 }
-function operationType(action: string) {
-  const verb = action.split(".").slice(1).join(".");
-  return VERBS.find(([key]) => key === verb)?.[1] ?? (verb || "操作");
+
+function detailValue(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") {
+    return key === "enabled"
+      ? value
+        ? "已启用"
+        : "已停用"
+      : value
+        ? "是"
+        : "否";
+  }
+  if (Array.isArray(value)) return value.join("、") || "—";
+  if (
+    typeof value === "string" &&
+    ["status", "progress", "decision", "base_role"].includes(key)
+  ) {
+    return DETAIL_VALUES[value] ?? value;
+  }
+  return String(value);
 }
+
+function AuditContent({ item }: { item: ApiSchemas["AuditItem"] }) {
+  const detail = item.detail;
+  const before = asDetails(detail.before);
+  const after = asDetails(detail.after);
+  const changed = Object.entries(DETAIL_LABELS).filter(
+    ([key]) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+  );
+  const facts = Object.entries(DETAIL_LABELS).filter(([key]) =>
+    Object.hasOwn(detail, key),
+  );
+  if (!Object.keys(detail).length) return item.summary;
+
+  return (
+    <details className="audit-entry">
+      <summary>{item.summary}</summary>
+      {changed.length > 0 && (
+        <dl className="audit-entry-facts" aria-label="字段变更">
+          {changed.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>
+                {detailValue(key, before[key])}{" "}
+                <span aria-hidden="true">→</span>
+                <span className="sr-only"> 变为 </span>{" "}
+                {detailValue(key, after[key])}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {facts.length > 0 && (
+        <dl className="audit-entry-facts" aria-label="记录信息">
+          {facts.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{detailValue(key, detail[key])}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <details className="audit-entry-technical">
+        <summary>技术详情</summary>
+        <pre className="audit-detail">{JSON.stringify(detail, null, 2)}</pre>
+      </details>
+    </details>
+  );
+}
+
 const day = (offset = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(
     new Date(Date.now() + offset * 86400000),
@@ -86,13 +151,17 @@ const day = (offset = 0) =>
 function filterParams(filters: Filters) {
   return {
     actor: filters.actor.trim(),
-    verb: filters.action.trim(),
+    operation_type: filters.operationType,
     menu: filters.menu,
     object_id: filters.object_id ? Number(filters.object_id) : undefined,
     // Whole Beijing days; the end day is inclusive.
-    start_at: filters.start_at ? `${filters.start_at}T00:00:00+08:00` : undefined,
+    start_at: filters.start_at
+      ? `${filters.start_at}T00:00:00+08:00`
+      : undefined,
     end_at: filters.end_at
-      ? new Date(new Date(`${filters.end_at}T00:00:00+08:00`).getTime() + 86400000).toISOString()
+      ? new Date(
+          new Date(`${filters.end_at}T00:00:00+08:00`).getTime() + 86400000,
+        ).toISOString()
       : undefined,
   };
 }
@@ -101,10 +170,12 @@ export function AuditPanel() {
   const canExport = useCapability("audits.export");
   const [draft, setDraft] = useState(recent);
   const [query, setQuery] = useState(() => ({ filters: recent(), page: 1 }));
+  const [pageSize, setPageSize] = useState(10);
   const [data, setData] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [menus, setMenus] = useState<Result["menus"]>({});
+  const [types, setTypes] = useState<Result["operation_types"]>({});
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const pageRefreshRevision = usePageRefresh();
@@ -119,7 +190,7 @@ export function AuditPanel() {
         params: {
           query: {
             page: query.page,
-            page_size: 20,
+            page_size: pageSize,
             ...filterParams(query.filters),
           },
         },
@@ -131,6 +202,7 @@ export function AuditPanel() {
         if (!controller.signal.aborted) {
           setData(body);
           setMenus(body.menus);
+          setTypes(body.operation_types);
         }
       })
       .catch((err) => {
@@ -141,7 +213,7 @@ export function AuditPanel() {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [query, pageRefreshRevision]);
+  }, [query, pageSize, pageRefreshRevision]);
   async function download() {
     setExporting(true);
     setExportError("");
@@ -172,22 +244,20 @@ export function AuditPanel() {
     }
   }
   function submit() {
-    if (draft.start_at && draft.end_at && draft.start_at > draft.end_at) {
+    const filters = {
+      ...draft,
+      start_at: draft.start_at || day(-30),
+      end_at: draft.end_at || day(),
+    };
+    if (filters.start_at > filters.end_at) {
       setError("结束日期须不早于开始日期");
       return;
     }
-    if (draft.start_at && draft.start_at < day(-30)) {
-      setError("平台至多保存1月内（31天）的操作日志，请选择近31天内的日期");
-      return;
-    }
-    setQuery({ filters: { ...draft }, page: 1 });
+    setDraft(filters);
+    setQuery({ filters, page: 1 });
   }
   return (
-    <section className="panel audit-panel record-list">
-      <div className="panel-title">
-        <h2>系统操作日志</h2>
-      </div>
-      <p className="audit-retention">注意事项：平台至多保存1月内（31天）的操作日志</p>
+    <section aria-label="操作日志" className="panel audit-panel record-list">
       <QueryBar
         busy={busy}
         searchLabel="查询日志"
@@ -205,7 +275,9 @@ export function AuditPanel() {
               type="number"
               min={1}
               value={draft.object_id}
-              onChange={(e) => setDraft({ ...draft, object_id: e.target.value })}
+              onChange={(e) =>
+                setDraft({ ...draft, object_id: e.target.value })
+              }
             />
           </label>
         }
@@ -215,7 +287,9 @@ export function AuditPanel() {
           <select
             aria-label="操作日志业务模块"
             value={draft.menu}
-            onChange={(event) => setDraft({ ...draft, menu: event.target.value })}
+            onChange={(event) =>
+              setDraft({ ...draft, menu: event.target.value })
+            }
           >
             <option value="">全部</option>
             {Object.entries(menus).map(([key, label]) => (
@@ -229,17 +303,17 @@ export function AuditPanel() {
           操作类型
           <select
             aria-label="操作类型"
-            value={draft.action}
-            onChange={(e) => setDraft({ ...draft, action: e.target.value })}
+            value={draft.operationType}
+            onChange={(e) =>
+              setDraft({ ...draft, operationType: e.target.value })
+            }
           >
             <option value="">全部</option>
-            {VERBS.filter(([, label], i) => VERBS.findIndex(([, l]) => l === label) === i).map(
-              ([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ),
-            )}
+            {Object.entries(types).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -253,7 +327,9 @@ export function AuditPanel() {
           />
         </label>
         <div className="query-range">
-          <span className="query-range-label">操作时间</span>
+          <span className="query-range-label">
+            操作时间 <small>{DATE_LABEL}</small>
+          </span>
           <input
             aria-label="开始时间"
             type="date"
@@ -313,26 +389,22 @@ export function AuditPanel() {
                 </tr>
               </thead>
               <tbody>
+                {!data.items.length && (
+                  <tr>
+                    <td colSpan={6} className="audit-empty">
+                      当前条件下没有操作日志
+                    </td>
+                  </tr>
+                )}
                 {data.items.map((item) => (
                   <tr key={item.id}>
-                    <td>{operationMenu(item.action, item.menu)}</td>
-                    <td className="nowrap">{operationType(item.action)}</td>
+                    <td>{item.operation_menu}</td>
+                    <td className="nowrap">{item.operation_type}</td>
                     <td className="wide">
-                      {Object.keys(item.detail).length ? (
-                        <details>
-                          <summary>
-                            {item.object_id ? `对象 #${item.object_id}` : "查看内容"}
-                          </summary>
-                          <pre className="audit-detail">{JSON.stringify(item.detail, null, 2)}</pre>
-                        </details>
-                      ) : item.object_id ? (
-                        `对象 #${item.object_id}`
-                      ) : (
-                        "—"
-                      )}
+                      <AuditContent item={item} />
                     </td>
                     <td className="nowrap">{item.actor}</td>
-                    <td className="nowrap" title="历史来源 IP 未留存">
+                    <td className="nowrap" title="未记录来源 IP">
                       —
                     </td>
                     <td>
@@ -347,10 +419,13 @@ export function AuditPanel() {
               </tbody>
             </table>
           </div>
-          {!data.items.length && <p className="empty">当前条件下没有操作日志</p>}
           <Pager
             page={query.page}
-            pageSize={20}
+            pageSize={pageSize}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setQuery({ ...query, page: 1 });
+            }}
             total={data.total}
             busy={busy}
             onPage={(page) => setQuery({ ...query, page })}

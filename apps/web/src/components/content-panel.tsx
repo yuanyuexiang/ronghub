@@ -162,6 +162,10 @@ export function ContentPanel({
     role === "regulator" && canManage && manage && contentView === "notice";
   const operatorReading = role === "operator" && !manage;
   const publicationManagement = manage && contentView === "information";
+  const publishingList = publicationManagement || noticeManagement;
+  const showDraftSelection =
+    manage && (canPublish || canDelete) &&
+    (!publishingList || items.some((item) => item.status === "draft"));
   const [publicationDraft, setPublicationDraft] =
     useState(noPublicationFilters);
   const [publicationFilters, setPublicationFilters] =
@@ -978,7 +982,7 @@ export function ContentPanel({
             {noticeManagement
               ? "自定义通知发布"
               : publicationManagement
-                ? "资讯发布"
+                ? "新增发布资讯"
                 : manage
                   ? "发布内容台账"
                   : "公告资讯与通知"}
@@ -1290,11 +1294,31 @@ export function ContentPanel({
 
         {listLoading && <p role="status">正在读取内容…</p>}
         <div className="table-wrap">
-          <table className="fit-table">
+          <table
+            className={publishingList ? "fit-table content-publishing-table" : "fit-table"}
+            aria-label={noticeManagement ? "通知发布列表" : publicationManagement ? "资讯发布列表" : undefined}
+          >
+            {publishingList && (
+              <colgroup>
+                {showDraftSelection && <col className="content-selection-column" />}
+                <col />
+                <col className="content-time-column" />
+                <col className="content-state-column" />
+                {noticeManagement && (
+                  <>
+                    <col className="content-reply-column" />
+                    <col className="content-time-column" />
+                  </>
+                )}
+                <col className="content-action-column" />
+              </colgroup>
+            )}
             <thead>
               <tr>
-                {manage && (canPublish || canDelete) && (
-                  <th className="nowrap" aria-label="选择草稿" />
+                {showDraftSelection && (
+                  <th scope="col" className="nowrap content-selection-cell" aria-label="选择草稿">
+                    {publishingList ? "选择" : null}
+                  </th>
                 )}
                 {(noticeManagement
                   ? ["标题", "推送时间", "推送状态", "运营商回复状态", "回复时间", "操作"]
@@ -1302,7 +1326,7 @@ export function ContentPanel({
                     ? ["标题", "发布时间", "发布状态", "操作"]
                     : ["标题", "类型", "发布状态", "发布时间", "操作"]
                 ).map((title) => (
-                  <th key={title}>{title}</th>
+                  <th key={title} scope="col">{title}</th>
                 ))}
               </tr>
             </thead>
@@ -1336,8 +1360,8 @@ export function ContentPanel({
                 );
                 return (
                   <tr key={a.id}>
-                    {manage && (canPublish || canDelete) && (
-                      <td className="nowrap">
+                    {showDraftSelection && (
+                      <td className="nowrap content-selection-cell">
                       {a.status === "draft" && (
                         <input
                           type="checkbox"
@@ -1361,7 +1385,7 @@ export function ContentPanel({
                       )}
                       </td>
                     )}
-                    <td className="wide" title={`POST-${a.id}`}>
+                    <td className={publishingList ? "wide record-list-key" : "wide"} title={`POST-${a.id}`}>
                       {a.title}
                     </td>
                     {noticeManagement ? (

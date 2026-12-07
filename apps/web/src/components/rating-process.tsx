@@ -122,11 +122,11 @@ export function RatingProcess({
     return () => controller.abort();
   }, [query, revision]);
   // Prototype I83I7WA9v / ru6KXuEXr: records grouped under each station's name.
-  const groups: { name: string; rows: NonNullable<typeof data>["items"] }[] = [];
+  const groups: { stationId: number; name: string; rows: NonNullable<typeof data>["items"] }[] = [];
   for (const row of data?.items ?? []) {
     const last = groups[groups.length - 1];
-    if (last && last.name === row.station_name) last.rows.push(row);
-    else groups.push({ name: row.station_name, rows: [row] });
+    if (last && last.stationId === row.station_id) last.rows.push(row);
+    else groups.push({ stationId: row.station_id, name: row.station_name, rows: [row] });
   }
   const stars = (value: number | null | undefined) =>
     value == null ? "—" : value === 0 ? "0星" : <Stars value={value} />;
@@ -190,21 +190,23 @@ export function RatingProcess({
           {error}
         </p>
       )}
-      {groups.map((group) => (
-        <section key={group.name} className="process-group" aria-label={group.name}>
-          <h3>{group.name}</h3>
-          <div className="table-wrap">
-            <table className="fit-table">
-              <thead>
-                <tr>
-                  {["评定时间", "评定人", "修改前星级", "修改后星级", "修改后有效期", "星级状态"].map(
-                    (name) => (
-                      <th key={name}>{name}</th>
-                    ),
-                  )}
+      {groups.length > 0 && (
+        <div className="table-wrap rating-process-table">
+          <table className="fit-table" aria-label="场站评审过程">
+            <thead>
+              <tr>
+                {["评定时间", "评定人", "修改前星级", "修改后星级", "修改后有效期", "星级状态"].map(
+                  (name) => (
+                    <th key={name} scope="col">{name}</th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group.rows[0].id}>
+                <tr className="rating-process-station">
+                  <th scope="rowgroup" colSpan={6}>{group.name}</th>
                 </tr>
-              </thead>
-              <tbody>
                 {group.rows.map((row) => (
                   <tr key={row.id}>
                     <td>
@@ -229,21 +231,22 @@ export function RatingProcess({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
+            ))}
+          </table>
+        </div>
+      )}
       {loading ? (
         <p role="status" className="empty">
           正在读取评审过程…
         </p>
-      ) : data?.total === 0 ? (
+      ) : !error && data?.total === 0 ? (
         <p className="empty">当前条件下没有评审过程记录</p>
       ) : null}
       <Pager
         page={query.page}
         pageSize={20}
         total={data?.total ?? 0}
+        showTotal={data !== null}
         busy={loading || busy}
         onPage={(page) => setQuery({ ...query, page })}
         prevLabel="评审过程上一页"

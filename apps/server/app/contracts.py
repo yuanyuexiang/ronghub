@@ -141,6 +141,9 @@ class AuditItem(BaseModel):
     actor: str
     action: str
     menu: str
+    operation_menu: str
+    operation_type: str
+    summary: str
     object_id: int | None
     created_at: str
     result: Literal["committed"]
@@ -150,6 +153,7 @@ class AuditItem(BaseModel):
 class AuditPage(BaseModel):
     items: list[AuditItem]
     menus: dict[str, str]
+    operation_types: dict[str, str]
     total: int
     page: int
     page_size: int

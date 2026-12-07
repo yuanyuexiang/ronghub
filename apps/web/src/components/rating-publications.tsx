@@ -15,6 +15,32 @@ export const resultStates: Record<string, string> = {
   superseded: "已被新结果替代",
   unpublished: "未公示",
 };
+export function usePreferredRatingStation(enabled: boolean) {
+  const [station, setStation] = useState<{ id: number; name: string } | null>();
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    typedApi
+      .GET("/api/v1/ratings/publications", {
+        params: { query: { result_state: "valid", page_size: 1 } },
+        cache: "no-store",
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const result = data?.items[0];
+        setStation(result ? { id: result.station_id, name: result.station_name } : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStation(null);
+      });
+    return () => controller.abort();
+  }, [enabled]);
+
+  return enabled ? station : null;
+}
+
 export function RatingPublications({
   revision,
   onOpen,
@@ -272,7 +298,7 @@ export function RatingPublications({
               })}
             </div>
           )}
-          {!items.length && <p className="empty">暂无符合条件的公示结果</p>}
+          {!error && !items.length && <p className="empty">暂无符合条件的公示结果</p>}
           <Pager page={page} pageSize={6} total={total} busy={loading} onPage={setPage} />
         </>
       )}

@@ -393,15 +393,88 @@
     vertical-align: middle;
   }
 
-  :where(.workspace main.content) .audit-retention {
-    margin: 0;
-    padding: 10px var(--panel-content-inset, 20px);
-    border-left: 3px solid var(--color-series-4);
-    background: var(--color-warning-bg);
-    color: var(--color-warning-fg);
-    font-size: var(--text-dense);
+  :where(.workspace main.content) .content-publishing-table .content-selection-column {
+    width: 52px;
   }
-  :where(.workspace main.content) pre.audit-detail {
+  :where(.workspace main.content) .content-publishing-table .content-selection-cell {
+    text-align: center;
+  }
+  :where(.workspace main.content) .content-publishing-table .row-check {
+    margin: 0;
+  }
+  :where(.workspace main.content) .content-publishing-table .content-time-column {
+    width: 160px;
+  }
+  :where(.workspace main.content) .content-publishing-table .content-state-column {
+    width: 104px;
+  }
+  :where(.workspace main.content) .content-publishing-table .content-reply-column {
+    width: 130px;
+  }
+  :where(.workspace main.content) .content-publishing-table .content-action-column {
+    width: 166px;
+  }
+
+  .audit-panel .query-range-label small {
+    margin-inline-start: var(--space-1);
+    color: var(--color-ink-500);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-regular);
+  }
+
+  @media (max-width: 430px) {
+    .audit-panel .query-range > input[type="date"] {
+      font-size: var(--text-caption);
+      padding-inline: var(--space-2);
+    }
+  }
+
+  @media (max-width: 360px) {
+    .audit-panel .query-fields > .query-range:has(> em) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .audit-panel .audit-empty {
+    padding: var(--space-8) var(--space-4);
+    color: var(--color-ink-500);
+    text-align: center;
+  }
+
+  .audit-entry > summary {
+    color: var(--color-primary-700);
+    font-weight: var(--weight-medium);
+  }
+
+  .audit-entry-facts {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-3) 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-subtle);
+  }
+
+  .audit-entry-facts > div {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .audit-entry-facts dt,
+  .audit-entry-technical > summary {
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+  }
+
+  .audit-entry-facts dd {
+    margin: 0;
+  }
+
+  .audit-entry-technical {
+    margin-top: var(--space-2);
+  }
+
+  .audit-entry pre.audit-detail {
     max-width: 420px;
     max-height: 280px;
     overflow: auto;
@@ -741,13 +814,42 @@
     margin: 0;
   }
 
-  :where(.workspace main.content) .process-group {
-    margin: 14px 0 4px;
+  :where(.workspace main.content) .rating-process-table {
+    margin: 0 var(--panel-content-inset, 24px);
   }
-  :where(.workspace main.content) .process-group > h3 {
-    margin: 0 0 8px;
-    padding: 0 var(--panel-content-inset, 20px);
-    font-size: var(--text-body);
+  :where(.workspace main.content) .rating-process-station > th[scope="rowgroup"] {
+    padding-block: 8px;
+    border-top: 1px solid var(--civic-border, var(--color-border));
+    background: var(--color-surface-subtle);
+  }
+  :where(.workspace main.content) .rating-loading {
+    margin: 16px var(--panel-content-inset, 24px);
+  }
+  :where(.workspace main.content) .rating-data-history > .rating-station-card {
+    margin-inline: 0;
+    grid-template-areas: "name snapshot" "facts snapshot";
+    grid-template-rows: auto 1fr;
+    row-gap: 0;
+  }
+  :where(.workspace main.content) .rating-data-history .rating-station-card > h3 {
+    grid-area: name;
+    margin-bottom: 0;
+  }
+  :where(.workspace main.content) .rating-data-history .rating-station-card > dl {
+    grid-area: facts;
+  }
+  :where(.workspace main.content) .rating-data-history .rating-station-card > .connector-snapshot {
+    grid-area: snapshot;
+    align-self: start;
+    margin-top: 0;
+  }
+  @media (max-width: 680px) {
+    :where(.workspace main.content) .rating-data-history > .rating-station-card {
+      grid-template-areas: "name" "facts" "snapshot";
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      row-gap: 12px;
+    }
   }
   :where(.workspace main.content) button.link-cell.link-cell.link-cell {
     width: auto;

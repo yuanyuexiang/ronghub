@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
+from app.audit_labels import OPERATION_TYPES, audit_labels
 from app.authorization import require
 from app.business_audit import STATE_FIELDS, numeric_scores
 from app.contracts import AuditPage
@@ -97,7 +98,7 @@ MENU_GROUPS = {
     "stations": ("场站信息管理", ("application", "applications", "station", "stations", "sync")),
     "companies": ("运营商管理", ("company", "registration", "staff_application")),
     "safety": ("智慧安全监管", ("hazard", "hazards", "inspection", "inspections")),
-    "subsidies": ("补贴管理", ("subsidy",)),
+    "subsidies": ("补贴管理", ("subsidy", "daily-energy")),
     "ratings": ("星级评价管理", ("rating", "ratings")),
     "alerts": ("预警中心", ("alert", "alerts")),
     "statistics": ("统计分析", ("orders", "statistics")),
@@ -116,6 +117,7 @@ class SearchFilters(BaseModel):
     action: Annotated[str, Query(max_length=100)] = ""
     # 操作类型: the verb after the module, e.g. "approve" in "subsidy.approve".
     verb: Annotated[str, Query(max_length=40, pattern=r"^[a-z_]*$")] = ""
+    operation_type: Annotated[str, Query(max_length=40)] = ""
     menu: Annotated[str, Query(max_length=24)] = ""
     object_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None
     start_at: datetime | None = None
@@ -142,6 +144,12 @@ def audit_statement(user, filters: SearchFilters):
         stmt = stmt.where(Audit.action == filters.action.strip())
     if filters.verb:
         stmt = stmt.where(func.split_part(Audit.action, ".", 2) == filters.verb)
+    if filters.operation_type:
+        if filters.operation_type not in OPERATION_TYPES:
+            raise HTTPException(422, "请选择有效的操作类型")
+        _, aliases = OPERATION_TYPES[filters.operation_type]
+        last_verb = func.regexp_replace(Audit.action, r"^.*\.", "")
+        stmt = stmt.where(last_verb.in_((filters.operation_type, *aliases)))
     if filters.menu:
         if filters.menu not in MENU_GROUPS:
             raise HTTPException(422, "请选择有效的业务模块")
@@ -157,6 +165,27 @@ def audit_statement(user, filters: SearchFilters):
 
 def audit_menu(action: str) -> str:
     return MENU_BY_PREFIX.get(action.partition(".")[0], "其他业务")
+
+
+def audit_item(record, username):
+    detail = safe_details(record.detail)
+    menu = audit_menu(record.action)
+    operation_menu, operation_type, summary = audit_labels(
+        record.action, menu, record.object_id, detail
+    )
+    return {
+        "id": record.id,
+        "actor": username,
+        "action": record.action,
+        "menu": menu,
+        "operation_menu": operation_menu,
+        "operation_type": operation_type,
+        "summary": summary,
+        "object_id": record.object_id,
+        "created_at": record.created_at.isoformat(),
+        "result": "committed",
+        "detail": detail,
+    }
 
 
 @router.get("/api/v1/audits", response_model=AuditPage)
@@ -177,20 +206,9 @@ def search(
         .limit(page_size)
     )
     return {
-        "items": [
-            {
-                "id": record.id,
-                "actor": username,
-                "action": record.action,
-                "menu": audit_menu(record.action),
-                "object_id": record.object_id,
-                "created_at": record.created_at.isoformat(),
-                "result": "committed",
-                "detail": safe_details(record.detail),
-            }
-            for record, username in rows
-        ],
+        "items": [audit_item(record, username) for record, username in rows],
         "menus": {key: label for key, (label, _) in MENU_GROUPS.items()},
+        "operation_types": {key: label for key, (label, _) in OPERATION_TYPES.items()},
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -215,9 +233,21 @@ def export(user: SnapshotActor, db: SnapshotDB, filters: Filters):
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(
-        ["日志编号", "操作时间（带时区）", "操作人", "业务模块", "动作代码", "对象编号", "结果"]
+        [
+            "日志编号",
+            "操作时间（带时区）",
+            "操作人",
+            "业务模块",
+            "动作代码",
+            "对象编号",
+            "结果",
+            "操作菜单",
+            "操作类型",
+            "操作内容",
+        ]
     )
     for record, username in rows:
+        item = audit_item(record, username)
         writer.writerow(
             [
                 record.id,
@@ -227,6 +257,9 @@ def export(user: SnapshotActor, db: SnapshotDB, filters: Filters):
                 csv_cell(record.action),
                 record.object_id,
                 "已提交成功",
+                csv_cell(item["operation_menu"]),
+                csv_cell(item["operation_type"]),
+                csv_cell(item["summary"]),
             ]
         )
     db.add(Audit(user_id=user.id, action="audits.export", detail={"rows": len(rows)}))
