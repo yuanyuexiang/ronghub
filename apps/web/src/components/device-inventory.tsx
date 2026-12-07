@@ -223,7 +223,6 @@ function DeviceCard({
           onClick={() => setOpen(!open)}
         >
           {open ? "收起" : "更多"}
-          <span aria-hidden="true">{open ? " ▴" : " ▾"}</span>
         </button>
       </div>
       <TerminalList

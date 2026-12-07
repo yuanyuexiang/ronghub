@@ -2,9 +2,9 @@
 @layer tokens, reset, base, legacy, components, patterns, pages, utilities;
 
 @layer components {
-  select:not([multiple]):where(:not([size]), [size="1"]),
+  :is(select:not([multiple]):where(:not([size]), [size="1"]), input[list]),
   :where(.prototype-workspace .workspace)
-    select:not([multiple]):where(:not([size]), [size="1"]) {
+    :is(select:not([multiple]):where(:not([size]), [size="1"]), input[list]) {
     appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23718199' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -13,7 +13,25 @@
     padding-right: 40px;
     text-overflow: ellipsis;
     border-radius: var(--control-radius);
+  }
+  select:not([multiple]):where(:not([size]), [size="1"]) {
     cursor: pointer;
+  }
+  @media (forced-colors: none) {
+    /* Place the browser's suggestion trigger over the shared chevron. */
+    input[list]::-webkit-calendar-picker-indicator {
+      width: 26px;
+      margin-inline-end: -28px;
+      padding: 0;
+      opacity: 0;
+    }
+
+    input[type="number"]:enabled:not([readonly])::-webkit-inner-spin-button {
+      appearance: none;
+      width: 14px;
+      cursor: pointer;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 20' fill='none' stroke='%23718199' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7 3-3 3 3m-6 6 3 3 3-3'/%3E%3C/svg%3E") no-repeat center / 14px 17px;
+    }
   }
   select[multiple] {
     background-image: none;
@@ -319,7 +337,7 @@
     line-height: 1.75;
     overflow-wrap: anywhere;
   }
-  :where(.workspace main.content) summary {
+  details > summary {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -327,21 +345,30 @@
     min-height: 42px;
     color: var(--color-ink-500);
   }
-  :where(.workspace main.content) summary::-webkit-details-marker {
+  details > summary::-webkit-details-marker {
     display: none;
   }
-  :where(.workspace main.content) summary::after {
+  details > summary::after,
+  .device-more::after {
     content: "";
     width: 7px;
     height: 7px;
     flex-shrink: 0;
-    margin-left: auto;
-    margin-right: 4px;
     border: solid var(--color-ink-400);
     border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg);
   }
-  :where(.workspace main.content) details[open] > summary::after {
+  details > summary::after {
+    margin-inline-start: auto;
+    margin-inline-end: 4px;
+  }
+  .device-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  details[open] > summary::after,
+  .device-more[aria-expanded="true"]::after {
     transform: rotate(225deg);
   }
 
@@ -417,9 +444,9 @@
     }
   }
   @media (forced-colors: active) {
-    select:not([multiple]),
+    :is(select:not([multiple]), input[list]),
     :where(.prototype-workspace .workspace)
-      select:not([multiple]) {
+      :is(select:not([multiple]), input[list]) {
       appearance: auto;
       background-image: none;
     }
