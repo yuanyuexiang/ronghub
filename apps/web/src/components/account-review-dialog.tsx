@@ -1,22 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { requestKey } from "../lib/request-key";
 import { StaffRolePicker } from "./staff-role-picker";
 
 type Application = ApiSchemas["StaffApplicationRecord"];
+type Credentials = { username: string; temporary_password: string };
 const roleNames = { regulator: "监管工作人员", association: "协会工作人员" };
 
-function temporaryPassword() {
-  // 16 characters from a UUID's random hex plus a fixed suffix class mix.
-  return `Rh-${requestKey().replace(/-/g, "").slice(0, 13)}`;
-}
-
-/**
- * Prototype OMp_fLzNF 审核: 账号, 审核结果 通过 / 不通过. Approval must also name the role,
- * login name, temporary password and data scope the account is opened with.
- */
+// The reviewer sets the login name when approving an application.
 export function AccountReviewDialog({
   application,
   csrf,
@@ -28,186 +21,246 @@ export function AccountReviewDialog({
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const completionButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const [result, setResult] = useState<"approve" | "reject" | null>(null);
-  const [profile, setProfile] = useState<ApiSchemas["StaffRoleOption"] | null>(null);
+  const [profile, setProfile] = useState<ApiSchemas["StaffRoleOption"] | null>(
+    null,
+  );
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [scope, setScope] = useState("");
-  const [districts, setDistricts] = useState("");
-  const [comment, setComment] = useState("");
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    return () => element?.close();
+  }, []);
+
+  useEffect(() => {
+    if (credentials) completionButton.current?.focus();
+  }, [credentials]);
+
+  function close() {
+    if (busy) return;
+    if (credentials) onDone(`已开通账号 ${credentials.username}`);
+    else onClose();
+  }
+
   async function save() {
+    if (busy || credentials) return;
     setError("");
     if (!result) return setError("请选择审核结果");
-    if (!comment.trim()) return setError("请填写反馈给申请人的审核意见（勿填写密码）");
-    let account: ApiSchemas["ProvisionInput"] | undefined;
+    if (result === "approve" && !profile) return setError("请选择要绑定的角色");
+    const loginName = username.trim();
     if (result === "approve") {
-      const values = districts
-        .split(/[,，\n]/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (!profile || !scope || !username.trim() || password.length < 12 || (scope === "districts" && !values.length))
-        return setError("通过须明确角色、开通账号、至少 12 位临时密码和区域范围");
-      account = {
-        username: username.trim(),
-        temporary_password: password,
-        role_profile_id: profile.id,
-        role_profile_version: profile.version,
-        allowed_districts: scope === "global" ? null : scope === "none" ? [] : values,
-      };
+      if (!loginName) return setError("请输入登录账号");
+      if (!/^[A-Za-z0-9_.-]{3,100}$/.test(loginName)) {
+        return setError(
+          "登录账号须为 3–100 位英文字母、数字、点、下划线或连字符",
+        );
+      }
     }
+
+    const account =
+      result === "approve" && profile
+        ? {
+            username: loginName,
+            temporary_password: `Rh-${requestKey().replaceAll("-", "")}`,
+            role_profile_id: profile.id,
+            role_profile_version: profile.version,
+            allowed_districts: [],
+          }
+        : undefined;
+
     setBusy(true);
     try {
-      const { data, error } = await typedApi.POST("/api/v1/staff-applications/{application_id}/review", {
-        params: { path: { application_id: application.id } },
-        body: { action: result, version: application.version, comment, account },
-        headers: { "x-csrf-token": csrf },
-      });
-      if (!data) throw new Error(apiError(error, "账号审核失败"));
-      onDone(
-        result === "approve"
-          ? `已开通账号 ${account!.username}，请通过已核验渠道把临时密码交付申请人`
-          : "已不通过，未开通账号；申请记录留存备查",
+      const { data, error } = await typedApi.POST(
+        "/api/v1/staff-applications/{application_id}/review",
+        {
+          params: { path: { application_id: application.id } },
+          body: {
+            action: result,
+            version: application.version,
+            comment: account ? "审核通过" : "审核不通过",
+            account,
+          },
+          headers: { "x-csrf-token": csrf },
+        },
       );
+      if (!data) throw new Error(apiError(error, "账号审核失败"));
+      if (account) {
+        setCredentials({
+          username: account.username,
+          temporary_password: account.temporary_password,
+        });
+      } else {
+        onDone("已驳回申请，记录留存备查");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "账号审核失败");
     } finally {
       setBusy(false);
     }
   }
+
   return (
-    <div className="modal-backdrop" role="presentation">
+    <dialog
+      ref={dialog}
+      className="account-review-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
       <form
-        className="modal registration-dialog review-dialog wide account-review-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="账号审核"
+        className="account-review-form"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <h3>账号审核</h3>
-        <dl className="account-review-facts">
-          <dt>账号</dt>
-          <dd>
-            {application.applicant_name}（{application.phone_masked}）· {roleNames[application.requested_role]}
-          </dd>
-        </dl>
-        <fieldset disabled={busy}>
-          <legend className="required">审核结果</legend>
-          <label>
-            <input
-              type="radio"
-              name="account-review"
-              checked={result === "approve"}
-              onChange={() => setResult("approve")}
-            />
-            通过
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="account-review"
-              checked={result === "reject"}
-              onChange={() => setResult("reject")}
-            />
-            不通过
-          </label>
-        </fieldset>
-        {result === "reject" && (
-          <p className="muted">账号审核不通过将不开通账号，申请记录留存备查。</p>
-        )}
-        {result === "approve" && (
-          <div className="account-review-grant">
-            <StaffRolePicker
-              baseRole={application.requested_role}
-              value={profile}
-              onChange={setProfile}
-              disabled={busy}
-            />
-            <label>
-              <span className="required">开通账号</span>
-              <input
-                aria-label="审核开通账号"
-                value={username}
-                maxLength={100}
-                autoComplete="off"
-                disabled={busy}
-                onChange={(e) => setUsername(e.target.value)}
-              />
-            </label>
-            <label>
-              <span className="required">临时密码（首次登录须修改）</span>
-              <span className="account-review-inline">
-                <input
-                  aria-label="审核临时密码"
-                  value={password}
-                  minLength={12}
-                  maxLength={200}
-                  autoComplete="new-password"
-                  disabled={busy}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button type="button" className="outline" disabled={busy} onClick={() => setPassword(temporaryPassword())}>
-                  生成
-                </button>
-              </span>
-            </label>
-            <label>
-              <span className="required">账号区域范围</span>
-              <select
-                aria-label="审核账号区域范围"
-                value={scope}
-                disabled={busy}
-                onChange={(e) => setScope(e.target.value)}
+        <header className="account-review-header">
+          <h2 id={titleId}>{credentials ? "账号已开通" : "账号审核"}</h2>
+        </header>
+        <div className="account-review-body">
+          {credentials ? (
+            <>
+              <dl className="account-review-facts">
+                <dt>登录账号</dt>
+                <dd>
+                  <code>{credentials.username}</code>
+                </dd>
+                <dt>临时密码</dt>
+                <dd>
+                  <code>{credentials.temporary_password}</code>
+                </dd>
+              </dl>
+              <p className="account-review-note">
+                请通过已核验的渠道交付凭据。申请人首次登录须修改密码。
+              </p>
+            </>
+          ) : (
+            <>
+              <dl className="account-review-facts">
+                <dt>账号申请</dt>
+                <dd>
+                  {application.applicant_name}
+                  <small className="muted">
+                    {application.phone_masked} ·{" "}
+                    {roleNames[application.requested_role]}
+                  </small>
+                </dd>
+              </dl>
+              <fieldset className="account-review-decision" disabled={busy}>
+                <legend className="required">审核结果</legend>
+                <div className="account-review-choices">
+                  {(
+                    [
+                      ["approve", "通过"],
+                      ["reject", "不通过"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="account-review"
+                        checked={result === value}
+                        onChange={() => {
+                          setResult(value);
+                          setError("");
+                        }}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {result === "approve" && (
+                <>
+                  <StaffRolePicker
+                    baseRole={application.requested_role}
+                    value={profile}
+                    onChange={(role) => {
+                      setProfile(role);
+                      setError("");
+                    }}
+                    disabled={busy}
+                    compact
+                  />
+                  <div className="account-review-field">
+                    <label htmlFor={`${titleId}-login`}>
+                      <span className="required" aria-hidden="true" />
+                      登录账号
+                    </label>
+                    <input
+                      id={`${titleId}-login`}
+                      aria-required="true"
+                      aria-describedby={`${titleId}-login-rules`}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={100}
+                      value={username}
+                      disabled={busy}
+                      placeholder="例如 zhangsan"
+                      onChange={(event) => {
+                        setUsername(event.target.value);
+                        setError("");
+                      }}
+                    />
+                    <small className="muted" id={`${titleId}-login-rules`}>
+                      3–100 位英文字母、数字、点、下划线或连字符。
+                    </small>
+                  </div>
+                </>
+              )}
+              {result === "reject" && (
+                <p className="account-review-note">
+                  审核不通过时保留申请记录。
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <footer className="account-review-footer">
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="account-review-actions">
+            {credentials ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={close}
+                ref={completionButton}
               >
-                <option value="">请明确选择范围</option>
-                <option value="global">全域</option>
-                <option value="districts">指定区域</option>
-                <option value="none">暂不开放场站数据</option>
-              </select>
-            </label>
-            {scope === "districts" && (
-              <label>
-                区域名称（逗号分隔）
-                <input
-                  aria-label="审核指定区域"
-                  value={districts}
-                  maxLength={2000}
+                完成
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="outline"
                   disabled={busy}
-                  onChange={(e) => setDistricts(e.target.value)}
-                />
-              </label>
+                  onClick={close}
+                >
+                  取消
+                </button>
+                <button className="primary" disabled={busy}>
+                  {busy ? "正在提交…" : "确认"}
+                </button>
+              </>
             )}
           </div>
-        )}
-        <label>
-          <span className="required">审核意见</span>
-          <textarea
-            aria-label="账号审核意见"
-            placeholder="反馈给申请人，勿填写密码"
-            value={comment}
-            maxLength={1000}
-            disabled={busy}
-            onChange={(e) => setComment(e.target.value)}
-          />
-        </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <div className="action-row">
-          <button type="button" className="outline" disabled={busy} onClick={onClose}>
-            取消
-          </button>
-          <button className="primary" disabled={busy}>
-            {busy ? "正在保存…" : "保存"}
-          </button>
-        </div>
+        </footer>
       </form>
-    </div>
+    </dialog>
   );
 }

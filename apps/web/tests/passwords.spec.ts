@@ -43,13 +43,17 @@ test("admin reset revokes sessions and user must change temporary password befor
     await navigateWorkspace(reg, "账号管理");
     await reg.getByLabel("搜索账号").fill(fixture.username);
     await reg.getByRole("button", { name: "查询账号", exact: true }).click();
-    await reg
-      .getByRole("row")
-      .filter({
-        has: reg.getByRole("cell", { name: fixture.username, exact: true }),
-      })
-      .getByRole("button", { name: "配置账号权限" })
-      .click();
+    const row = reg.getByRole("row").filter({
+      has: reg.getByRole("cell", { name: fixture.username, exact: true }),
+    });
+    await row.getByRole("button", { name: "配置账号权限" }).click();
+    await expect(
+      reg.getByRole("heading", { name: fixture.username, exact: true }),
+    ).toBeVisible();
+    await expect(reg.getByLabel("重置验证管理员密码")).toHaveCount(0);
+    await reg.getByRole("button", { name: "返回账号列表" }).click();
+    await row.getByRole("button", { name: "重置密码", exact: true }).click();
+    await expect(reg.getByRole("dialog", { name: "重置密码" })).toBeVisible();
     await reg.getByLabel("重置验证管理员密码").fill(password);
     await reg.getByLabel("账号临时密码", { exact: true }).fill(temporary);
     await reg.getByLabel("确认账号临时密码", { exact: true }).fill(temporary);

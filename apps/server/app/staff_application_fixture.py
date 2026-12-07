@@ -32,7 +32,7 @@ def main():
             raise SystemExit("Refusing to delete a non-fixture role")
         target = db.get(User, row.user_id) if row and row.user_id else None
         if target and (
-            not target.username.startswith("staff-browser-")
+            not target.username.startswith(("staff-browser-", f"staff-{row.id}-"))
             or not profile
             or target.role_profile_id != profile.id
         ):

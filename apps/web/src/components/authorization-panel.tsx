@@ -49,6 +49,10 @@ const roleNames = {
   operator: "运营商",
 };
 const baseRoles = Object.entries(roleNames) as [Profile["base_role"], string][];
+function accountScopeLabel(scope: Account["allowed_districts"]) {
+  return scope === null ? "全部区域" : scope.join("、") || "无场站区域";
+}
+
 const emptyAccountFilters = {
   q: "",
   role: "",
@@ -122,6 +126,8 @@ export function AuthorizationPanel({
     [base, setBase] = useState("operator"),
     [grants, setGrants] = useState<string[]>(["stations.read"]),
     [account, setAccount] = useState<Account | null>(null),
+    [editingAccountScope, setEditingAccountScope] = useState(false),
+    [resetAccount, setResetAccount] = useState<Account | null>(null),
     [chosenRole, setChosenRole] = useState(""),
     [enabled, setEnabled] = useState(true),
     [reason, setReason] = useState(""),
@@ -268,6 +274,15 @@ export function AuthorizationPanel({
     setBase(p?.base_role || "operator");
     setGrants(p?.permissions || ["stations.read"]);
     setShowRole(true);
+  }
+  function openAccount(target: Account, enabled = target.enabled, editScope = false) {
+    setError("");
+    setAccount(target);
+    setEditingAccountScope(editScope);
+    setAccountScope(target.allowed_districts);
+    setChosenRole(target.role_profile_id ? String(target.role_profile_id) : "");
+    setEnabled(enabled);
+    setReason("");
   }
   const selectedNew = profiles.find((p) => String(p.id) === newRole);
   return (
@@ -712,7 +727,7 @@ export function AuthorizationPanel({
       )}
       {canAccounts && (
         <section
-          className={showNew || account ? "panel" : "panel record-list"}
+          className={account ? "panel account-settings-panel" : showNew ? "panel" : "panel record-list"}
           hidden={view === "roles" || showRole}
         >
           {!showNew && !account && (
@@ -896,9 +911,14 @@ export function AuthorizationPanel({
           )}
           {(showNew || account) && (
             <div className="panel-title">
-              <h2>
-                {showNew ? "新建业务账号" : `${account?.username} · 账号授权`}
-              </h2>
+              {account ? (
+                <div className="account-settings-heading">
+                  <h2>{account.username}</h2>
+                  <p>{roleNames[account.role]}账号{editingAccountScope ? " · 数据范围" : ""}</p>
+                </div>
+              ) : (
+                <h2>新建业务账号</h2>
+              )}
               <button
                 type="button"
                 className="outline"
@@ -1070,13 +1090,6 @@ export function AuthorizationPanel({
                   const manageable =
                     u.username !== username &&
                     u.permissions.every((k) => permissions.includes(k));
-                  const configure = (enable: boolean) => {
-                    setAccount(u);
-                    setAccountScope(u.allowed_districts);
-                    setChosenRole(u.role_profile_id ? String(u.role_profile_id) : "");
-                    setEnabled(enable);
-                    setReason("");
-                  };
                   return (
                     <tr key={u.id}>
                       <td className="nowrap record-list-key">{u.username}</td>
@@ -1096,36 +1109,35 @@ export function AuthorizationPanel({
                       <td>{u.modified_at ? clock.format(new Date(u.modified_at)) : "—"}</td>
                       <td>{u.modified_by ?? "—"}</td>
                       <td className="nowrap">{reviewStates[u.review_state]}</td>
-                      <td className="nowrap">
-                        <em className={u.enabled ? "green" : "muted"}>{u.enabled ? "启用" : "停用"}</em>
-                        {u.must_change_password && <em className="amber">待首次改密</em>}
-                        <small className="muted">
-                          {u.allowed_districts === null
-                            ? "全部区域"
-                            : u.allowed_districts.join("、") || "无场站区域"}
-                        </small>
+                      <td className="account-access-state">
+                        <div className="account-status-badges">
+                          <em className={u.enabled ? "green" : "muted"}>{u.enabled ? "启用" : "停用"}</em>
+                          {u.must_change_password && <em className="amber">待首次改密</em>}
+                        </div>
+                        {manageable && u.role_profile_id !== null ? (
+                          <RowLink
+                            label={`设置 ${u.username} 数据范围`}
+                            disabled={busy}
+                            onClick={() => openAccount(u, u.enabled, true)}
+                          >
+                            {accountScopeLabel(u.allowed_districts)}
+                          </RowLink>
+                        ) : (
+                          <small className="muted">{accountScopeLabel(u.allowed_districts)}</small>
+                        )}
                       </td>
                       <td className="nowrap">
                         <div className="row-links">
                           <RowLink
                             label="配置账号权限"
                             disabled={busy || !manageable}
-                            onClick={() => configure(u.enabled)}
+                            onClick={() => openAccount(u)}
                           >
                             详情
                           </RowLink>
                           <RowLink
                             disabled={busy || !manageable}
-                            onClick={() => {
-                              configure(u.enabled);
-                              setTimeout(
-                                () =>
-                                  document
-                                    .getElementById("account-password-reset")
-                                    ?.scrollIntoView({ block: "start" }),
-                                0,
-                              );
-                            }}
+                            onClick={() => setResetAccount(u)}
                           >
                             重置密码
                           </RowLink>
@@ -1139,7 +1151,7 @@ export function AuthorizationPanel({
                           <RowLink
                             danger={u.enabled}
                             disabled={busy || !manageable}
-                            onClick={() => configure(!u.enabled)}
+                            onClick={() => openAccount(u, !u.enabled)}
                           >
                             {u.enabled ? "停用" : "启用"}
                           </RowLink>
@@ -1184,99 +1196,99 @@ export function AuthorizationPanel({
           )}
           {account && (
             <form
-              className="business-form"
+              className="account-settings-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                run(async () => {
+                if (busy || !chosenRole || !reason.trim()) return;
+                void run(async () => {
                   await api.edit(account.id, {
                     version: account.version,
                     role_profile_id: Number(chosenRole),
                     enabled,
                     reason,
-                    allowed_districts: accountScope,
+                    ...(editingAccountScope ? { allowed_districts: accountScope } : {}),
                   });
                   setAccount(null);
                   await load();
                 });
               }}
             >
-              <h3>{account.username} · 授权配置</h3>
-              <label>
-                权限角色
-                <select
-                  aria-label="账号权限角色"
-                  value={chosenRole}
-                  required
-                  onChange={(e) => setChosenRole(e.target.value)}
-                >
-                  <option value="">请选择配置角色</option>
-                  {profiles
-                    .filter((p) => p.base_role === account.role)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-                <small className="muted">
-                  每个账号可关联一个同类型的权限角色。保存后该账号需重新登录。
-                </small>
-              </label>
-              <label>
-                账号启用
-                <input
-                  aria-label="账号启用"
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
+              {editingAccountScope ? (
+                <DistrictScopeEditor
+                  key={account.id}
+                  label="账号授权"
+                  disabled={busy}
+                  value={accountScope}
+                  onChange={setAccountScope}
                 />
-              </label>
-              <DistrictScopeEditor
-                key={account.id}
-                label="账号授权"
-                disabled={busy}
-                value={accountScope}
-                onChange={setAccountScope}
-              />
+              ) : (
+                <div className="account-settings-fields">
+                  <label>
+                    关联角色
+                    <select
+                      aria-label="账号权限角色"
+                      value={chosenRole}
+                      disabled={busy}
+                      required
+                      onChange={(e) => setChosenRole(e.target.value)}
+                    >
+                      <option value="">请选择同类型角色</option>
+                      {profiles
+                        .filter((p) => p.base_role === account.role)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    账号状态
+                    <select
+                      aria-label="账号启用状态"
+                      value={enabled ? "enabled" : "disabled"}
+                      disabled={busy}
+                      onChange={(e) => setEnabled(e.target.value === "enabled")}
+                    >
+                      <option value="enabled">启用</option>
+                      <option value="disabled">停用</option>
+                    </select>
+                  </label>
+                </div>
+              )}
               <label>
                 变更依据
-                <input
+                <textarea
                   aria-label="账号权限变更依据"
+                  disabled={busy}
                   required
+                  rows={2}
+                  placeholder="填写本次变更的原因"
                   maxLength={1000}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
               </label>
-              <button
-                className="outline"
-                disabled={busy || !chosenRole || !reason.trim()}
-              >
-                保存账号授权
-              </button>
-              <button
-                className="outline"
-                type="button"
-                onClick={() => {
-                  if (canLeave()) setAccount(null);
-                }}
-              >
-                取消账号配置
-              </button>
+              <div className="account-settings-actions">
+                <small className="muted">保存后，该账号需重新登录。</small>
+                <button className="primary" disabled={busy || !chosenRole || !reason.trim()}>
+                  {editingAccountScope ? "保存数据范围" : "保存账号授权"}
+                </button>
+              </div>
             </form>
           )}
-          {account && account.username !== username && (
-            <div id="account-password-reset">
+          {resetAccount && view === "accounts" && (
             <AdminPasswordReset
-              key={`${account.id}:${account.version}`}
-              account={account}
+              key={`${resetAccount.id}:${resetAccount.version}`}
+              account={resetAccount}
               csrf={csrf}
+              onClose={() => setResetAccount(null)}
               onChanged={async () => {
-                setAccount(null);
-                await load();
+                setResetAccount(null);
+                setReviewNotice("密码已重置，该账号首次登录须修改临时密码");
+                await run(load);
               }}
             />
-            </div>
           )}
         </section>
       )}

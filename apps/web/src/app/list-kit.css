@@ -2823,42 +2823,366 @@
     gap: 6px;
   }
 
-  /* Account review dialog (prototype OMp_fLzNF). */
-  :where(.workspace main.content) .account-review-dialog .account-review-facts {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 8px;
-    margin: 0;
+  /* Account management (prototype OMp_fLzNF). */
+  .account-settings-panel {
+    --account-settings-inset: var(--space-6);
+    width: min(100%, 680px);
   }
-  :where(.workspace main.content) .account-review-dialog .account-review-facts dt {
-    color: var(--color-ink-500);
+  .account-settings-panel > .panel-title {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--account-settings-inset);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
-  :where(.workspace main.content) .account-review-dialog .account-review-facts dd {
-    margin: 0;
-  }
-  :where(.workspace main.content) .account-review-dialog .account-review-grant {
-    display: grid;
-    gap: 12px;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-  }
-  :where(.workspace main.content) .account-review-dialog .account-review-grant > label,
-  :where(.workspace main.content) .account-review-dialog > label {
-    display: grid;
-    gap: 6px;
-  }
-  :where(.workspace main.content) .account-review-dialog .account-review-inline {
-    display: flex;
-    gap: 8px;
-  }
-  :where(.workspace main.content) .account-review-dialog .account-review-inline input {
-    flex: 1;
-  }
-  :where(.workspace main.content) .account-review-dialog .account-review-inline button {
+  .account-settings-panel > .panel-title > button {
     flex: none;
+    white-space: nowrap;
+  }
+  .account-settings-heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .account-settings-form {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--account-settings-inset);
+  }
+  .account-settings-fields,
+  .account-reset-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+  }
+  .account-settings-fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  :where(.workspace main.content) :is(.account-settings-form, .account-reset-fields) label {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-1);
+    margin: 0;
+  }
+  .account-settings-form :is(select, textarea),
+  .account-reset-fields input {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .account-settings-form textarea {
+    padding: var(--space-2) var(--space-3);
+  }
+  .account-settings-form .district-editor {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  :where(.workspace main.content) .account-settings-form .district-editor label:has(input[type="checkbox"]) {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .account-settings-form .district-editor p {
+    margin: 0;
+  }
+  .account-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .account-settings-actions button {
     width: auto;
+    margin: 0 0 0 auto;
+  }
+  .account-settings-actions button:disabled {
+    border-color: var(--color-border);
+    background-color: var(--color-canvas);
+    color: var(--color-ink-400);
+  }
+  .account-status-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  :where(.workspace main.content) td.account-access-state > button {
+    margin-top: var(--space-1);
+    font-size: var(--text-caption);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .account-access-state > small {
+    display: block;
+    margin-top: var(--space-1);
+  }
+  .account-reset-current,
+  .account-reset-reason {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 560px) {
+    .account-settings-panel {
+      --account-settings-inset: var(--space-4);
+    }
+    .account-settings-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 400px) {
+    .account-reset-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Account review and shared role picker. */
+  .account-review-dialog {
+    --review-max-height: calc(100dvh - 32px);
+    --review-border-width: 1px;
+    width: min(460px, calc(100% - 32px));
+    max-width: none;
+    max-height: var(--review-max-height);
+    margin: auto;
+    overflow: hidden;
+    padding: 0;
+    border: var(--review-border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-ink-900);
+    box-shadow: var(--shadow-3);
+  }
+  .account-review-dialog::backdrop {
+    background: rgb(15 30 50 / 40%);
+  }
+  :where(.workspace main.content) .account-review-dialog .account-review-form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0;
+    max-height: calc(var(--review-max-height) - 2 * var(--review-border-width));
+    margin: 0;
+  }
+  .account-review-header,
+  .account-review-footer {
+    padding: var(--space-3) var(--space-5);
+  }
+  .account-review-header {
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  :where(.workspace main.content) .account-review-header h2 {
+    margin: 0;
+    font-size: var(--text-title);
+  }
+  .account-review-body {
+    display: grid;
+    gap: var(--space-4);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-4) var(--space-5);
+  }
+  .account-review-facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-subtle);
+  }
+  .account-review-facts dt {
+    color: var(--color-ink-500);
+    font-size: var(--text-caption);
+  }
+  .account-review-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: var(--weight-medium);
+  }
+  .account-review-facts small {
+    display: block;
+    margin-top: var(--space-1);
+  }
+  .account-review-facts code {
+    user-select: all;
+  }
+  .account-review-decision {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .account-review-decision legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-medium);
+  }
+  .account-review-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  :where(.workspace main.content) .account-review-choices > label {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 108px;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--control-radius);
+  }
+  .account-review-choices > label:has(input:checked) {
+    border-color: var(--color-primary-200);
+    background: var(--color-info-bg);
+    color: var(--color-primary-700);
+  }
+  .account-review-dialog .required::before {
+    content: "*";
+    margin-inline-end: 3px;
+    color: var(--color-danger-solid);
+  }
+  .account-review-note {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-ink-700);
+    background: var(--color-surface-subtle);
+    border-radius: var(--radius-sm);
+  }
+  .account-review-dialog select {
+    width: 100%;
+    min-width: 0;
+  }
+  .account-review-field {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .account-review-field input {
+    width: 100%;
+    min-width: 0;
+  }
+  .staff-role-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .account-review-footer {
+    display: grid;
+    gap: var(--space-2);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .account-review-footer .error {
+    margin: 0;
+  }
+  .account-review-actions,
+  .staff-role-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  :where(.workspace main.content) :is(.account-review-actions, .staff-role-picker) button {
+    width: auto;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .account-review-actions button {
+    min-width: 76px;
+  }
+
+  .staff-role-picker {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .staff-role-picker legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
+    font-weight: var(--weight-medium);
+  }
+  .staff-role-search {
+    max-width: 380px;
+  }
+  .staff-role-search input {
+    width: 100%;
+    min-width: 0;
+  }
+  :where(.workspace main.content) .staff-role-search button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .staff-role-picker .staff-role-options {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+  }
+  :where(.workspace main.content) .staff-role-options > label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+  }
+  .staff-role-options > label:has(input:checked) {
+    background: var(--color-info-bg);
+    color: var(--color-primary-700);
+  }
+  .staff-role-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+  }
+  .staff-role-feedback p,
+  .staff-role-selection {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .staff-role-pagination {
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+  }
+  :where(.workspace main.content) .staff-role-pagination button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+  }
+  @media (max-width: 560px) {
+    .account-review-header,
+    .account-review-body,
+    .account-review-footer {
+      padding-inline: var(--space-4);
+    }
+    :where(.workspace main.content) .staff-role-options > label {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .staff-role-options > label small {
+      grid-column: 2;
+    }
   }
   :where(.workspace main.content) tr.pending-account td {
     background: var(--color-surface-subtle);

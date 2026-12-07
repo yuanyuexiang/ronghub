@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { typedApi, apiError } from "../lib/typed-api";
 export function PasswordPanel({
   csrf,
@@ -112,12 +112,21 @@ export function PasswordPanel({
 export function AdminPasswordReset({
   account,
   csrf,
+  onClose,
   onChanged,
 }: {
   account: { id: number; username: string; version: number };
   csrf: string;
+  onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
   const [password, setPassword] = useState(""),
     [temporary, setTemporary] = useState(""),
     [confirm, setConfirm] = useState(""),
@@ -125,15 +134,21 @@ export function AdminPasswordReset({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
-    <section className="materials">
-      <h3>{account.username} · 协助重置密码</h3>
-      <p className="muted">
-        请先核验账号持有人身份。重置不修改角色或启用状态；旧会话立即失效，临时密码需通过已核实渠道交付，首次登录必须改密。
-      </p>
+    <dialog
+      ref={dialog}
+      className="account-review-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
       <form
-        className="business-form"
+        className="account-review-form"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           setError("");
           if (temporary !== confirm) {
             setError("两次临时密码不一致");
@@ -169,67 +184,97 @@ export function AdminPasswordReset({
           }
         }}
       >
-        <label>
-          管理员当前密码
-          <input
-            type="password"
-            aria-label="重置验证管理员密码"
-            autoComplete="current-password"
-            required
-            maxLength={200}
-            disabled={busy}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <label>
-          临时密码
-          <input
-            type="password"
-            aria-label="账号临时密码"
-            autoComplete="new-password"
-            required
-            minLength={12}
-            maxLength={200}
-            disabled={busy}
-            value={temporary}
-            onChange={(e) => setTemporary(e.target.value)}
-          />
-        </label>
-        <label>
-          确认临时密码
-          <input
-            type="password"
-            aria-label="确认账号临时密码"
-            autoComplete="new-password"
-            required
-            minLength={12}
-            maxLength={200}
-            disabled={busy}
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-        </label>
-        <label>
-          身份核验与重置依据
-          <input
-            aria-label="密码重置依据"
-            required
-            maxLength={1000}
-            disabled={busy}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </label>
-        <button className="outline" disabled={busy}>
-          {busy ? "正在重置…" : "重置并要求首次改密"}
-        </button>
+        <header className="account-review-header">
+          <h2 id={titleId}>重置密码</h2>
+        </header>
+        <div className="account-review-body">
+          <dl className="account-review-facts">
+            <dt>账号</dt>
+            <dd>{account.username}</dd>
+          </dl>
+          <p className="account-review-note">
+            重置前请核验账号持有人身份。保存后旧会话失效，账号首次登录须修改临时密码。
+          </p>
+          <div className="account-reset-fields">
+            <label className="account-reset-current">
+              管理员当前密码
+              <input
+                type="password"
+                aria-label="重置验证管理员密码"
+                autoComplete="current-password"
+                required
+                maxLength={200}
+                disabled={busy}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <label>
+              临时密码
+              <input
+                type="password"
+                aria-label="账号临时密码"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={200}
+                disabled={busy}
+                value={temporary}
+                onChange={(e) => setTemporary(e.target.value)}
+              />
+            </label>
+            <label>
+              确认临时密码
+              <input
+                type="password"
+                aria-label="确认账号临时密码"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={200}
+                disabled={busy}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+            </label>
+            <label className="account-reset-reason">
+              身份核验与重置依据
+              <input
+                aria-label="密码重置依据"
+                required
+                maxLength={1000}
+                disabled={busy}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+          </div>
+        </div>
+        <footer className="account-review-footer">
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="account-review-actions">
+            <button
+              type="button"
+              className="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              取消
+            </button>
+            <button
+              className="primary"
+              aria-label="重置并要求首次改密"
+              disabled={busy}
+            >
+              {busy ? "正在重置…" : "确认重置"}
+            </button>
+          </div>
+        </footer>
       </form>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </section>
+    </dialog>
   );
 }

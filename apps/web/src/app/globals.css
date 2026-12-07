@@ -1829,20 +1829,6 @@
     font-size: var(--text-kpi);
   }
 
-  .staff-role-options {
-    display: grid;
-    gap: 10px;
-    margin: 14px 0;
-  }
-  .business-form .staff-role-options label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .business-form .staff-role-options input {
-    width: 16px;
-    height: 16px;
-  }
   .staff-applications .staff-error {
     margin: 16px 24px;
   }

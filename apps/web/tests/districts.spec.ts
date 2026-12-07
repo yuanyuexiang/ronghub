@@ -10,7 +10,9 @@ async function login(page: Page, username: string) {
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录平台" }).click();
   await expect(
-    page.getByRole("heading", { name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/ }),
+    page.getByRole("heading", {
+      name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/,
+    }),
   ).toBeVisible();
 }
 test("district assignment narrows the same enterprise and scopes exports", async ({
@@ -65,10 +67,26 @@ test("district assignment narrows the same enterprise and scopes exports", async
     });
     await row.getByRole("button", { name: "配置账号权限" }).click();
     await reg.getByLabel("账号权限角色").selectOption(String(profileId));
+    await expect(
+      reg.getByLabel("账号授权区域清单", { exact: true }),
+    ).toHaveCount(0);
+    await reg.getByLabel("账号权限变更依据").fill("配置区域岗位");
+    await reg.getByRole("button", { name: "保存账号授权" }).click();
+    await expect(row).toContainText(fixture.name + "区域角色");
+    await expect(row).toContainText("全部区域");
+    await login(op, fixture.username);
+    expect(
+      (
+        await op.request.get("/api/v1/stations/" + fixture.stations[1].id)
+      ).status(),
+    ).toBe(200);
+    await row
+      .getByRole("button", { name: `设置 ${fixture.username} 数据范围` })
+      .click();
     await reg.getByLabel("账号授权全部区域", { exact: true }).uncheck();
     await reg.getByLabel("账号授权区域清单", { exact: true }).fill("鼓楼区");
     await reg.getByLabel("账号权限变更依据").fill("演示鼓楼区域岗位");
-    await reg.getByRole("button", { name: "保存账号授权" }).click();
+    await reg.getByRole("button", { name: "保存数据范围" }).click();
     await expect(row).toContainText("鼓楼区");
     expect((await op.request.get("/api/v1/auth/me")).status()).toBe(401);
     await op.reload();
