@@ -289,8 +289,15 @@ test("association data support queries exact-station history and retains zero ve
       .click();
     expect((await response).status()).toBe(200);
     const overview = panel.getByRole("region", { name: "评价支撑场站概况" });
-    await expect(overview.getByRole("button", { name: "查看场站档案" })).toBeVisible();
     await expect(overview).toContainText(fixture.name);
+    const archive = overview.getByRole("button", { name: "查看场站档案" });
+    await archive.click();
+    await expect(page.getByRole("complementary", { name: "功能导航" })).toBeVisible();
+    await expect(panel).toBeHidden();
+    const detail = page.getByRole("region", { name: "场站详情", exact: true });
+    await expect(detail).toContainText(fixture.name);
+    await detail.getByRole("button", { name: "关闭详情" }).click();
+    await expect(archive).toBeFocused();
     await panel
       .getByLabel("单站电量开始日期", { exact: true })
       .fill("2026-11-01");

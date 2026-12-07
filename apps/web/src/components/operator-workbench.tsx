@@ -5,7 +5,6 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { StationRanking } from "./prototype-read-views";
-import { StationDetail } from "./station-detail";
 import { StationMapPanel } from "./station-map-panel";
 import type { NavigationItem } from "./workspace-navigation";
 
@@ -38,8 +37,10 @@ function Figure({
 
 export function OperatorWorkbench({
   onNavigate,
+  onOpenStation,
 }: {
   onNavigate: (item: NavigationItem) => void;
+  onOpenStation: (id: number, opener: HTMLButtonElement) => void;
 }) {
   const canStations = useCapability("stations.read"),
     canStats = useCapability("statistics.read");
@@ -48,7 +49,6 @@ export function OperatorWorkbench({
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [stationId, setStationId] = useState<number | null>(null);
-  const [detailId, setDetailId] = useState<number | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     typedApi
@@ -207,14 +207,8 @@ export function OperatorWorkbench({
           key={stationId}
           id={stationId}
           onClose={() => setStationId(null)}
-          onMore={() => {
-            setDetailId(stationId);
-            setStationId(null);
-          }}
+          onMore={(opener) => onOpenStation(stationId, opener)}
         />
-      )}
-      {detailId !== null && (
-        <StationDetail stationId={detailId} onClose={() => setDetailId(null)} />
       )}
     </div>
   );
@@ -246,7 +240,7 @@ function StationCard({
 }: {
   id: number;
   onClose: () => void;
-  onMore: () => void;
+  onMore: (opener: HTMLButtonElement) => void;
 }) {
   const canStats = useCapability("statistics.read");
   const [todayEnergy, setTodayEnergy] = useState<
@@ -477,7 +471,7 @@ function StationCard({
           )}
         </div>
         <div className="station-card-actions">
-          <button className="outline" onClick={onMore} disabled={!station}>
+          <button className="outline" onClick={(event) => onMore(event.currentTarget)} disabled={!station}>
             更多详情
           </button>
         </div>

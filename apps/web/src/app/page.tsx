@@ -584,6 +584,10 @@ export default function Home() {
       ...(allowedViews.current["公告与通知"] ?? []),
       "protocol",
     ];
+  function openStationDetail(id: number, opener: HTMLButtonElement) {
+    detailOrigin.current = { opener, scrollY: window.scrollY };
+    setDetailId(id);
+  }
   function closeStationDetail() {
     const origin = detailOrigin.current;
     detailOrigin.current = null;
@@ -757,8 +761,12 @@ export default function Home() {
                 </button>
               </div>
             </header>
-            <main className="content" aria-labelledby="workspace-page-title">
-              <DuplicateTitleMarker title={pageTitle} />
+            <main
+              className="content"
+              aria-labelledby="workspace-page-title"
+              hidden={detailId !== null}
+            >
+              <DuplicateTitleMarker title={moduleTitle} />
               {parentView && (
                 <div className="workspace-page-actions">
                   <button
@@ -835,7 +843,10 @@ export default function Home() {
                 (workspaceView === "operations" ? (
                   <DashboardOperations />
                 ) : (
-                  <OperatorWorkbench onNavigate={navigateWorkspace} />
+                  <OperatorWorkbench
+                    onNavigate={navigateWorkspace}
+                    onOpenStation={openStationDetail}
+                  />
                 ))}
               <BusinessViewProvider
                 key={pageRevision}
@@ -1024,6 +1035,7 @@ export default function Home() {
                     registerLeaveGuard={registerLeaveGuard}
                     role={me.role}
                     csrf={me.csrf_token}
+                    onOpenStation={openStationDetail}
                     onChanged={() => {
                       loadSummary().catch((e) => setError(e.message));
                     }}
@@ -1040,6 +1052,10 @@ export default function Home() {
                     role={me.role}
                     csrf={me.csrf_token}
                     registerLeaveGuard={registerLeaveGuard}
+                    onOpenStation={openStationDetail}
+                    onBackToAccess={() =>
+                      navigateWorkspace({ tab: "场站申请", label: "接入管理", view: "all" })
+                    }
                   />
                 ) : tab === "场站汇总" ? (
                   <StationSummary />
@@ -1047,61 +1063,57 @@ export default function Home() {
                   (tab === "工作台" &&
                     me.role === "association" &&
                     has("stations.read")) ? (
-                  <>
-                    <StationDirectory
-                      hidden={detailId !== null}
-                      onOpen={(id, opener) => {
-                        detailOrigin.current = { opener, scrollY: window.scrollY };
-                        setDetailId(id);
-                      }}
-                      multidimensional={tab === "场站台账"}
-                      csrf={me.csrf_token}
-                      actionMode={
-                        me.role === "operator"
-                          ? "operator"
-                          : me.role === "regulator" && tab === "场站台账"
-                            ? "ledger"
-                            : undefined
-                      }
-                      onApplication={
-                        me.role === "regulator"
-                          ? (id, name, kind) => {
-                              const view = ["commission", "decommission"].includes(kind)
-                                ? "commission"
-                                : "all";
-                              const item = allNavigation.find(
-                                (entry) => entry.tab === "场站申请" && entry.view === view,
-                              );
-                              if (item) navigateWorkspace(item, { id, name, kind });
-                            }
-                          : me.role === "operator"
-                          ? (id, name, kind) => {
-                              const item = allNavigation.find((entry) =>
-                                kind === "rating"
-                                  ? entry.tab === "星级申报" &&
-                                    entry.view === "create"
-                                  : entry.tab === "场站申请" &&
-                                    entry.view === "all",
-                              );
-                              if (item)
-                                navigateWorkspace(item, { id, name, kind });
-                            }
+                  <StationDirectory
+                    onOpen={openStationDetail}
+                    multidimensional={tab === "场站台账"}
+                    csrf={me.csrf_token}
+                    actionMode={
+                      me.role === "operator"
+                        ? "operator"
+                        : me.role === "regulator" && tab === "场站台账"
+                          ? "ledger"
                           : undefined
-                      }
-                    />
-                    {detailId !== null && (
-                      <StationDetail
-                        key={detailId}
-                        stationId={detailId}
-                        onClose={closeStationDetail}
-                        inWorkspace
-                      />
-                    )}
-                  </>
+                    }
+                    onApplication={
+                      me.role === "regulator"
+                        ? (id, name, kind) => {
+                            const view = ["commission", "decommission"].includes(kind)
+                              ? "commission"
+                              : "all";
+                            const item = allNavigation.find(
+                              (entry) => entry.tab === "场站申请" && entry.view === view,
+                            );
+                            if (item) navigateWorkspace(item, { id, name, kind });
+                          }
+                        : me.role === "operator"
+                        ? (id, name, kind) => {
+                            const item = allNavigation.find((entry) =>
+                              kind === "rating"
+                                ? entry.tab === "星级申报" &&
+                                  entry.view === "create"
+                                : entry.tab === "场站申请" &&
+                                  entry.view === "all",
+                            );
+                            if (item)
+                              navigateWorkspace(item, { id, name, kind });
+                          }
+                        : undefined
+                    }
+                  />
                 ) : null}
               </BusinessViewProvider>
               <p className="footer">福州市充电监管平台 · 场站服务与行业协同</p>
             </main>
+            {detailId !== null && (
+              <main className="content" aria-labelledby="workspace-page-title">
+                <StationDetail
+                  key={detailId}
+                  stationId={detailId}
+                  onClose={closeStationDetail}
+                />
+                <p className="footer">福州市充电监管平台 · 场站服务与行业协同</p>
+              </main>
+            )}
           </div>
         </div>
       </PermissionProvider>

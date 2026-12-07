@@ -5,7 +5,6 @@ import { usePageRefresh } from "./page-refresh";
 import { QueryBar, StationSearch } from "./list-kit";
 import { usePreferredRatingStation } from "./rating-publications";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
-import { StationDetail } from "./station-detail";
 import { StationPhoto } from "./station-photo";
 
 /** Reuse the source-separated, authorized station history rather than estimating daily facts. */
@@ -13,16 +12,17 @@ export function RatingDataSupport({
   initialStation,
   returnLabel = "返回申报列表",
   onReturn,
+  onOpenStation,
   title = "数据支撑评价",
 }: {
   initialStation?: { id: number; name: string };
   returnLabel?: string;
   onReturn?: () => void;
+  onOpenStation: (id: number, opener: HTMLButtonElement) => void;
   title?: string;
 }) {
   const [draft, setDraft] = useState<{ id: number; name: string } | null>(initialStation ?? null);
   const [station, setStation] = useState<{ id: number; name: string } | null>(initialStation ?? null);
-  const [showProfile, setShowProfile] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const stationId = station?.id ?? null;
   const preferred = usePreferredRatingStation(!initialStation);
@@ -72,16 +72,17 @@ export function RatingDataSupport({
             key={`profile-${stationId}`}
             stationId={stationId}
             action={
-              <button type="button" className="outline" onClick={() => setShowProfile(true)}>
+              <button
+                type="button"
+                className="outline"
+                onClick={(event) => onOpenStation(stationId, event.currentTarget)}
+              >
                 查看场站档案
               </button>
             }
           />
           <EnergyHistory key={stationId} stationId={stationId} ratingColumns />
         </div>
-      )}
-      {stationId !== null && showProfile && (
-        <StationDetail stationId={stationId} onClose={() => setShowProfile(false)} />
       )}
     </section>
   );

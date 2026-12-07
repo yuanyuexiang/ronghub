@@ -411,17 +411,6 @@
     max-width: 100%;
     font-size: var(--text-caption);
   }
-  .station-dialog {
-    padding: 0;
-    border: 1px solid var(--color-neutral-border);
-    border-radius: var(--radius-lg);
-    width: min(850px, 92vw);
-    max-height: 85vh;
-    color: var(--color-navy-800);
-  }
-  .station-dialog::backdrop {
-    background: #10283e70;
-  }
   .device-list {
     padding: 0 24px 25px;
   }
@@ -3259,20 +3248,6 @@
       padding: 0 16px 20px;
     }
   }
-  .station-dialog > .panel-title {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-primary-100);
-  }
-  .station-dialog > .panel-title > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .station-dialog > .panel-title > button {
-    flex-shrink: 0;
-  }
 
   .device-query {
     display: flex;
@@ -5438,16 +5413,6 @@
     border-bottom-color: var(--color-series-1);
     background: var(--color-surface-subtle);
     font-weight: var(--weight-semibold);
-  }
-  .station-dialog.station-detail-workspace {
-    width: 100vw;
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    background: var(--color-canvas);
   }
   .station-detail-workspace > .panel-title {
     padding: 18px max(24px, calc((100vw - 1280px) / 2));

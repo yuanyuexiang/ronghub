@@ -107,12 +107,14 @@ export function RatingPanel({
   onChanged,
   registerLeaveGuard,
   initialStation,
+  onOpenStation,
 }: {
   role: string;
   csrf: string;
   onChanged: () => void;
   registerLeaveGuard?: LeaveGuardRegistrar;
   initialStation?: { id: number; name: string };
+  onOpenStation: (id: number, opener: HTMLButtonElement) => void;
 }) {
   const canStatistics = useCapability("statistics.read");
   const canStations = useCapability("stations.read");
@@ -1046,6 +1048,7 @@ export function RatingPanel({
           <RatingDataSupport
             title={role === "association" ? "数据支撑评价" : "数据支撑查看"}
             initialStation={dataEntry ?? undefined}
+            onOpenStation={onOpenStation}
             returnLabel={dataEntry?.reopenId ? "返回申报详情" : "返回申报列表"}
             onReturn={
               dataEntry

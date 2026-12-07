@@ -46,30 +46,38 @@ test("remaining regulator primary views follow prototype business objects", asyn
   await expect(monitor).toBeHidden();
   await navigateWorkspace(page, "返回动态监控");
   await expect(monitor).toBeVisible();
-  for (const leaf of ["接入管理", "投运与核销管理"]) {
-    await navigateWorkspace(page, leaf);
-    await expect(
-      page.getByRole("columnheader", { name: "星级评级", exact: true }).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "场站列表", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByLabel("星级评级筛选")).toBeVisible();
-    await expect(page.getByLabel("每页条数", { exact: true })).toHaveValue(
-      "10",
-    );
-  }
   await navigateWorkspace(page, "接入管理");
-  await page.getByLabel("搜索场站", { exact: true }).fill("尚未查询的场站条件");
-  // 接入审核 opens a station's pending application; the record list keeps the draft too.
-  await page.getByRole("button", { name: "查看申请记录", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "场站列表", exact: true }),
-  ).toBeHidden();
+  const directory = page.getByRole("region", { name: "场站信息查询", exact: true });
+  const filters = directory.getByRole("form", { name: "查询条件" });
+  const stationSearch = filters.getByPlaceholder("请输入电站名称");
+  await expect(stationSearch).toBeVisible();
+  await expect(filters.getByRole("combobox")).toHaveCount(3);
+  await expect(filters.getByRole("button", { name: "更多筛选" })).toHaveCount(0);
+  await expect(directory.getByRole("heading", { name: "场站列表" })).toHaveCount(0);
+  await expect(directory.getByRole("columnheader")).toHaveText([
+    "场站名称", "运营商", "区域", "详细地址", "场站种类", "接入状态",
+    "首次接入时间", "投运核销", "星级评级", "操作",
+  ]);
+  await expect(directory.getByRole("button", { name: "导出场站CSV" })).toBeEnabled();
+  await expect(directory.getByRole("button", { name: "查看申请记录" })).toHaveCount(0);
+  await expect(directory.getByLabel("每页条数", { exact: true })).toHaveValue("10");
+  await stationSearch.fill("尚未查询的场站条件");
+  await filters.getByRole("button", { name: "隐藏", exact: true }).click();
+  await expect(stationSearch).toBeHidden();
+  await filters.getByRole("button", { name: "展开", exact: true }).click();
+  await expect(stationSearch).toHaveValue("尚未查询的场站条件");
+  await navigateWorkspace(page, "场站申请记录");
+  await expect(page).toHaveURL(/view=queue/);
+  await expect(directory).toBeHidden();
   await page.getByRole("button", { name: "返回场站列表", exact: true }).click();
-  await expect(page.getByLabel("搜索场站", { exact: true })).toHaveValue(
-    "尚未查询的场站条件",
-  );
+  await expect(page).toHaveURL(/view=all/);
+  await expect(stationSearch).toBeVisible();
+  await navigateWorkspace(page, "投运与核销管理");
+  await expect(directory.getByRole("heading", { name: "场站列表" })).toBeVisible();
+  await expect(directory.getByRole("columnheader", { name: "星级评级" })).toBeVisible();
+  const moreFilters = filters.getByRole("button", { name: "更多筛选" });
+  if ((await moreFilters.getAttribute("aria-expanded")) === "false") await moreFilters.click();
+  await expect(directory.getByLabel("星级评级筛选")).toBeVisible();
   await navigateWorkspace(page, "补贴规则配置");
   await expect(
     page.getByRole("region", { name: "补贴规则设置", exact: true }),
@@ -284,9 +292,14 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
   ])
     await expect(card.getByRole("heading", { name: block })).toBeVisible();
   await expect(card).toContainText("终端状态");
-  await card.getByRole("button", { name: "更多详情", exact: true }).click();
-  await expect(page.getByRole("button", { name: "关闭详情" })).toBeVisible();
-  await page.getByRole("button", { name: "关闭详情" }).click();
+  const moreDetail = card.getByRole("button", { name: "更多详情", exact: true });
+  await moreDetail.click();
+  await expect(page.getByRole("complementary", { name: "功能导航" })).toBeVisible();
+  await expect(card).toBeHidden();
+  const detail = page.getByRole("region", { name: "场站详情", exact: true });
+  await detail.getByRole("button", { name: "关闭详情" }).click();
+  await expect(moreDetail).toBeFocused();
+  await card.getByRole("button", { name: "关闭场站信息" }).click();
   await expect(
     page.getByRole("region", { name: "昨日电量排名", exact: true }),
   ).toBeVisible();

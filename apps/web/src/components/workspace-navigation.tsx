@@ -137,7 +137,7 @@ export function workspaceNavigation(
         item("场站台账", "场站数据同步与场站信息查询"),
         {
           ...item("场站申请", "接入管理", "all"),
-          matchViews: ["access", "acceptance", "change", "queue"],
+          matchViews: ["access", "acceptance", "change"],
         },
         {
           ...item("场站申请", "投运与核销管理", "commission"),
@@ -303,6 +303,9 @@ export function auxiliaryNavigation(
   const entries = menu
     .filter((tab) => !primary.has(tab))
     .map((tab) => item(tab, names[tab] ?? tab));
+  if (role === "regulator" && menu.includes("场站申请") && permissions.includes("applications.read")) {
+    entries.push(item("场站申请", "场站申请记录", "queue"));
+  }
   if (
     role === "regulator" &&
     menu.includes("统计分析") &&

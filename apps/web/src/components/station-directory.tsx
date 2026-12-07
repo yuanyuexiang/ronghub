@@ -78,7 +78,6 @@ export function StationDirectory({
   onOpen,
   actionMode,
   multidimensional = false,
-  hidden = false,
   onApplication,
   actions,
   csrf,
@@ -86,11 +85,11 @@ export function StationDirectory({
   csrf?: string;
   onOpen: (id: number, opener: HTMLButtonElement) => void;
   multidimensional?: boolean;
-  hidden?: boolean;
   actionMode?: "access" | "operation" | "operator" | "ledger";
   onApplication?: (id: number, name: string, kind: string) => void;
   actions?: ReactNode;
 }) {
+  const accessMode = actionMode === "access";
   const [draft, setDraft] = useState(initial),
     [applied, setApplied] = useState(initial),
     [page, setPage] = useState(1),
@@ -112,6 +111,7 @@ export function StationDirectory({
   const canExport = useCapability("stations.export");
   const canCreateApplication = useCapability("applications.create");
   const canReadApplications = useCapability("applications.read");
+  const canReviewApplications = useCapability("applications.review");
   const includeApplicationState = Boolean(actionMode) && canReadApplications;
   const [activeApplications, setActiveApplications] = useState<
     NonNullable<ApiSchemas["MapStationPage"]["active_applications"]>
@@ -125,20 +125,22 @@ export function StationDirectory({
   useEffect(() => {
     const controller = new AbortController();
     setOptionsError("");
-    typedApi
-      .GET("/api/v1/operators", {
-        signal: controller.signal,
-        cache: "no-store",
-      })
-      .then(({ data, error }) => {
-        if (!controller.signal.aborted) {
-          if (data) setOperators(data.items);
-          else setOptionsError(apiError(error, "运营商选项读取失败"));
-        }
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setOptionsError(e.message);
-      });
+    if (!accessMode) {
+      typedApi
+        .GET("/api/v1/operators", {
+          signal: controller.signal,
+          cache: "no-store",
+        })
+        .then(({ data, error }) => {
+          if (!controller.signal.aborted) {
+            if (data) setOperators(data.items);
+            else setOptionsError(apiError(error, "运营商选项读取失败"));
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setOptionsError(e.message);
+        });
+    }
     typedApi
         .GET("/api/v1/map/options", {
           signal: controller.signal,
@@ -154,7 +156,7 @@ export function StationDirectory({
           if (!controller.signal.aborted) setOptionsError(e.message);
         });
     return () => controller.abort();
-  }, [revision]);
+  }, [accessMode, revision]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const sequence = ++request.current;
@@ -273,6 +275,7 @@ export function StationDirectory({
     label: string,
     options: Record<string, string>,
     aria = `${label}筛选`,
+    placeholder = "全部",
   ) => (
     <label key={key}>
       {label}
@@ -281,7 +284,7 @@ export function StationDirectory({
         value={draft[key]}
         onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
       >
-        <option value="">全部</option>
+        <option value="">{placeholder}</option>
         {Object.entries(options).map(([value, text]) => (
           <option key={value} value={value}>
             {text}
@@ -328,12 +331,10 @@ export function StationDirectory({
           接入审核
         </RowLink>,
         operationButton,
-        ...(actionMode === "access"
+        ...(accessMode && canReviewApplications && waiting("acceptance")
           ? [
               <RowLink
                 key="acceptance"
-                disabled={!waiting("acceptance")}
-                title={waiting("acceptance") ? undefined : "该场站没有待审核的竣工验收申请"}
                 onClick={() =>
                   csrf ? setAccepting(row) : onApplication(row.id, row.name, "acceptance")
                 }
@@ -379,22 +380,24 @@ export function StationDirectory({
   return (
     <section
       className="panel station-directory record-list"
-      hidden={hidden}
       aria-label="场站信息查询"
     >
-      <div className="panel-title">
-        <h2>场站列表</h2>
-      </div>
+      {!accessMode && (
+        <div className="panel-title">
+          <h2>场站列表</h2>
+        </div>
+      )}
       <QueryBar
         busy={loading}
         resetLabel="重置场站筛选"
-        moreLabel="更多筛选"
+        collapseLabel={accessMode ? "隐藏" : undefined}
+        rememberFold={!accessMode}
         onSearch={() => {
           setPage(1);
           setApplied({ ...draft });
         }}
         onReset={reset}
-        more={
+        more={!accessMode && (
           <>
             <label>
               运营商
@@ -451,13 +454,13 @@ export function StationDirectory({
               </label>
             )}
           </>
-        }
+        )}
       >
         <label>
-          场站名称
+          {accessMode ? "电站名称" : "场站名称"}
           <input
             aria-label="搜索场站"
-            placeholder="请输入场站名称"
+            placeholder={accessMode ? "请输入电站名称" : "请输入场站名称"}
             maxLength={150}
             value={draft.q}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
@@ -470,14 +473,14 @@ export function StationDirectory({
             value={draft.district}
             onChange={(e) => setDraft({ ...draft, district: e.target.value })}
           >
-            <option value="">全部授权区域</option>
+            <option value="">{accessMode ? "请选择站点区域" : "全部授权区域"}</option>
             {districts.map((district) => (
               <option key={district}>{district}</option>
             ))}
           </select>
         </label>
-        {select("site_state", "站点状态", siteStates, "站点运营状态筛选")}
-        {select("source_sync_state", "场站同步状态", syncStates)}
+        {select("site_state", "站点状态", siteStates, "站点运营状态筛选", accessMode ? "请选择站点状态" : undefined)}
+        {select("source_sync_state", "场站同步状态", syncStates, undefined, accessMode ? "请选择场站同步状态" : undefined)}
       </QueryBar>
       {(canExport || actions) && (
         <TableToolbar>
@@ -569,7 +572,7 @@ export function StationDirectory({
                 </td>
                 <td className="nowrap">
                   {row.status === "operating"
-                    ? "已投运"
+                    ? (accessMode ? "正常" : "已投运")
                     : row.status === "decommissioned"
                       ? "已核销"
                       : "—"}

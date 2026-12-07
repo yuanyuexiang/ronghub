@@ -1,7 +1,6 @@
 "use client";
 import { StationDirectory } from "./station-directory";
 import { PageSizeAndJump } from "./page-size-and-jump";
-import { StationDetail } from "./station-detail";
 import { useBusinessView } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
@@ -111,14 +110,17 @@ export function ApplicationPanel({
   csrf,
   registerLeaveGuard,
   initialStation,
+  onBackToAccess,
+  onOpenStation,
 }: {
   role: string;
   csrf: string;
   registerLeaveGuard?: (guard: (() => boolean) | null) => void;
   initialStation?: StationEntry;
+  onBackToAccess: () => void;
+  onOpenStation: (id: number, opener: HTMLButtonElement) => void;
 }) {
   const [creating, setCreating] = useState(false);
-  const [profileStation, setProfileStation] = useState<number | null>(null);
   const [focusedStationName, setFocusedStationName] = useState(
     initialStation?.name ?? "",
   );
@@ -429,11 +431,11 @@ export function ApplicationPanel({
       {stationWorkflow && (
         <div className="record-pane" hidden={!showDirectory}>
           <StationDirectory
-            onOpen={setProfileStation}
+            onOpen={onOpenStation}
             csrf={csrf}
             multidimensional
             actionMode={operation ? "operation" : "access"}
-            actions={
+            actions={operation && (
               <button
                 type="button"
                 className="outline"
@@ -441,7 +443,7 @@ export function ApplicationPanel({
               >
                 查看申请记录
               </button>
-            }
+            )}
             onApplication={(station_id, name, kind) => {
               const next = {
                 ...initialQuery,
@@ -456,21 +458,9 @@ export function ApplicationPanel({
               setQueueOpen(true);
             }}
           />
-          {profileStation !== null && (
-            <StationDetail
-              stationId={profileStation}
-              onClose={() => setProfileStation(null)}
-            />
-          )}
         </div>
       )}
       <section className="panel application-workspace" hidden={showDirectory}>
-        {operatorIntake && profileStation !== null && (
-          <StationDetail
-            stationId={profileStation}
-            onClose={() => setProfileStation(null)}
-          />
-        )}
         {creating && (
           <div className="record-detail">
             <div className="panel-title">
@@ -559,6 +549,10 @@ export function ApplicationPanel({
                 type="button"
                 className="outline"
                 onClick={() => {
+                  if (applicationView === "queue") {
+                    onBackToAccess();
+                    return;
+                  }
                   setFocusedStationName("");
                   setDraft(initialViewQuery);
                   setQuery({ ...initialViewQuery });
@@ -904,7 +898,7 @@ export function ApplicationPanel({
                         {canSource && (
                           <RowLink
                             disabled={busy || materialBusy || editorBusy}
-                            onClick={() => setProfileStation(a.station_id)}
+                            onClick={(event) => onOpenStation(a.station_id, event.currentTarget)}
                           >
                             场站管理
                           </RowLink>

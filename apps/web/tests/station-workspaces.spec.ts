@@ -177,6 +177,21 @@ test("station summary and directory remain distinct, export applied filters, and
     await navigateWorkspace(page, "场站汇总");
     await expect(detail).toHaveCount(0);
     await expect(summaryPanel).toBeVisible();
+
+    await navigateWorkspace(page, "接入管理");
+    const accessSearch = directory.getByLabel("搜索场站", { exact: true });
+    await accessSearch.fill(value.name);
+    await directory.getByRole("button", { name: "查询", exact: true }).click();
+    await expect(opener).toBeVisible();
+    await accessSearch.fill("未查询的接入筛选");
+    await opener.click();
+    await expect(sidebar).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "当前位置" })).toContainText("接入管理");
+    await expect(detail.getByRole("heading", { level: 2 })).toContainText(value.name);
+    await expect(directory).toBeHidden();
+    await detail.getByRole("button", { name: "关闭详情", exact: true }).click();
+    await expect(accessSearch).toHaveValue("未查询的接入筛选");
+    await expect(opener).toBeFocused();
   } finally {
     clean(value.station_id);
   }
@@ -207,16 +222,16 @@ test("application detail returns to its applied list and protects unsaved change
       .getByLabel("检索申请编号", { exact: true })
       .fill(String(application.id));
     await page.getByRole("button", { name: "查询申请", exact: true }).click();
-    await page
-      .getByRole("row")
-      .filter({
-        has: page.getByRole("cell", {
-          name: `APP-${application.id}`,
-          exact: true,
-        }),
-      })
-      .getByRole("button", { name: "详情", exact: true })
-      .click();
+    const row = page.getByRole("row").filter({
+      has: page.getByRole("cell", { name: `APP-${application.id}`, exact: true }),
+    });
+    const stationLink = row.getByRole("button", { name: "场站管理", exact: true });
+    await stationLink.click();
+    await expect(page.getByRole("complementary", { name: "功能导航" })).toBeVisible();
+    const stationDetail = page.getByRole("region", { name: "场站详情", exact: true });
+    await stationDetail.getByRole("button", { name: "关闭详情", exact: true }).click();
+    await expect(stationLink).toBeFocused();
+    await row.getByRole("button", { name: "详情", exact: true }).click();
     const detail = page.getByRole("region", {
       name: "申请详情工作区",
       exact: true,

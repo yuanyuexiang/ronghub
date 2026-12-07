@@ -20,6 +20,7 @@ export function QueryBar({
   searchLabel,
   resetLabel,
   moreLabel,
+  collapseLabel = "收起",
   rememberFold = true,
   collapsible = true,
 }: {
@@ -33,6 +34,7 @@ export function QueryBar({
   searchLabel?: string;
   resetLabel?: string;
   moreLabel?: string;
+  collapseLabel?: string;
   rememberFold?: boolean;
   collapsible?: boolean;
 }) {
@@ -95,7 +97,7 @@ export function QueryBar({
             aria-expanded={!folded}
             onClick={() => setFolded(!folded)}
           >
-            {moreLabel ?? (more ? "更多筛选" : folded ? "展开" : "收起")}
+            {moreLabel ?? (more ? "更多筛选" : folded ? "展开" : collapseLabel)}
           </button>
         )}
         <button className="primary" disabled={busy} aria-label={searchLabel}>

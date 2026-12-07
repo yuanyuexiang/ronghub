@@ -3113,9 +3113,6 @@
 
   /* Station detail (prototype 99Bx6B1ll 基本信息 / UJedq2lyf 设备信息 / uRajUvCY3 接入与流转记录;
      regulator QmcuKbg20 / Z9Cq8ESxb share the layout). */
-  .station-directory[hidden] {
-    display: none;
-  }
   .station-detail-inline {
     min-width: 0;
   }
@@ -3138,12 +3135,6 @@
     max-width: none;
     padding: 0;
   }
-  .station-dialog.station-detail-workspace > .panel-title {
-    padding: 16px max(24px, calc((100vw - 1280px) / 2));
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-surface);
-    color: var(--color-navy-900);
-  }
   .station-detail-workspace > .panel-title h2 {
     display: flex;
     flex-wrap: wrap;
@@ -3156,10 +3147,6 @@
     margin: 6px 0 0;
     color: var(--color-ink-500);
     font-size: var(--text-dense);
-  }
-  .station-dialog.station-detail-workspace > .panel-title > button {
-    background: var(--color-surface);
-    color: var(--color-ink-700);
   }
   .station-detail-workspace .station-detail-tags {
     display: inline-flex;
