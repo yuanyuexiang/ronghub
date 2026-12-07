@@ -3,13 +3,40 @@
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
+from sqlalchemy import func, select, text
 
 from app.config import settings
 from app.dependencies import DB, token_hash
-from app.models import StaffApplicantSession, StaffApplication, now
+from app.models import StaffApplicantSession, StaffApplication, User, now
 from app.sms import mask
 
 COOKIE = "ronghub_staff_applicant"
+USERNAME_PATTERN = r"^[A-Za-z0-9_.-]{3,100}$"
+USERNAME_TAKEN = "该登录账号已被占用，请更换后重新申请"
+
+
+def lock_username(db, username):
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(lower(:username), 43179))"),
+        {"username": username},
+    )
+
+
+def username_taken(db, username):
+    return db.scalar(
+        select(User.id).where(func.lower(User.username) == username.lower()).limit(1)
+    ) is not None
+
+
+def username_reserved(db, username):
+    return db.scalar(
+        select(StaffApplication.id)
+        .where(
+            StaffApplication.status == "pending",
+            func.lower(StaffApplication.username) == username.lower(),
+        )
+        .limit(1)
+    ) is not None
 
 
 def demo_only():

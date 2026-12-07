@@ -1065,7 +1065,7 @@ export function AuthorizationPanel({
                 {page === 1 &&
                   pendingApps.map((a) => (
                     <tr key={`application-${a.id}`} className="pending-account">
-                      <td className="nowrap muted">待开通</td>
+                      <td className="nowrap record-list-key">{a.username ?? "待开通"}</td>
                       <td>{a.applicant_name}</td>
                       <td className="nowrap">{roleNames[a.requested_role]}</td>
                       <td>—</td>

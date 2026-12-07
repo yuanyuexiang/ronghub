@@ -7,7 +7,7 @@ import {
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { StaffRolePicker } from "./staff-role-picker";
+import { AccountReviewDialog } from "./account-review-dialog";
 import { QueryBar } from "./list-kit";
 const roles = { regulator: "监管工作人员", association: "协会工作人员" };
 const statuses = { pending: "待审核", approved: "已开通", rejected: "已驳回" };
@@ -33,26 +33,12 @@ export function StaffApplicationsPanel({
       null,
     );
   const [loading, setLoading] = useState(true),
-    [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [revision, setRevision] = useState(0);
-  const [profile, setProfile] = useState<ApiSchemas["StaffRoleOption"] | null>(
-      null,
-    ),
-    [username, setUsername] = useState(""),
-    [password, setPassword] = useState(""),
-    [comment, setComment] = useState("");
-  const [scope, setScope] = useState(""),
-    [districts, setDistricts] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [notice, setNotice] = useState("");
   const workspaceRef = useRecordFocus(detail?.id);
-  const canLeave = useWorkspaceLeave(
-    Boolean(
-      detail?.status === "pending" &&
-      (profile || username || password || comment.trim() || scope || districts),
-    ),
-    busy,
-    registerLeaveGuard,
-  );
+  const canLeave = useWorkspaceLeave(reviewing, false, registerLeaveGuard);
   const detailController = useRef<AbortController | null>(null);
   const preservedQuery = useRef<typeof query | null>(null);
   const pageRefreshRevision = usePageRefresh();
@@ -62,8 +48,8 @@ export function StaffApplicationsPanel({
       return;
     }
     detailController.current?.abort();
+    setReviewing(false);
     setDetail(null);
-    setPassword("");
   }, [query, revision]);
   useEffect(() => {
     const controller = new AbortController();
@@ -102,12 +88,7 @@ export function StaffApplicationsPanel({
     const controller = new AbortController();
     detailController.current = controller;
     setError("");
-    setProfile(null);
-    setPassword("");
-    setComment("");
-    setUsername("");
-    setScope("");
-    setDistricts("");
+    setNotice("");
     setDetail(null);
     try {
       const { data, error } = await typedApi.GET(
@@ -126,63 +107,9 @@ export function StaffApplicationsPanel({
         setError(e instanceof Error ? e.message : "详情读取失败");
     }
   }
-  async function review(action: "approve" | "reject") {
-    if (!detail) return;
-    setError("");
-    if (!comment.trim()) {
-      setError("请填写反馈给申请人的审核意见（勿填写密码）");
-      return;
-    }
-    let account: ApiSchemas["ProvisionInput"] | undefined;
-    if (action === "approve") {
-      const values = districts
-        .split(/[,，\n]/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (
-        !profile ||
-        !scope ||
-        !username.trim() ||
-        password.length < 12 ||
-        (scope === "districts" && !values.length)
-      ) {
-        setError("请明确填写账号、至少12位临时密码、角色和区域范围");
-        return;
-      }
-      account = {
-        username: username.trim(),
-        temporary_password: password,
-        role_profile_id: profile.id,
-        role_profile_version: profile.version,
-        allowed_districts:
-          scope === "global" ? null : scope === "none" ? [] : values,
-      };
-    }
-    setBusy(true);
-    detailController.current?.abort();
-    try {
-      const { data, error } = await typedApi.POST(
-        "/api/v1/staff-applications/{application_id}/review",
-        {
-          params: { path: { application_id: detail.id } },
-          body: { action, version: detail.version, comment, account },
-          headers: { "x-csrf-token": csrf },
-        },
-      );
-      if (!data) throw new Error(apiError(error, "审核失败，未开通账号"));
-      setPassword("");
-      setComment("");
-      setDetail(null);
-      setRevision((value) => value + 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "审核失败");
-      setProfile(null);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section className="business-stack" ref={workspaceRef}>
+      {notice && <p role="status">{notice}</p>}
       {detail && error && (
         <p className="error" role="alert">
           {error}
@@ -196,7 +123,6 @@ export function StaffApplicationsPanel({
           <h2>工作人员账号申请审核</h2>
           <button
             className="outline"
-            disabled={busy}
             onClick={() => setRevision((value) => value + 1)}
           >
             刷新人员申请
@@ -204,18 +130,17 @@ export function StaffApplicationsPanel({
         </div>
         <QueryBar
           collapsible={false}
-          busy={busy || loading}
+          busy={loading}
           searchLabel="查询人员申请"
           onSearch={() => setQuery({ ...draft, page: 1 })}
         >
           <label>
-            姓名、联系电话或开通账号
+            姓名、联系电话或登录账号
             <input
               aria-label="人员申请关键词"
               value={draft.q}
               maxLength={150}
               onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-              disabled={busy}
             />
           </label>
           <label>
@@ -226,7 +151,6 @@ export function StaffApplicationsPanel({
               onChange={(e) =>
                 setDraft({ ...draft, requested_role: e.target.value })
               }
-              disabled={busy}
             >
               <option value="">全部身份</option>
               <option value="regulator">监管工作人员</option>
@@ -239,7 +163,6 @@ export function StaffApplicationsPanel({
               aria-label="人员申请状态筛选"
               value={draft.status}
               onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-              disabled={busy}
             >
               <option value="">全部状态</option>
               {Object.entries(statuses).map(([value, label]) => (
@@ -287,7 +210,6 @@ export function StaffApplicationsPanel({
                       <td>
                         <button
                           className="outline"
-                          disabled={busy}
                           onClick={() => void open(row.id)}
                         >
                           查看人员申请
@@ -302,7 +224,7 @@ export function StaffApplicationsPanel({
             <div className="business-form">
               <button
                 className="outline"
-                disabled={busy || loading || query.page <= 1}
+                disabled={loading || query.page <= 1}
                 onClick={() => setQuery({ ...query, page: query.page - 1 })}
               >
                 上一页人员申请
@@ -312,7 +234,7 @@ export function StaffApplicationsPanel({
               </span>
               <button
                 className="outline"
-                disabled={busy || loading || query.page * 20 >= data.total}
+                disabled={loading || query.page * 20 >= data.total}
                 onClick={() => setQuery({ ...query, page: query.page + 1 })}
               >
                 下一页人员申请
@@ -333,12 +255,10 @@ export function StaffApplicationsPanel({
             </div>
             <button
               className="outline"
-              disabled={busy}
               onClick={() => {
                 if (!canLeave()) return;
                 detailController.current?.abort();
                 setDetail(null);
-                setPassword("");
               }}
             >
               关闭人员申请详情
@@ -346,97 +266,32 @@ export function StaffApplicationsPanel({
           </div>
           {detail.status === "pending" ? (
             <div className="business-form">
-              <p className="wide-field muted">
-                请先核验真实身份。通过后创建须首次改密的账号；不会自动发送短信或邮件，也不把申请电话当成验证手机。
-              </p>
-              <StaffRolePicker
-                key={detail.id}
-                baseRole={detail.requested_role}
-                value={profile}
-                onChange={setProfile}
-                disabled={busy}
-              />
-              <label>
-                开通账号
-                <input
-                  aria-label="审核开通账号"
-                  value={username}
-                  maxLength={100}
-                  onChange={(e) => setUsername(e.target.value)}
-                  disabled={busy}
-                  autoComplete="off"
+              <p>申请账号：{detail.username ?? "旧申请未留存可用账号"}</p>
+              <button className="primary" onClick={() => setReviewing(true)}>
+                审核人员申请
+              </button>
+              {reviewing && (
+                <AccountReviewDialog
+                  application={detail}
+                  csrf={csrf}
+                  scoped
+                  onClose={() => setReviewing(false)}
+                  onDone={(message) => {
+                    setReviewing(false);
+                    setDetail(null);
+                    setNotice(message);
+                    setRevision((value) => value + 1);
+                  }}
                 />
-              </label>
-              <label>
-                临时密码（另行安全交付）
-                <input
-                  aria-label="审核临时密码"
-                  value={password}
-                  type="password"
-                  minLength={12}
-                  maxLength={200}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={busy}
-                  autoComplete="new-password"
-                />
-              </label>
-              <label>
-                账号区域范围
-                <select
-                  aria-label="审核账号区域范围"
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                  disabled={busy}
-                >
-                  <option value="">请明确选择范围</option>
-                  <option value="global">全域</option>
-                  <option value="districts">指定区域</option>
-                  <option value="none">暂不开放场站数据</option>
-                </select>
-              </label>
-              {scope === "districts" && (
-                <label>
-                  区域名称（逗号分隔）
-                  <input
-                    aria-label="审核指定区域"
-                    value={districts}
-                    maxLength={2000}
-                    onChange={(e) => setDistricts(e.target.value)}
-                    disabled={busy}
-                  />
-                </label>
               )}
-              <label className="wide-field">
-                反馈给申请人的审核意见（勿填写密码）
-                <textarea
-                  aria-label="人员申请审核意见"
-                  value={comment}
-                  maxLength={1000}
-                  onChange={(e) => setComment(e.target.value)}
-                  disabled={busy}
-                />
-              </label>
-              <div className="action-row wide-field">
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => void review("approve")}
-                >
-                  审核通过并开通账号
-                </button>
-                <button
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => void review("reject")}
-                >
-                  驳回人员申请
-                </button>
-              </div>
             </div>
           ) : (
             <div className="business-form">
               <p>审核反馈：{detail.review_comment}</p>
-              <p>开通账号：{detail.username ?? "未开通"}</p>
+              <p>
+                开通账号：
+                {detail.status === "approved" ? detail.username : "未开通"}
+              </p>
               {detail.grant_snapshot && (
                 <div className="wide-field">
                   <p>

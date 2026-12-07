@@ -8266,8 +8266,6 @@ export interface components {
             role_profile_version: number;
             /** Temporary Password */
             temporary_password: string;
-            /** Username */
-            username: string;
         };
         /** PublicArticleDetail */
         PublicArticleDetail: {
@@ -10895,6 +10893,8 @@ export interface components {
              * @enum {string}
              */
             requested_role: "regulator" | "association";
+            /** Username */
+            username: string;
         };
         /** SubsidyAnnualInput */
         SubsidyAnnualInput: {

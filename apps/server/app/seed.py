@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.db import SessionLocal
 from app.main import passwords
-from app.models import Operator, Station, User
+from app.models import Operator, RoleProfile, Station, User
 
 
 def main():
@@ -17,6 +17,12 @@ def main():
     if not password or len(password) < 12:
         raise SystemExit("Set DEMO_PASSWORD (at least 12 characters)")
     with SessionLocal.begin() as db:
+        for role, name in [
+            ("regulator", "演示·监管场站查看"),
+            ("association", "演示·协会场站查看"),
+        ]:
+            if not db.scalar(select(RoleProfile.id).where(RoleProfile.base_role == role).limit(1)):
+                db.add(RoleProfile(name=name, base_role=role, permissions=["stations.read"]))
         operator_ids = {}
         for index, (name, username) in enumerate(
             [("演示运营商甲", "operator_a"), ("演示运营商乙", "operator_b")], 1

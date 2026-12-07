@@ -37,6 +37,7 @@ def submit(c, role="association", phone=None, **extra):
         json={
             "requested_role": role,
             "applicant_name": "申请人-" + secrets.token_hex(4),
+            "username": "staff-" + secrets.token_hex(8),
             "contact_phone": phone or "139" + f"{secrets.randbelow(100000000):08d}",
             "captcha_id": captcha["captcha_id"],
             "captcha_answer": "ABCDE",
@@ -77,7 +78,8 @@ def test_request_has_no_grants_private_cookie_and_explicit_human_approval(accoun
         assert created.status_code == 201, created.text
         aid = created.json()["id"]
         ids.append(aid)
-        assert "contact_phone" not in created.json() and created.json()["username"] is None
+        assert "contact_phone" not in created.json() and created.json()["username"].startswith("staff-")
+        username = created.json()["username"]
         assert "HttpOnly" in created.headers["set-cookie"]
         assert outsider.get("/api/v1/auth/staff-enrollment/me").status_code == 401
         assert applicant.get("/api/v1/staff-applications").status_code == 401
@@ -103,7 +105,6 @@ def test_request_has_no_grants_private_cookie_and_explicit_human_approval(accoun
             ).json()["items"]
         )
         account = {
-            "username": "approved-" + secrets.token_hex(8),
             "temporary_password": "Temporary-staff-" + secrets.token_hex(8),
             "role_profile_id": pid,
             "role_profile_version": 1,
@@ -135,7 +136,7 @@ def test_request_has_no_grants_private_cookie_and_explicit_human_approval(accoun
         assert account["temporary_password"] not in approved.text
         state = applicant.get("/api/v1/auth/staff-enrollment/me").json()
         assert (
-            state["username"] == account["username"] and state["notification_status"] == "not_sent"
+            state["username"] == username and state["notification_status"] == "not_sent"
         )
         assert "grant_snapshot" not in state and "user_id" not in state
         assert (
@@ -153,7 +154,7 @@ def test_request_has_no_grants_private_cookie_and_explicit_human_approval(accoun
         )
         new = client()
         try:
-            nh = login(new, account["username"], account["temporary_password"])
+            nh = login(new, username, account["temporary_password"])
             identity = new.get("/api/v1/auth/me").json()
             assert identity["must_change_password"] is True and identity["role"] == "association"
             assert identity["allowed_districts"] == ["测试"]
@@ -198,7 +199,10 @@ def test_reject_reapply_role_mismatch_duplicate_username_and_concurrent_review(a
         assert first.status_code == 201
         aid = first.json()["id"]
         ids.append(aid)
-        assert submit(client(), phone=phone).status_code == 409
+        with client() as other:
+            assert submit(other, phone=phone).status_code == 409
+            duplicate = submit(other, role="regulator", username=first.json()["username"].upper())
+            assert duplicate.status_code == 409 and "账号已被占用" in duplicate.text
         result = reg.post(
             f"/api/v1/staff-applications/{aid}/review",
             headers=headers,
@@ -206,7 +210,9 @@ def test_reject_reapply_role_mismatch_duplicate_username_and_concurrent_review(a
         )
         assert result.status_code == 200
         assert applicant.get("/api/v1/auth/staff-enrollment/me").json()["status"] == "rejected"
-        again = submit(applicant, phone=phone)
+        assert submit(applicant, username=accounts[0][0].upper()).status_code == 409
+        username = first.json()["username"]
+        again = submit(applicant, phone=phone, username=username)
         assert again.status_code == 201, again.text
         aid = again.json()["id"]
         ids.append(aid)
@@ -223,7 +229,6 @@ def test_reject_reapply_role_mismatch_duplicate_username_and_concurrent_review(a
             assert p.status_code == 201
             profiles.append(p.json()["id"])
         account = {
-            "username": accounts[0][0],
             "temporary_password": "Tmp-staff-safe-123456",
             "role_profile_id": profiles[1],
             "role_profile_version": 1,
@@ -243,12 +248,14 @@ def test_reject_reapply_role_mismatch_duplicate_username_and_concurrent_review(a
             reg.post(
                 url,
                 headers=headers,
-                json={"action": "approve", "version": 1, "comment": "重名", "account": account},
+                json={
+                    "action": "approve", "version": 1, "comment": "不得重新命名",
+                    "account": {**account, "username": "renamed-staff"},
+                },
             ).status_code
-            == 409
+            == 422
         )
         assert reg.get(f"/api/v1/staff-applications/{aid}").json()["status"] == "pending"
-        account["username"] = "concurrent-staff-" + secrets.token_hex(8)
         peers = [client(), client()]
         try:
             hs = [login(c, staff[0][0], accounts[1]) for c in peers]
@@ -275,7 +282,7 @@ def test_reject_reapply_role_mismatch_duplicate_username_and_concurrent_review(a
                     db.scalar(
                         select(func.count())
                         .select_from(User)
-                        .where(User.username == account["username"])
+                        .where(User.username == username)
                     )
                     == 1
                 )
@@ -352,7 +359,6 @@ def test_staff_review_global_scope_grant_ceiling_profile_version_and_frozen_hist
         assert profiles[1] not in {p["id"] for p in opts} and profiles[2] in {p["id"] for p in opts}
         lh = {"x-csrf-token": low.get("/api/v1/auth/me").json()["csrf_token"]}
         account = {
-            "username": "staff-snapshot-" + secrets.token_hex(8),
             "temporary_password": "Staff-snapshot-secret-123",
             "role_profile_id": profiles[1],
             "role_profile_version": 1,
@@ -473,7 +479,7 @@ def test_invalid_projection_rolls_back_account_and_approval(accounts, staff, mon
         )
         assert p.status_code == 201
         profiles.append(p.json()["id"])
-        username = "staff-rollback-" + secrets.token_hex(8)
+        username = created.json()["username"]
         monkeypatch.setattr(routes, "detail_output", lambda db, row: {"invalid": True})
         with pytest.raises(ValidationError):
             root.post(
@@ -484,7 +490,6 @@ def test_invalid_projection_rolls_back_account_and_approval(accounts, staff, mon
                     "version": 1,
                     "comment": "确认身份",
                     "account": {
-                        "username": username,
                         "temporary_password": "Rollback-private-123456",
                         "role_profile_id": profiles[0],
                         "role_profile_version": 1,

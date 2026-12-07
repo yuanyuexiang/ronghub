@@ -110,10 +110,10 @@ class Client:
         otp=json.loads(self.stack.run("exec","-T","api","python","-m","app.sms_fixture","--container-preview","--",issued["challenge_id"],capture=True).stdout)
         return issued,otp["code"]
 
-    def staff_request(self, role, name, phone):
+    def staff_request(self, role, name, phone, username):
         captcha=self.request("/api/v1/auth/captcha")
         seed=json.loads(self.stack.run("exec","-T","api","python","-m","app.captcha_fixture","--container-preview","--",captcha["captcha_id"],capture=True).stdout)
-        return self.request("/api/v1/auth/staff-enrollment",{"requested_role":role,"applicant_name":name,"contact_phone":phone,"captcha_id":captcha["captcha_id"],"captcha_answer":seed["answer"]},expected=201)
+        return self.request("/api/v1/auth/staff-enrollment",{"requested_role":role,"applicant_name":name,"username":username,"contact_phone":phone,"captcha_id":captcha["captcha_id"],"captcha_answer":seed["answer"]},expected=201)
 
 
 def multipart(content, filename="recovery-proof.pdf", mime="application/pdf", fields=None, file_field="file"):
@@ -610,13 +610,13 @@ print('Runtime SQL privileges, non-root image, shared extension and actual exclu
 
         other.request("/api/v1/auth/phone/challenges", {"phone":"13900000002", "current_password":source.values["DEMO_PASSWORD"]}, expected=201)
         applicant=Client(origin,source)
-        staff_request=applicant.staff_request("association","Docker staff " + key,"13900000003")
+        staff_username="verify-staff-"+key
+        staff_request=applicant.staff_request("association","Docker staff " + key,"13900000003",staff_username)
         applicant.request("/api/v1/auth/me",expected=401)
         profile=reg.request("/api/v1/roles",{"name":"Docker staff role "+key,"base_role":"association","permissions":["stations.read","content.read"]},expected=201)
-        staff_username="verify-staff-"+key
         staff_password=secrets.token_urlsafe(24)
         staff_path=f"/api/v1/staff-applications/{staff_request['id']}"
-        reg.request(staff_path+"/review",{"action":"approve","version":1,"comment":"演示人工核验，凭据另行交付","account":{"username":staff_username,"temporary_password":staff_password,"role_profile_id":profile["id"],"role_profile_version":profile["version"],"allowed_districts":["鼓楼区"]}})
+        reg.request(staff_path+"/review",{"action":"approve","version":1,"comment":"演示人工核验，凭据另行交付","account":{"temporary_password":staff_password,"role_profile_id":profile["id"],"role_profile_version":profile["version"],"allowed_districts":["鼓楼区"]}})
         staff_before=reg.request(staff_path)
         staff_status=applicant.request("/api/v1/auth/staff-enrollment/me")
         assert staff_status["username"]==staff_username and "grant_snapshot" not in staff_status

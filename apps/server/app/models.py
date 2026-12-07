@@ -1067,6 +1067,12 @@ class StaffApplication(Base):
             unique=True,
             postgresql_where=text("status = 'pending'"),
         ),
+        Index(
+            "uq_staff_pending_username",
+            text("lower(username)"),
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     requested_role: Mapped[str] = mapped_column(String(30))

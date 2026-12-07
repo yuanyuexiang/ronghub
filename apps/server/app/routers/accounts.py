@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
 from app import sms
+from app import staff_applications as staff
 from app.account_contracts import (
     ManagedAccountList,
     ManagedAccountResponse,
@@ -523,6 +524,9 @@ def create_account(body: AccountInput, user: Actor, db: DB):
             raise HTTPException(422, "运营商账号需关联启用企业")
     elif body.operator_id is not None:
         raise HTTPException(422, "非运营商账号不能关联企业")
+    staff.lock_username(db, body.username)
+    if staff.username_reserved(db, body.username):
+        raise HTTPException(409, "该账号已由待审核的工作人员申请占用")
     u = User(
         username=body.username,
         password_hash=passwords.hash(body.password),

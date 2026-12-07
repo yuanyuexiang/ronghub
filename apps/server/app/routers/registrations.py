@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app import enrollment, sms
+from app import staff_applications as staff
 from app.authorization import BASE, permissions, require
 from app.config import settings
 from app.dependencies import DB, Actor, SnapshotActor, passwords
@@ -150,6 +151,9 @@ def review(registration_id: int, body: ReviewInput, user: Actor, db: DB, respons
             granted = {"profile_id": None, "permissions": sorted(BASE["operator"])}
         if enrollment.phone_taken(db, r.username, r.id):
             raise HTTPException(409, "联系人手机号已被其他账号使用，请驳回并请企业更换手机号")
+        staff.lock_username(db, r.username)
+        if staff.username_reserved(db, r.username):
+            raise HTTPException(409, "该账号已由待审核的工作人员申请占用")
         initial_password = secrets.token_urlsafe(12)
         op = Operator(
             name=r.company_name,

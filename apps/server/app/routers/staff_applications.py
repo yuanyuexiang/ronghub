@@ -29,7 +29,6 @@ router = APIRouter(prefix="/api/v1/staff-applications", tags=["staff-application
 
 class ProvisionInput(DistrictInput):
     model_config = ConfigDict(extra="forbid")
-    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
     temporary_password: str = Field(min_length=12, max_length=200, repr=False)
     role_profile_id: Annotated[int, Field(strict=True, gt=0)]
     role_profile_version: Annotated[int, Field(strict=True, ge=1)]
@@ -54,7 +53,7 @@ class ReviewInput(BaseModel):
         if not self.comment.strip():
             raise ValueError("请填写反馈给申请人的审核意见")
         if (self.action == "approve") != (self.account is not None):
-            raise ValueError("通过必须明确分配账号、角色与区域，驳回不能携带账号凭据")
+            raise ValueError("通过须明确分配角色与区域，驳回不能携带账号凭据")
         if self.account and self.account.temporary_password in self.comment:
             raise ValueError("审核意见不得包含临时密码")
         return self
@@ -176,6 +175,8 @@ def review(application_id: int, body: ReviewInput, request: Request, user: Actor
     before = {"status": row.status, "version": row.version}
     if body.action == "approve":
         account = body.account
+        if row.username is None:
+            raise HTTPException(422, "这份旧申请没有可用的登录账号，请驳回并请申请人重新提交")
         profile = db.scalar(
             select(RoleProfile).where(RoleProfile.id == account.role_profile_id).with_for_update()
         )
@@ -185,8 +186,11 @@ def review(application_id: int, body: ReviewInput, request: Request, user: Actor
             raise HTTPException(409, "角色配置已变化，请重新选择角色后审核")
         validate_grant(db, user, profile.base_role, profile.permissions)
         validate_delegation(user, account.allowed_districts)
+        staff.lock_username(db, row.username)
+        if staff.username_taken(db, row.username):
+            raise HTTPException(409, staff.USERNAME_TAKEN)
         target = User(
-            username=account.username,
+            username=row.username,
             password_hash=passwords.hash(account.temporary_password),
             role=profile.base_role,
             role_profile_id=profile.id,
@@ -200,7 +204,6 @@ def review(application_id: int, body: ReviewInput, request: Request, user: Actor
             db.rollback()
             raise HTTPException(409, "账号已存在，本次申请未开通") from None
         row.user_id = target.id
-        row.username = target.username
         row.grant_snapshot = {
             "role_profile_id": profile.id,
             "profile_name": profile.name,

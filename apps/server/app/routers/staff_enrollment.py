@@ -22,6 +22,7 @@ class SubmitInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requested_role: Literal["regulator", "association"]
     applicant_name: str = Field(min_length=1, max_length=100)
+    username: str = Field(pattern=staff.USERNAME_PATTERN)
     contact_phone: str = Field(pattern=r"^1[3-9][0-9]{9}$")
     captcha_id: str = Field(min_length=32, max_length=128)
     captcha_answer: str = Field(min_length=1, max_length=12, repr=False)
@@ -40,6 +41,11 @@ class SubmitInput(BaseModel):
         return (
             value.strip().replace(" ", "").removeprefix("+86") if isinstance(value, str) else value
         )
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def trim_username(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 @router.get("/options", response_model=StaffEnrollmentOptions)
@@ -67,9 +73,13 @@ def submit(body: SubmitInput, request: Request, response: Response, db: DB):
         3600,
         "申请提交过于频繁，请稍后重试",
     )
+    staff.lock_username(db, body.username)
+    if staff.username_taken(db, body.username) or staff.username_reserved(db, body.username):
+        raise HTTPException(409, staff.USERNAME_TAKEN)
     row = StaffApplication(
         requested_role=body.requested_role,
         applicant_name=body.applicant_name,
+        username=body.username,
         contact_phone=body.contact_phone,
     )
     db.add(row)

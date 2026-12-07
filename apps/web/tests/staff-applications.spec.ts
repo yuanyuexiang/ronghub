@@ -49,7 +49,8 @@ test("staff applicant gains no account until explicit scoped approval and must r
 }) => {
   const key = randomBytes(8).toString("hex"),
     name = "浏览器工作人员-" + key,
-    profileName = "browser-staff-role-" + key;
+    profileName = "browser-staff-role-" + key,
+    username = "staff-browser-" + key;
   const contexts = await Promise.all([
     browser.newContext(),
     browser.newContext(),
@@ -64,6 +65,9 @@ test("staff applicant gains no account until explicit scoped approval and must r
       .getByLabel("工作人员申请身份", { exact: true })
       .selectOption("association");
     await applicant.getByLabel("工作人员申请姓名", { exact: true }).fill(name);
+    await applicant
+      .getByLabel("工作人员申请登录账号", { exact: true })
+      .fill(username);
     await applicant
       .getByLabel("工作人员申请联系电话", { exact: true })
       .fill("139" + String(randomInt(10000000, 99999999)));
@@ -115,46 +119,45 @@ test("staff applicant gains no account until explicit scoped approval and must r
     await row
       .getByRole("button", { name: "查看人员申请", exact: true })
       .click();
-    await reg.getByLabel("申请审核查找角色", { exact: true }).fill(profileName);
-    await reg
-      .getByRole("button", { name: "筛选申请审核角色", exact: true })
-      .click();
-    await reg
-      .getByRole("radio", { name: `分配申请角色：${profileName}`, exact: true })
-      .check();
-    const username = "staff-browser-" + key,
-      temporary = "Temp-Staff-" + randomBytes(12).toString("hex");
-    await reg.getByLabel("审核开通账号", { exact: true }).fill(username);
-    await reg.getByLabel("审核临时密码", { exact: true }).fill(temporary);
-    await reg
-      .getByLabel("审核账号区域范围", { exact: true })
-      .selectOption("districts");
-    await reg.getByLabel("审核指定区域", { exact: true }).fill("鼓楼区");
-    await reg
-      .getByLabel("人员申请审核意见", { exact: true })
-      .fill("已核验身份，初始凭据另行交付");
     pageFixtures(applicationId!, name);
-    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(reg.getByLabel("审核开通账号", { exact: true })).toHaveValue(
-      username,
-    );
-    await expect(reg.getByLabel("审核临时密码", { exact: true })).toHaveValue(
-      temporary,
-    );
-    await expect(reg.getByLabel("审核指定区域", { exact: true })).toHaveValue(
-      "鼓楼区",
-    );
+    await reg
+      .getByRole("button", { name: "审核人员申请", exact: true })
+      .click();
+    const dialog = reg.getByRole("dialog", { name: "账号审核", exact: true });
+    await dialog.getByLabel("通过", { exact: true }).check();
+    await dialog
+      .getByRole("combobox", { name: "绑定角色" })
+      .selectOption({ label: profileName });
+    await expect(dialog).toContainText(username);
+    await expect(
+      dialog.getByRole("textbox", { name: "登录账号", exact: true }),
+    ).toHaveCount(0);
+    await dialog
+      .getByLabel("账号区域范围", { exact: true })
+      .selectOption("districts");
+    await dialog
+      .getByLabel("区域名称（逗号分隔）", { exact: true })
+      .fill("鼓楼区");
+    await dialog
+      .getByLabel("给申请人的审核意见", { exact: true })
+      .fill("已核验身份，初始凭据另行交付");
     const decision = reg.waitForResponse(
       (r) =>
         r.url().endsWith(`/staff-applications/${applicationId}/review`) &&
         r.request().method() === "POST",
     );
-    await reg
-      .getByRole("button", { name: "审核通过并开通账号", exact: true })
-      .click();
+    await reg.getByRole("button", { name: "确认", exact: true }).click();
     const reviewed = await decision;
     expect(reviewed.status()).toBe(200);
+    const opened = reg.getByRole("dialog", { name: "账号已开通", exact: true });
+    await expect(opened).toContainText("口头告知");
+    const [actualUsername, temporary] = await opened
+      .locator("code")
+      .allTextContents();
+    expect(actualUsername).toBe(username);
+    expect(temporary).toHaveLength(35);
     expect(await reviewed.text()).not.toContain(temporary);
+    await opened.getByRole("button", { name: "完成", exact: true }).click();
     await expect(row).toContainText("已开通");
     await applicant
       .getByRole("button", { name: "刷新本人申请进度", exact: true })
@@ -262,6 +265,9 @@ for (const decision of ["approve", "reject"] as const) {
         .getByLabel("工作人员申请姓名", { exact: true })
         .fill(name);
       await applicant
+        .getByLabel("工作人员申请登录账号", { exact: true })
+        .fill(chosenUsername);
+      await applicant
         .getByLabel("工作人员申请联系电话", { exact: true })
         .fill("139" + String(randomInt(10000000, 99999999)));
       const created = applicant.waitForResponse(
@@ -299,7 +305,10 @@ for (const decision of ["approve", "reject"] as const) {
       ).toHaveCount(0);
       await expect(
         dialog.getByRole("textbox", { name: "登录账号", exact: true }),
-      ).toHaveValue("");
+      ).toHaveCount(0);
+      await expect(
+        dialog.getByRole("combobox", { name: "绑定角色" }),
+      ).toBeDisabled();
       await expect(dialog.getByRole("combobox", { name: /区域/ })).toHaveCount(
         0,
       );
@@ -365,25 +374,10 @@ for (const decision of ["approve", "reject"] as const) {
         await dialog
           .getByRole("combobox", { name: "绑定角色" })
           .selectOption({ label: profileName });
-        const loginName = dialog.getByRole("textbox", {
-          name: "登录账号",
-          exact: true,
-        });
-        const confirm = dialog.getByRole("button", {
-          name: "确认",
-          exact: true,
-        });
-        await confirm.click();
-        await expect(dialog.getByRole("alert")).toHaveText("请输入登录账号");
-        await loginName.fill("监管人员");
-        await confirm.click();
-        await expect(dialog.getByRole("alert")).toContainText("英文字母");
-        await loginName.fill("regulator");
-        await confirm.click();
-        await expect(dialog.getByRole("alert")).toHaveText(
-          "账号已存在，本次申请未开通",
-        );
-        await loginName.fill(chosenUsername);
+        await expect(dialog).toContainText(chosenUsername);
+        await expect(
+          dialog.getByRole("textbox", { name: "登录账号", exact: true }),
+        ).toHaveCount(0);
       } else {
         await dialog.getByLabel("不通过", { exact: true }).check();
         await expect(dialog).toContainText("审核不通过时保留申请记录");

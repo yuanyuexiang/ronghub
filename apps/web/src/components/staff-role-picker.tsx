@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 export function StaffRolePicker({
@@ -7,15 +7,12 @@ export function StaffRolePicker({
   value,
   onChange,
   disabled,
-  compact = false,
 }: {
   baseRole: "regulator" | "association";
   value: ApiSchemas["StaffRoleOption"] | null;
   onChange: (value: ApiSchemas["StaffRoleOption"]) => void;
   disabled: boolean;
-  compact?: boolean;
 }) {
-  const groupName = useId();
   const [draft, setDraft] = useState(""),
     [query, setQuery] = useState({ q: "", page: 1 });
   const [data, setData] = useState<ApiSchemas["StaffRoleOptions"] | null>(null),
@@ -56,7 +53,7 @@ export function StaffRolePicker({
 
   const noRoles = !loading && !error && data?.total === 0 && !query.q;
   const hasPages = Boolean(data && data.total > data.page_size);
-  const showSearch = !compact || Boolean(query.q) || hasPages;
+  const showSearch = Boolean(query.q) || hasPages;
   const selected =
     value &&
     !data?.items.some(
@@ -115,6 +112,9 @@ export function StaffRolePicker({
         </p>
       ) : noRoles ? (
         <div className="staff-role-feedback">
+          <select aria-label="绑定角色" disabled>
+            <option>暂无可选角色</option>
+          </select>
           <p role="status">
             当前申请身份暂无可分配的角色。请在「角色管理」配置后重新读取。
           </p>
@@ -130,7 +130,7 @@ export function StaffRolePicker({
         <p className="staff-role-feedback muted" role="status">
           没有匹配的角色，请调整查询条件。
         </p>
-      ) : compact ? (
+      ) : (
         <select
           aria-label="绑定角色"
           value={value ? roleKey(value) : ""}
@@ -155,24 +155,6 @@ export function StaffRolePicker({
             </option>
           ))}
         </select>
-      ) : (
-        <div className="staff-role-options">
-          {data?.items.map((row) => (
-            <label key={row.id}>
-              <input
-                type="radio"
-                name={groupName}
-                aria-label={`分配申请角色：${row.name}`}
-                checked={value?.id === row.id && value?.version === row.version}
-                onChange={() => onChange(row)}
-              />
-              <span>{row.name}</span>
-              <small className="muted">
-                V{row.version} · {row.permissions.length} 项权限
-              </small>
-            </label>
-          ))}
-        </div>
       )}
       {!loading && !error && data && hasPages && (
         <div className="staff-role-pagination" aria-label="角色分页">
@@ -199,7 +181,7 @@ export function StaffRolePicker({
           </button>
         </div>
       )}
-      {selected && (!compact || data?.total === 0 || error || loading) && (
+      {selected && (data?.total === 0 || error || loading) && (
         <p className="muted staff-role-selection">
           已选 {selected.name}（V{selected.version}）
         </p>
