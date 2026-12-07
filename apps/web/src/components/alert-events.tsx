@@ -1,5 +1,6 @@
 "use client";
 
+import { useInboxTarget } from "./business-view-context";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
@@ -241,6 +242,7 @@ export function AlertEvents({
     // range derives from query
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category, query, page, pageSize, revision, reload, active]);
+  useInboxTarget("alert", setDetailId);
   const cols = columns(category);
   return (
     <>

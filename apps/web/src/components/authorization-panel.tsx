@@ -12,6 +12,8 @@ import { DistrictScopeEditor } from "./district-scope-editor";
 import { accountApi } from "../lib/account-api";
 import { typedApi, type ApiSchemas } from "../lib/typed-api";
 import { AccountReviewDialog } from "./account-review-dialog";
+import { RolePermissionsEditor } from "./role-permissions-editor";
+import { RoleSelect, roleNames } from "./role-select";
 import { useEffect, useState, useRef } from "react";
 import { useCapability, useGlobalScope, useDistrictScope } from "./permissions";
 type Profile = ApiSchemas["RoleProfileResponse"] &
@@ -24,30 +26,6 @@ const clock = new Intl.DateTimeFormat("zh-CN", {
 });
 const reviewStates = { approved: "审核通过", no_record: "无审核记录" } as const;
 const emptyRoleFilters = { q: "", type: "", operator: "" };
-const permissionModules: Record<string, string> = {
-  stations: "场站",
-  applications: "接入申请",
-  subsidy: "补贴",
-  ratings: "星级评价",
-  hazards: "隐患督办",
-  inspections: "巡检",
-  alerts: "告警",
-  content: "信息发布",
-  companies: "企业档案",
-  orders: "充电订单",
-  statistics: "统计",
-  accounts: "账号",
-  roles: "角色",
-  audits: "审计",
-  sync: "同步",
-  registrations: "企业注册",
-  staff_applications: "工作人员",
-};
-const roleNames = {
-  regulator: "监管",
-  association: "协会",
-  operator: "运营商",
-};
 const baseRoles = Object.entries(roleNames) as [Profile["base_role"], string][];
 function accountScopeLabel(scope: Account["allowed_districts"]) {
   return scope === null ? "全部区域" : scope.join("、") || "无场站区域";
@@ -116,14 +94,13 @@ export function AuthorizationPanel({
     [profile, setProfile] = useState<Profile | null>(null),
     [showRole, setShowRole] = useState(false),
     [roleReadOnly, setRoleReadOnly] = useState(false),
-    [capabilityQuery, setCapabilityQuery] = useState(""),
     [linkedRole, setLinkedRole] = useState<Profile | null>(null),
     [linkedAccounts, setLinkedAccounts] = useState<Account[] | null>(null),
     [linkedTotal, setLinkedTotal] = useState(0),
     [linkedError, setLinkedError] = useState(""),
     [removingRole, setRemovingRole] = useState<Profile | null>(null),
     [roleName, setRoleName] = useState(""),
-    [base, setBase] = useState("operator"),
+    [base, setBase] = useState<Profile["base_role"]>("operator"),
     [grants, setGrants] = useState<string[]>(["stations.read"]),
     [account, setAccount] = useState<Account | null>(null),
     [editingAccountScope, setEditingAccountScope] = useState(false),
@@ -268,7 +245,6 @@ export function AuthorizationPanel({
   }
   function startRole(p: Profile | null, readOnly = false) {
     setRoleReadOnly(readOnly);
-    setCapabilityQuery("");
     setProfile(p);
     setRoleName(p?.name || "");
     setBase(p?.base_role || "operator");
@@ -285,6 +261,11 @@ export function AuthorizationPanel({
     setReason("");
   }
   const selectedNew = profiles.find((p) => String(p.id) === newRole);
+  const accountRoles = account
+    ? profiles.filter((p) => p.base_role === account.role)
+    : [];
+  const canSaveAccount =
+    !busy && !!reason.trim() && accountRoles.some((role) => String(role.id) === chosenRole);
   return (
     <div
       className="business-stack authorization-workspace"
@@ -390,101 +371,49 @@ export function AuthorizationPanel({
               }}
             >
               <fieldset className="role-form-body" disabled={busy || roleReadOnly}>
-              <h3>角色信息</h3>
-              <div className="task-form-grid role-form-grid">
-                <label className="task-form-field">
-                  <span className="required">角色名称</span>
-                  <input
-                    aria-label="权限角色名称"
-                    placeholder="请输入"
-                    value={roleName}
-                    onChange={(e) => setRoleName(e.target.value)}
-                    maxLength={100}
-                    required
-                  />
-                </label>
-                <div className="task-form-field" role="radiogroup" aria-label="权限基础身份">
-                  <span className="required">角色类型</span>
-                  <span className="task-form-inline">
-                    {(
-                      [
-                        ["regulator", "监管角色"],
-                        ["association", "协会角色"],
-                        ["operator", "运营商角色"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <label key={key}>
-                        <input
-                          type="radio"
-                          name="role-base"
-                          checked={base === key}
-                          disabled={!!profile}
-                          onChange={() => {
-                            setBase(key);
-                            setGrants(["stations.read"]);
-                          }}
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </span>
-                </div>
-                <div className="task-form-field">
-                  <span className="required">功能选择</span>
-                  <span className="task-form-inline">
+                <div className="role-form-grid">
+                  <label>
+                    角色名称
                     <input
-                      aria-label="功能选择检索"
-                      placeholder="输入功能名称筛选"
-                      value={capabilityQuery}
-                      maxLength={50}
-                      onChange={(e) => setCapabilityQuery(e.target.value)}
+                      aria-label="权限角色名称"
+                      placeholder="例如：运营商申报员"
+                      value={roleName}
+                      onChange={(e) => setRoleName(e.target.value)}
+                      maxLength={100}
+                      required
                     />
-                    <small className="muted">已选 {grants.length} 项</small>
-                  </span>
-                </div>
-              </div>
-              <div className="permission-groups">
-                {Object.entries(
-                  catalog
-                    .filter((c) => bases[base]?.includes(c.code))
-                    .filter((c) => !capabilityQuery.trim() || c.name.includes(capabilityQuery.trim()))
-                    .reduce<Record<string, typeof catalog>>(
-                      (groups, capability) => {
-                        const module = capability.code.split(".")[0];
-                        (groups[module] ??= []).push(capability);
-                        return groups;
-                      },
-                      {},
-                    ),
-                ).map(([module, capabilities]) => (
-                  <fieldset className="permission-group" key={module}>
-                    <legend>{permissionModules[module] ?? "其他业务"}</legend>
-                    <div className="capability-grid">
-                      {capabilities.map((c) => (
-                        <label key={c.code}>
+                  </label>
+                  <fieldset className="role-type-options">
+                    <legend>角色类型</legend>
+                    <div role="radiogroup" aria-label="权限基础身份">
+                      {baseRoles.map(([key, label]) => (
+                        <label key={key}>
                           <input
-                            aria-label={`权限-${c.code}`}
-                            type="checkbox"
-                            checked={grants.includes(c.code)}
-                            disabled={c.code === "stations.read"}
-                            onChange={(e) =>
-                              setGrants(
-                                e.target.checked
-                                  ? [...grants, c.code]
-                                  : grants.filter((k) => k !== c.code),
-                              )
-                            }
+                            type="radio"
+                            name="role-base"
+                            checked={base === key}
+                            disabled={!!profile}
+                            onChange={() => {
+                              setBase(key);
+                              setGrants(["stations.read"]);
+                            }}
                           />
-                          {c.name}
+                          {label}角色
                         </label>
                       ))}
                     </div>
                   </fieldset>
-                ))}
-              </div>
-              <p className="muted role-form-note">
-                办理、回复、启停及导出需同时授予对应查看权限。修改角色将撤销使用该角色的账号会话。
-              </p>
+                </div>
+                <RolePermissionsEditor
+                  catalog={catalog}
+                  allowed={bases[base] ?? []}
+                  baseRole={base}
+                  permissions={grants}
+                  onChange={setGrants}
+                />
+                {profile && !roleReadOnly && (
+                  <p className="muted role-form-note">保存修改后，关联账号需重新登录。</p>
+                )}
               </fieldset>
             </form>
           )}
@@ -695,7 +624,11 @@ export function AuthorizationPanel({
                     disabled={busy}
                     onClick={() => {
                       if (!canLeave()) return;
-                      queryAccounts({ ...emptyAccountFilters, role: linkedRole.base_role });
+                      queryAccounts({
+                        ...emptyAccountFilters,
+                        role: linkedRole.base_role,
+                        profile: String(linkedRole.id),
+                      });
                       setLinkedRole(null);
                       setView("accounts");
                     }}
@@ -940,6 +873,7 @@ export function AuthorizationPanel({
               className="business-form"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (busy || !selectedNew) return;
                 run(async () => {
                   await api.create({
                     username: newName,
@@ -987,23 +921,21 @@ export function AuthorizationPanel({
                 </small>
               </label>
               <label>
-                配置角色
-                <select
-                  aria-label="新建账号角色"
+                关联角色
+                <RoleSelect
+                  label="新建账号角色"
+                  options={profiles}
                   value={newRole}
+                  groupByType
+                  disabled={busy || !profiles.length}
                   required
-                  onChange={(e) => {
-                    setNewRole(e.target.value);
+                  emptyLabel={profiles.length ? "请选择角色" : "暂无可选角色"}
+                  onChange={(value) => {
+                    setNewRole(value);
                     setNewOperator("");
                   }}
-                >
-                  <option value="">请选择角色</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}（{roleNames[p.base_role]}）
-                    </option>
-                  ))}
-                </select>
+                />
+                {!profiles.length && <small className="muted">请先在「角色管理」配置角色。</small>}
               </label>
               {selectedNew?.base_role === "operator" && (
                 <label>
@@ -1029,7 +961,7 @@ export function AuthorizationPanel({
                 value={newScope}
                 onChange={setNewScope}
               />
-              <button className="outline" disabled={busy || !newRole}>
+              <button className="outline" disabled={busy || !selectedNew}>
                 创建账号
               </button>
             </form>
@@ -1199,7 +1131,7 @@ export function AuthorizationPanel({
               className="account-settings-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (busy || !chosenRole || !reason.trim()) return;
+                if (!canSaveAccount) return;
                 void run(async () => {
                   await api.edit(account.id, {
                     version: account.version,
@@ -1225,22 +1157,18 @@ export function AuthorizationPanel({
                 <div className="account-settings-fields">
                   <label>
                     关联角色
-                    <select
-                      aria-label="账号权限角色"
+                    <RoleSelect
+                      label="账号权限角色"
+                      options={accountRoles}
                       value={chosenRole}
-                      disabled={busy}
+                      disabled={busy || !accountRoles.length}
                       required
-                      onChange={(e) => setChosenRole(e.target.value)}
-                    >
-                      <option value="">请选择同类型角色</option>
-                      {profiles
-                        .filter((p) => p.base_role === account.role)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
+                      emptyLabel={accountRoles.length ? "请选择同类型角色" : "暂无可选角色"}
+                      onChange={setChosenRole}
+                    />
+                    {!accountRoles.length && (
+                      <small className="muted">请先在「角色管理」配置同类型角色。</small>
+                    )}
                   </label>
                   <label>
                     账号状态
@@ -1271,7 +1199,7 @@ export function AuthorizationPanel({
               </label>
               <div className="account-settings-actions">
                 <small className="muted">保存后，该账号需重新登录。</small>
-                <button className="primary" disabled={busy || !chosenRole || !reason.trim()}>
+                <button className="primary" disabled={!canSaveAccount}>
                   {editingAccountScope ? "保存数据范围" : "保存账号授权"}
                 </button>
               </div>
@@ -1281,6 +1209,7 @@ export function AuthorizationPanel({
             <AdminPasswordReset
               key={`${resetAccount.id}:${resetAccount.version}`}
               account={resetAccount}
+              adminUsername={username}
               csrf={csrf}
               onClose={() => setResetAccount(null)}
               onChanged={async () => {

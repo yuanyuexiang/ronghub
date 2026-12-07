@@ -1,6 +1,6 @@
 "use client";
 import { FilePicker } from "./ui/file-picker";
-import { useBusinessView } from "./business-view-context";
+import { useBusinessView, useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
   useWorkspaceLeave,
@@ -75,6 +75,7 @@ const statuses: Record<string, string> = {
 };
 const empty = {
   portal_public: false,
+  requires_reply: false,
   kind: "announcement",
   title: "",
   body: "",
@@ -327,10 +328,14 @@ export function ContentPanel({
     setReplyFiles([]);
     setPublishAt("");
   }
+  useInboxTarget("notice", (id, task) => {
+    void run(() => open(id, task && canReply));
+  });
   function editDraft(article: Detail) {
     if (article.status !== "draft") throw Error("内容状态已变化，请刷新列表");
     const value = {
       kind: article.kind,
+      requires_reply: article.requires_reply ?? false,
       portal_public: article.portal_public,
       title: article.title,
       body: article.body,
@@ -402,6 +407,7 @@ export function ContentPanel({
       throw new Error("请至少选择一家推送运营商");
     const body = {
       ...draft,
+      requires_reply: draft.kind === "notice" && draft.requires_reply,
       recipient_ids: draft.kind === "notice" ? draft.recipient_ids : null,
       operator_id:
         draft.kind !== "notice" && draft.audience === "operator" && draft.operator_id
@@ -712,6 +718,14 @@ export function ContentPanel({
                           onChange={(recipient_ids) => setDraft({ ...draft, recipient_ids })}
                           disabled={busy}
                         />
+                        <label className="notice-reply-option">
+                          <input
+                            type="checkbox"
+                            checked={draft.requires_reply}
+                            onChange={(event) => setDraft({ ...draft, requires_reply: event.target.checked })}
+                          />
+                          要求运营商回复
+                        </label>
                         <p className="field-hint">多选会批量生成多条推送记录。</p>
                       </div>
                     </div>

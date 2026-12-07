@@ -80,7 +80,12 @@ test("operator registers once, regulator approves from the company directory, fi
     await review.getByRole("button", { name: "审核", exact: true }).click();
     const dialog = reg.getByRole("dialog", { name: "运营商审核" });
     await dialog.getByLabel("通过", { exact: true }).check();
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    const save = dialog.getByRole("button", { name: "保存", exact: true });
+    await expect(save).toBeDisabled();
+    const role = dialog.getByLabel("分配权限角色", { exact: true });
+    await role.selectOption({ label: "运营商申报员" });
+    const roleId = Number(await role.inputValue());
+    await save.click();
     await expect(review.getByText("审核通过，已开通企业账号")).toBeVisible();
     const initial = (await review.locator(".registration-result code").textContent())!;
 
@@ -88,6 +93,8 @@ test("operator registers once, regulator approves from the company directory, fi
     await expect(
       owner.getByRole("heading", { name: "首次登录请修改临时密码" }),
     ).toBeVisible();
+    const me = await (await owner.request.get("/api/v1/auth/me")).json();
+    expect(me.role_profile_id).toBe(roleId);
   } finally {
     fixture("clean", "--credit-code", data.credit_code);
     await Promise.all(contexts.map((c) => c.close()));

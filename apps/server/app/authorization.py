@@ -258,6 +258,9 @@ def request_capability(request):
     path = request.url.path.removeprefix("/api/v1/").strip("/")
     if path in {
         "auth/me",
+        "inbox",
+        "inbox/count",
+        "inbox/read",
         "auth/logout",
         "auth/password",
         "auth/phone",

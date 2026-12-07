@@ -2923,6 +2923,38 @@
   .account-reset-reason {
     grid-column: 1 / -1;
   }
+  .account-reset-current {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .account-reset-password-control {
+    position: relative;
+  }
+  .account-reset-fields .account-reset-password-control input {
+    padding-inline-end: 44px;
+  }
+  :where(.workspace main.content) .account-reset-password-toggle {
+    position: absolute;
+    inset-inline-end: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink-600);
+  }
+  .account-reset-password-toggle:hover:not(:disabled) {
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+  }
   @media (max-width: 560px) {
     .account-settings-panel {
       --account-settings-inset: var(--space-4);
@@ -3163,64 +3195,113 @@
     background: var(--color-surface-subtle);
   }
 
-  /* Role form (prototype CtUT63mOI / Ikn4MTx5h). */
   :where(.workspace main.content) .role-form-body {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+    max-width: 960px;
     margin: 0;
-    padding: 4px 24px 24px;
+    padding: var(--space-1) var(--space-6) var(--space-6);
     border: 0;
   }
-  :where(.workspace main.content) .role-form-body > h3 {
-    margin: 0 0 16px;
-    padding: 10px 16px;
-    border-radius: var(--radius-sm);
-    background: var(--color-canvas);
-    font-size: var(--text-body);
-  }
-  :where(.workspace main.content) .role-form-grid {
-    margin-bottom: 16px;
-  }
-  :where(.workspace main.content) .role-form-body .task-form-field {
+  .role-form-grid {
     display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 16px;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: var(--space-4);
+    align-items: end;
+  }
+  :where(.workspace main.content) .role-form-grid > label {
+    display: grid;
+    gap: var(--space-1);
     margin: 0;
   }
-  :where(.workspace main.content) .role-form-body .task-form-field > span:first-child {
-    color: var(--color-ink-700);
-    text-align: right;
+  :where(.workspace main.content) .role-type-options {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
-  :where(.workspace main.content) .role-form-body .required::before {
-    content: "*";
-    margin-right: 2px;
-    color: var(--color-danger-solid);
+  .role-type-options legend {
+    margin-bottom: var(--space-1);
+    font-weight: var(--weight-medium);
   }
-  :where(.workspace main.content) .role-form-body .task-form-field > input {
-    max-width: 420px;
-  }
-  :where(.workspace main.content) .role-form-body .task-form-inline label {
-    display: inline-flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    width: auto;
-    margin: 0 18px 0 0;
-  }
-  :where(.workspace main.content) .role-form-body .task-form-inline {
+  .role-type-options [role="radiogroup"] {
     display: flex;
     flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
     align-items: center;
-    gap: 8px 12px;
+    min-height: 36px;
   }
-  :where(.workspace main.content) .role-form-body .task-form-inline > input {
-    width: 260px;
+  :where(.workspace main.content) :is(.role-type-options, .role-individual-options) label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    width: auto;
+    margin: 0;
   }
-  :where(.workspace main.content) .role-form-note {
-    margin: 12px 0 0;
-  }
-  :where(.workspace main.content) .role-form-grid {
+  .role-permissions {
     display: grid;
-    gap: 16px;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .role-permissions h3,
+  .role-form-note,
+  .role-individual-permissions p {
+    margin: 0;
+  }
+  :where(.workspace main.content) table.role-permission-table :is(th, td) {
+    padding: var(--space-2) var(--space-3);
+    vertical-align: middle;
+  }
+  :where(.workspace main.content) .role-permission-table tbody th {
+    width: 42%;
+    color: var(--color-ink-900);
+    background: transparent;
+  }
+  :where(.workspace main.content) .role-permission-table select {
+    width: 100%;
+    min-width: 0;
+    max-width: 180px;
+    min-height: 32px;
+  }
+  .role-custom-permissions {
+    margin: var(--space-1) 0 0;
+    overflow-wrap: anywhere;
+  }
+  .role-individual-permissions {
+    margin: 0;
+    padding-inline: var(--space-3);
+  }
+  .role-individual-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+  }
+  @media (max-width: 760px) {
+    :where(.workspace main.content) .role-form-body {
+      padding-inline: var(--space-4);
+    }
+    .role-form-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .authorization-workspace .query-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    :where(.workspace main.content) .authorization-workspace .query-fields[hidden] {
+      display: none;
+    }
+    :where(.workspace main.content) .authorization-workspace .query-advanced-fields {
+      padding: var(--space-3) 0 0;
+      border-width: 1px 0 0;
+      border-radius: 0;
+      background: transparent;
+    }
   }
 
   /* Content and notice editor (prototype XewPRz7gF / 3FviN7-2D). */

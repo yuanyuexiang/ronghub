@@ -1,13 +1,74 @@
 """Explicit local demo data only. Password is supplied by the developer, never committed."""
 
+import argparse
 import os
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
 from app.db import SessionLocal
 from app.main import passwords
 from app.models import Operator, RoleProfile, Station, User
+
+ROLE_PRESETS = [
+    (
+        "监管查看员",
+        "regulator",
+        [
+            "stations.read",
+            "companies.read",
+            "applications.read",
+            "subsidy.read",
+            "inspections.read",
+            "hazards.read",
+            "alerts.read",
+            "ratings.read",
+            "statistics.read",
+        ],
+    ),
+    (
+        "协会评审员",
+        "association",
+        ["stations.read", "ratings.read", "ratings.review"],
+    ),
+    (
+        "运营商申报员",
+        "operator",
+        [
+            "stations.read",
+            "applications.read",
+            "applications.create",
+            "applications.edit",
+            "applications.materials",
+            "applications.submit",
+            "applications.withdraw",
+            "subsidy.read",
+            "subsidy.create",
+            "subsidy.edit",
+            "subsidy.materials",
+            "subsidy.submit",
+            "subsidy.withdraw",
+            "ratings.read",
+            "ratings.create",
+            "ratings.edit",
+            "ratings.materials",
+            "ratings.submit",
+            "ratings.withdraw",
+        ],
+    ),
+]
+
+
+def seed_roles(db):
+    db.execute(
+        insert(RoleProfile)
+        .values([
+            {"name": name, "base_role": role, "permissions": sorted(grants)}
+            for name, role, grants in ROLE_PRESETS
+        ])
+        .on_conflict_do_nothing(index_elements=[RoleProfile.name])
+    )
 
 
 def main():
@@ -17,12 +78,7 @@ def main():
     if not password or len(password) < 12:
         raise SystemExit("Set DEMO_PASSWORD (at least 12 characters)")
     with SessionLocal.begin() as db:
-        for role, name in [
-            ("regulator", "演示·监管场站查看"),
-            ("association", "演示·协会场站查看"),
-        ]:
-            if not db.scalar(select(RoleProfile.id).where(RoleProfile.base_role == role).limit(1)):
-                db.add(RoleProfile(name=name, base_role=role, permissions=["stations.read"]))
+        seed_roles(db)
         operator_ids = {}
         for index, (name, username) in enumerate(
             [("演示运营商甲", "operator_a"), ("演示运营商乙", "operator_b")], 1
@@ -193,5 +249,14 @@ def business_seed():
 
 
 if __name__ == "__main__":
-    main()
-    business_seed()
+    parser = argparse.ArgumentParser(description="Initialize local demo data")
+    parser.add_argument("--roles-only", action="store_true", help="Add missing preset roles only")
+    if parser.parse_args().roles_only:
+        if not settings.demo_mode:
+            raise SystemExit("Seed requires DEMO_MODE=true")
+        with SessionLocal.begin() as db:
+            seed_roles(db)
+        print("Demo role presets ready")
+    else:
+        main()
+        business_seed()

@@ -60,7 +60,14 @@ class User(Base):
     role_profile_id: Mapped[int | None] = mapped_column(
         ForeignKey("role_profiles.id", name="fk_users_role_profile")
     )
+    inbox_since: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
     version: Mapped[int] = mapped_column(default=1, server_default="1")
+
+
+class InboxRead(Base):
+    __tablename__ = "inbox_reads"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    message_key: Mapped[str] = mapped_column(String(100), primary_key=True)
 
 
 class LoginSession(Base):
@@ -668,6 +675,7 @@ class Article(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(20))
     portal_public: Mapped[bool] = mapped_column(default=False, server_default="false")
+    requires_reply: Mapped[bool] = mapped_column(default=False, server_default="false")
     title: Mapped[str] = mapped_column(String(150))
     body: Mapped[str] = mapped_column(String(20000))
     rich_document: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
@@ -681,6 +689,10 @@ class Article(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     is_demo: Mapped[bool] = mapped_column(default=True)
     __table_args__ = (
+        CheckConstraint(
+            "NOT requires_reply OR (kind = 'notice' AND audience IN ('all', 'operator'))",
+            name="ck_article_requires_reply",
+        ),
         CheckConstraint(
             "NOT portal_public OR (kind IN ('announcement','news','contact') AND audience = 'all' AND operator_id IS NULL AND recipient_ids IS NULL)",
             name="ck_article_portal_scope",

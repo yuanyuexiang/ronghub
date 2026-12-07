@@ -1,7 +1,7 @@
 "use client";
 import { StationDirectory } from "./station-directory";
 import { PageSizeAndJump } from "./page-size-and-jump";
-import { useBusinessView } from "./business-view-context";
+import { useBusinessView, useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
   ApplicationEvidencePanel,
@@ -378,6 +378,10 @@ export function ApplicationPanel({
         setError(e instanceof Error ? e.message : "请求失败");
     }
   }
+  useInboxTarget("application", (id) => {
+    setQueueOpen(true);
+    void open(id);
+  });
   async function act(action: string, note = comment): Promise<string | null> {
     if (!detail || busy || materialBusy || editorBusy) return "当前申请正在处理中";
     if (action === "submit" && editorDirty) {

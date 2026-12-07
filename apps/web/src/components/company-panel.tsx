@@ -1,4 +1,5 @@
 "use client";
+import { useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import { usePageRefresh } from "./page-refresh";
 import { companyApi } from "../lib/company-api";
@@ -122,6 +123,10 @@ export function CompanyPanel({
       if (sequence === loadSequence.current) throw error;
     }
   }
+  useInboxTarget("registration", (id) => {
+    setDetail(null);
+    setReviewing(id);
+  });
   async function open(id: number) {
     setReviewing(null);
     const value = await api.detail(id);

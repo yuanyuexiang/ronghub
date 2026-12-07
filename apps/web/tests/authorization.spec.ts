@@ -43,8 +43,8 @@ test("configured read-only role hides writes and revokes the prior session", asy
       .getByRole("radiogroup", { name: "权限基础身份" })
       .getByLabel("运营商角色", { exact: true })
       .check();
-    await reg.getByLabel("权限-applications.read", { exact: true }).check();
-    await reg.getByLabel("权限-companies.read", { exact: true }).check();
+    await reg.getByLabel("接入申请权限", { exact: true }).selectOption("read");
+    await reg.getByLabel("企业档案权限", { exact: true }).selectOption("read");
     const created = reg.waitForResponse(
       (r) => r.url().endsWith("/roles") && r.request().method() === "POST",
     );
@@ -79,7 +79,10 @@ test("configured read-only role hides writes and revokes the prior session", asy
     await expect(
       linked.getByRole("cell", { name: fixture.username, exact: true }),
     ).toBeVisible();
-    await linked.getByRole("button", { name: "关闭", exact: true }).click();
+    await linked.getByRole("button", { name: "前往账号管理", exact: true }).click();
+    await expect(reg.getByLabel("关联角色", { exact: true })).toHaveValue(String(profileId));
+    await expect(row).toBeVisible();
+    await navigateWorkspace(reg, "角色管理");
     // A role still linked to an account cannot be deleted.
     await roleRow
       .getByRole("button", { name: `删除角色 ${profileName}`, exact: true })
@@ -291,5 +294,70 @@ test("administrator-created account rotates its temporary password before any bu
       ],
       { cwd: "../server", stdio: "pipe" },
     );
+  }
+});
+
+
+test("module access keeps existing grants on rename and reserves exports for separate grants", async ({ page }) => {
+  await login(page, "regulator");
+  const { csrf_token: csrf } = await (await page.request.get("/api/v1/auth/me")).json();
+  const headers = { "x-csrf-token": csrf };
+  const name = "browser-custom-role-" + Date.now();
+  const original = ["stations.read", "applications.read", "applications.submit", "applications.export"];
+  const created = await page.request.post("/api/v1/roles", {
+    headers,
+    data: { name, base_role: "operator", permissions: original },
+  });
+  expect(created.status()).toBe(201);
+  let profile = await created.json();
+  try {
+    await navigateWorkspace(page, "角色管理");
+    const row = page.getByRole("row").filter({ hasText: name });
+    await row.getByRole("button", { name: "修改", exact: true }).click();
+    const level = page.getByLabel("接入申请权限", { exact: true });
+    await expect(level).toHaveValue("custom");
+    await expect(page.getByText("已授权：场站申请提交")).toBeVisible();
+    const extra = page.locator(".role-individual-permissions");
+    await expect(extra).not.toHaveAttribute("open", "");
+    await page.getByLabel("权限角色名称").fill(name + "-renamed");
+    const saveRole = async () => {
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith(`/roles/${profile.id}`) &&
+          response.request().method() === "PATCH",
+      );
+      await page.getByRole("button", { name: "保存权限角色" }).click();
+      const response = await saved;
+      expect(response.status()).toBe(200);
+      profile = await response.json();
+    };
+    await saveRole();
+    expect(profile.permissions).toEqual([...original].sort());
+
+    await row.getByRole("button", { name: "修改", exact: true }).click();
+    await extra.locator("summary").click();
+    const exportGrant = extra.getByLabel("场站申请清单导出", { exact: true });
+    await expect(exportGrant).toBeChecked();
+    await exportGrant.uncheck();
+    await level.selectOption("work");
+    await expect(exportGrant).not.toBeChecked();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fits = await page.locator(".role-form-body").evaluate(
+      (editor) => editor.scrollWidth <= editor.clientWidth,
+    );
+    expect(fits).toBe(true);
+    await saveRole();
+    expect(profile.permissions).toEqual([
+      "applications.create",
+      "applications.edit",
+      "applications.materials",
+      "applications.read",
+      "applications.submit",
+      "applications.withdraw",
+      "stations.read",
+    ]);
+  } finally {
+    const deleted = await page.request.delete(`/api/v1/roles/${profile.id}?version=${profile.version}`, { headers });
+    expect(deleted.ok()).toBe(true);
   }
 });

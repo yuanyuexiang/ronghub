@@ -43,6 +43,7 @@ router = APIRouter(prefix="/api/v1/content", tags=["content"])
 
 
 class ArticleInput(BaseModel):
+    requires_reply: bool = False
     portal_public: bool = False
     kind: str
     title: str = Field(min_length=1, max_length=150)
@@ -69,6 +70,8 @@ class ArticleInput(BaseModel):
             "operator",
         }:
             raise ValueError("不支持的内容类型或受众")
+        if self.requires_reply and (self.kind != "notice" or self.audience not in {"all", "operator"}):
+            raise ValueError("仅面向运营商的通知可要求回复")
         if self.portal_public and (
             self.kind not in {"announcement", "news", "contact"}
             or self.audience != "all"

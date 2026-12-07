@@ -740,6 +740,7 @@ class NoticeReplySummary(BaseModel):
 
 
 class ContentArticle(BaseModel):
+    requires_reply: bool = False
     id: int
     kind: Literal["announcement", "news", "contact", "notice", "protocol"]
     portal_public: bool

@@ -1,4 +1,5 @@
 "use client";
+import { useInboxTarget } from "./business-view-context";
 import {
   useWorkspaceLeave,
   type LeaveGuardRegistrar,
@@ -170,6 +171,7 @@ export function HazardPanel({
       setBusy(false);
     }
   }
+  useInboxTarget("hazard", (id) => { void run(() => open(id)); });
   async function open(id: number, withReply = false) {
     if (busy) return;
     detailRequest.current?.abort();

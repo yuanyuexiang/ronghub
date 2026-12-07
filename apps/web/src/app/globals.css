@@ -606,18 +606,6 @@
     background: var(--color-surface);
   }
 
-  .capability-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 14px;
-    padding: 12px 24px;
-  }
-  .capability-grid label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--text-dense);
-  }
   .permission-description {
     white-space: normal;
     max-width: 450px;
@@ -5738,27 +5726,6 @@
     display: none !important;
   }
 
-  .permission-groups {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    padding: 8px 24px;
-  }
-  .permission-group {
-    min-width: 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-  }
-  .permission-group legend {
-    padding: 0 8px;
-    color: var(--color-ink-700);
-    font-size: var(--text-dense);
-    font-weight: var(--weight-semibold);
-  }
-  .permission-group .capability-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 12px;
-  }
   .rating-data-history {
     padding: 0 24px;
   }
@@ -5767,13 +5734,6 @@
     margin: 20px 24px;
   }
   @media (max-width: 599px) {
-    .permission-groups {
-      grid-template-columns: minmax(0, 1fr);
-      padding: 8px 16px;
-    }
-    .permission-group .capability-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
     .rating-data-history {
       padding: 0 12px;
     }

@@ -1,5 +1,5 @@
 "use client";
-import { useBusinessView } from "./business-view-context";
+import { useBusinessView, useInboxTarget } from "./business-view-context";
 import {
   useWorkspaceLeave,
   type LeaveGuardRegistrar,
@@ -175,6 +175,12 @@ export function InspectionPanel({
       setBusy(false);
     }
   }
+  useInboxTarget("inspection", (id) => {
+    void run(async () => {
+      setTaskOrigin("tasks");
+      setDetail(await readDetail(id));
+    });
+  });
   async function act(action: string, review?: string) {
     if (!detail || busy || materialBusy) return;
     await run(async () => {

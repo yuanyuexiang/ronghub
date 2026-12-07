@@ -4,6 +4,7 @@ import { FileText } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { registrationMaterialLabel } from "../lib/registration-materials";
 import { useCapability } from "./permissions";
+import { RoleSelect } from "./role-select";
 
 // Prototype yjngJl3g- (运营商审核): enterprise, contact and qualification blocks,
 // review dialog with 审核结果 + 备注.
@@ -42,10 +43,8 @@ export function RegistrationReview({
 }) {
   const canReview = useCapability("registrations.review");
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [profiles, setProfiles] = useState<
-    ApiSchemas["RegistrationRoleOption"][]
-  >([]);
-  const [defaultRoleAllowed, setDefaultRoleAllowed] = useState(false);
+  const [roleOptions, setRoleOptions] = useState<ApiSchemas["RegistrationOptions"] | null>(null);
+  const [roleLoadError, setRoleLoadError] = useState("");
   const [dialog, setDialog] = useState(false);
   const [action, setAction] = useState<"approve" | "reject">("approve");
   const [comment, setComment] = useState("");
@@ -64,14 +63,26 @@ export function RegistrationReview({
   }
   useEffect(() => {
     load().catch((e) => setError(e.message));
-    if (canReview)
-      typedApi
-        .GET("/api/v1/registrations/options", { cache: "no-store" })
-        .then(({ data }) => {
-          setProfiles(data?.items ?? []);
-          setDefaultRoleAllowed(data?.default_role_allowed === true);
-        });
-  }, [id, canReview]);
+  }, [id]);
+
+  async function loadRoleOptions() {
+    setRoleLoadError("");
+    setRoleOptions(null);
+    try {
+      const { data, error } = await typedApi.GET("/api/v1/registrations/options", {
+        cache: "no-store",
+      });
+      if (!data) throw new Error(apiError(error, "角色选项读取失败"));
+      setRoleOptions(data);
+    } catch (e) {
+      setRoleLoadError(e instanceof Error ? e.message : "角色选项读取失败");
+    }
+  }
+
+  const profiles = roleOptions?.items ?? [];
+  const chosen = profiles.find((p) => String(p.id) === profile);
+  const usesBaseRole = profile === "default" && roleOptions?.default_role_allowed;
+  const canApprove = Boolean(chosen || usesBaseRole);
 
   async function review() {
     if (!detail) return;
@@ -79,8 +90,7 @@ export function RegistrationReview({
       setError("驳回时请填写备注，备注将作为原因短信通知联系人");
       return;
     }
-    const chosen = profiles.find((p) => String(p.id) === profile);
-    if (action === "approve" && !chosen && !defaultRoleAllowed) {
+    if (action === "approve" && !canApprove) {
       setError("请选择当前岗位可下发的运营商角色");
       return;
     }
@@ -137,7 +147,9 @@ export function RegistrationReview({
               disabled={busy}
               onClick={() => {
                 setError("");
+                setProfile("");
                 setDialog(true);
+                void loadRoleOptions();
               }}
             >
               审核
@@ -145,7 +157,7 @@ export function RegistrationReview({
           )}
         </div>
       </div>
-      {error && (
+      {error && !dialog && (
         <p role="alert" className="error">
           {error}
         </p>
@@ -313,28 +325,37 @@ export function RegistrationReview({
                 onChange={(e) => setComment(e.target.value)}
               />
             </label>
-            {action === "approve" &&
-              (profiles.length > 0 || !defaultRoleAllowed) && (
+            {action === "approve" && (
+              <>
                 <label>
-                  分配角色
-                  <select
-                    aria-label="分配权限角色"
+                  关联角色
+                  <RoleSelect
+                    label="分配权限角色"
+                    options={profiles}
                     value={profile}
-                    onChange={(e) => setProfile(e.target.value)}
+                    required
+                    disabled={busy || !roleOptions || (!profiles.length && !roleOptions.default_role_allowed)}
+                    emptyLabel={roleLoadError ? "角色读取失败" : !roleOptions ? "正在读取角色…" :
+                      profiles.length || roleOptions.default_role_allowed ? "请选择运营商角色" : "暂无可选角色"}
+                    onChange={setProfile}
                   >
-                    <option value="">
-                      {defaultRoleAllowed
-                        ? "运营商基础权限（默认）"
-                        : "请选择授权角色"}
-                    </option>
-                    {profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    {roleOptions?.default_role_allowed && (
+                      <option value="default">运营商基础权限（该端全部权限）</option>
+                    )}
+                  </RoleSelect>
                 </label>
-              )}
+                {roleLoadError ? (
+                  <div className="action-row">
+                    <p role="alert" className="error">{roleLoadError}</p>
+                    <button type="button" className="outline" onClick={() => void loadRoleOptions()}>
+                      重新读取
+                    </button>
+                  </div>
+                ) : roleOptions && !profiles.length && !roleOptions.default_role_allowed ? (
+                  <p className="muted">请在「角色管理」配置可分配的运营商角色。</p>
+                ) : null}
+              </>
+            )}
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -351,10 +372,7 @@ export function RegistrationReview({
               </button>
               <button
                 className="primary"
-                disabled={
-                  busy ||
-                  (action === "approve" && !defaultRoleAllowed && !profile)
-                }
+                disabled={busy || (action === "approve" && !canApprove)}
               >
                 {busy ? "正在保存…" : "保存"}
               </button>

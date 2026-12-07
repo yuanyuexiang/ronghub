@@ -53,6 +53,7 @@ def output(a):
         "id": a.id,
         "kind": a.kind,
         "portal_public": a.portal_public,
+        "requires_reply": a.requires_reply,
         "title": a.title,
         "body": a.body,
         "rich_document": a.rich_document,

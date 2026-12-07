@@ -1,4 +1,5 @@
 "use client";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { typedApi, apiError } from "../lib/typed-api";
 export function PasswordPanel({
@@ -111,11 +112,13 @@ export function PasswordPanel({
 }
 export function AdminPasswordReset({
   account,
+  adminUsername,
   csrf,
   onClose,
   onChanged,
 }: {
   account: { id: number; username: string; version: number };
+  adminUsername: string;
   csrf: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
@@ -128,6 +131,7 @@ export function AdminPasswordReset({
     return () => element?.close();
   }, []);
   const [password, setPassword] = useState(""),
+    [passwordVisible, setPasswordVisible] = useState(false),
     [temporary, setTemporary] = useState(""),
     [confirm, setConfirm] = useState(""),
     [reason, setReason] = useState(""),
@@ -149,6 +153,7 @@ export function AdminPasswordReset({
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
+          setPasswordVisible(false);
           setError("");
           if (temporary !== confirm) {
             setError("两次临时密码不一致");
@@ -171,8 +176,16 @@ export function AdminPasswordReset({
                 },
               },
             );
-            if (!result.data)
-              throw new Error(apiError(result.error, "重置失败，请检查输入"));
+            if (!result.data) {
+              const message = apiError(result.error, "重置失败，请检查输入");
+              if (message === "管理员密码验证失败") {
+                setError(
+                  `管理员密码验证失败，请重新输入 ${adminUsername} 在当前环境的登录密码。`,
+                );
+                return;
+              }
+              throw new Error(message);
+            }
             setPassword("");
             setTemporary("");
             setConfirm("");
@@ -189,26 +202,52 @@ export function AdminPasswordReset({
         </header>
         <div className="account-review-body">
           <dl className="account-review-facts">
-            <dt>账号</dt>
+            <dt>待重置账号</dt>
             <dd>{account.username}</dd>
           </dl>
           <p className="account-review-note">
             重置前请核验账号持有人身份。保存后旧会话失效，账号首次登录须修改临时密码。
           </p>
           <div className="account-reset-fields">
-            <label className="account-reset-current">
-              管理员当前密码
-              <input
-                type="password"
-                aria-label="重置验证管理员密码"
-                autoComplete="current-password"
-                required
-                maxLength={200}
-                disabled={busy}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
+            <div className="account-reset-current">
+              <label htmlFor={`${titleId}-current-password`}>
+                当前登录密码（{adminUsername}）
+              </label>
+              <div className="account-reset-password-control">
+                <input
+                  id={`${titleId}-current-password`}
+                  type={passwordVisible ? "text" : "password"}
+                  aria-label="重置验证管理员密码"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  maxLength={200}
+                  disabled={busy}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError("");
+                  }}
+                />
+                <button
+                  type="button"
+                  className="account-reset-password-toggle"
+                  aria-label={
+                    passwordVisible ? "隐藏管理员密码" : "显示管理员密码"
+                  }
+                  aria-controls={`${titleId}-current-password`}
+                  disabled={busy}
+                  onClick={() => setPasswordVisible((visible) => !visible)}
+                >
+                  {passwordVisible ? (
+                    <EyeOff size={18} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
             <label>
               临时密码
               <input

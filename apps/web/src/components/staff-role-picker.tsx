@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { RoleSelect } from "./role-select";
 export function StaffRolePicker({
   baseRole,
   value,
@@ -131,30 +132,22 @@ export function StaffRolePicker({
           没有匹配的角色，请调整查询条件。
         </p>
       ) : (
-        <select
-          aria-label="绑定角色"
+        <RoleSelect
+          label="绑定角色"
+          options={data?.items ?? []}
           value={value ? roleKey(value) : ""}
-          onChange={(event) => {
-            const role = data?.items.find(
-              (item) => roleKey(item) === event.target.value,
-            );
+          versioned
+          onChange={(key) => {
+            const role = data?.items.find((item) => roleKey(item) === key);
             if (role) onChange(role);
           }}
         >
-          <option value="" disabled>
-            请选择角色
-          </option>
           {selected && (
             <option value={roleKey(selected)} disabled>
               {selected.name}（已选）
             </option>
           )}
-          {data?.items.map((row) => (
-            <option key={roleKey(row)} value={roleKey(row)}>
-              {row.name}
-            </option>
-          ))}
-        </select>
+        </RoleSelect>
       )}
       {!loading && !error && data && hasPages && (
         <div className="staff-role-pagination" aria-label="角色分页">

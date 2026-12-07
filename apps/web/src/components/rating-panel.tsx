@@ -1,5 +1,5 @@
 "use client";
-import { useBusinessView } from "./business-view-context";
+import { useBusinessView, useInboxTarget } from "./business-view-context";
 import {
   WorkspaceViews,
   useWorkspaceLeave,
@@ -306,6 +306,7 @@ export function RatingPanel({
       setComment("");
     });
   }
+  useInboxTarget("rating", (id) => { void open(id); });
   async function saveIntake(submitForReview: boolean) {
     await run(async () => {
       const application =

@@ -2,7 +2,7 @@
 import { SubsidyRuleOverview } from "./prototype-catalogues";
 import { DailyEnergyWorkspace } from "./prototype-read-views";
 import { SubsidyLedger } from "./subsidy-ledger";
-import { useBusinessView } from "./business-view-context";
+import { useBusinessView, useInboxTarget } from "./business-view-context";
 import {
   useWorkspaceLeave,
   type LeaveGuardRegistrar,
@@ -194,6 +194,7 @@ export function SubsidyPanel({
       setBusy(false);
     }
   }
+  useInboxTarget("subsidy", (id) => { void run(() => open(id)); });
   async function open(id: number, review = false) {
     await run(async () => {
       const record = await api.detail(id);

@@ -22,6 +22,7 @@ import {
   useLoginEntry,
 } from "../components/auth-shell";
 import { DuplicateTitleMarker } from "../components/ui/duplicate-title";
+import { InboxBell, type InboxItem } from "../components/inbox-bell";
 import { BusinessViewProvider } from "../components/business-view-context";
 import { DashboardOperations } from "../components/dashboard-operations";
 import { RegulatorOverview, StationSummary } from "../components/regulator-overview";
@@ -71,7 +72,6 @@ import {
   LogOut,
   ShieldCheck,
   Zap,
-  Bell,
 } from "lucide-react";
 type Me = ApiSchemas["CurrentUser"];
 type Summary = ApiSchemas["DashboardSummary"];
@@ -82,6 +82,7 @@ const roles: Record<string, string> = {
   operator: "运营商端",
 };
 export default function Home() {
+  const [inboxTarget, setInboxTarget] = useState<InboxItem>();
   const [me, setMe] = useState<Me | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
@@ -135,6 +136,7 @@ export default function Home() {
       setDetailId(null);
       detailOrigin.current = null;
       setStationEntry(null);
+      setInboxTarget(undefined);
       setTab(target);
       setAlertView(alert);
       setSelectedView({ module: target, view });
@@ -603,9 +605,10 @@ export default function Home() {
   function navigateWorkspace(
     item: NavigationItem,
     station: typeof stationEntry = null,
+    notification?: InboxItem,
   ) {
     if (
-      item.tab === tab &&
+      !notification && item.tab === tab &&
       (item.view ?? "") === workspaceView &&
       (item.alertView ?? "events") === alertView
     ) {
@@ -617,6 +620,7 @@ export default function Home() {
     setDetailId(null);
     detailOrigin.current = null;
     setStationEntry(station);
+    setInboxTarget(notification);
     const params = new URLSearchParams({ module: item.tab });
     if (item.view) params.set("view", item.view);
     if (item.alertView && item.alertView !== "events")
@@ -624,12 +628,37 @@ export default function Home() {
     const href = `/?${params}`;
     if (window.location.pathname + window.location.search !== href)
       window.history.pushState(null, "", href);
-    if (item.tab !== tab || !["告警中心", "企业告警", "统计分析"].includes(tab))
+    if (notification || item.tab !== tab || !["告警中心", "企业告警", "统计分析"].includes(tab))
       setPageRevision((value) => value + 1);
     setSelectedView({ module: item.tab, view: item.view ?? "" });
     setTab(item.tab);
     setAlertView(item.alertView ?? "events");
     setNavigationOpen(false);
+  }
+  function openNotification(notification: InboxItem) {
+    const operator = me?.role === "operator";
+    const routes: Record<InboxItem["target"], NavigationItem> = {
+      staff: { tab: "人员账号申请", label: "人员账号待审", view: "pending" },
+      registration: { tab: "企业台账", label: "场站运营商管理" },
+      application: {
+        tab: "场站申请", label: "场站申请",
+        view: !operator && ["commission", "decommission"].includes(notification.application_kind || "")
+          ? "commission" : "all",
+      },
+      subsidy: { tab: operator ? "补贴申报" : "补贴管理", label: "补贴申请记录", view: "claims" },
+      rating: {
+        tab: operator ? "星级申报" : (me?.role === "association" ? "星级评价" : "星级查看"),
+        label: "星级申报", view: "applications",
+      },
+      inspection: { tab: operator ? "整改任务" : "巡检督办", label: "巡检任务", view: "tasks" },
+      hazard: { tab: "隐患督办", label: "隐患督办" },
+      alert: { tab: "告警中心", label: "告警数据", alertView: "events" },
+      notice: { tab: "公告与通知", label: "通知", view: "notice" },
+      staff_account: { tab: "账号安全", label: "账号安全" },
+      enterprise_account: { tab: "账号安全", label: "账号安全" },
+    };
+    const route = routes[notification.target];
+    return menu.includes(route.tab) && navigateWorkspace(route, null, notification) !== false;
   }
   const currentItem = [...allNavigation]
     .reverse()
@@ -754,7 +783,7 @@ export default function Home() {
                   }}
                 />
                 <DensityToggle />
-                <Bell size={17} aria-hidden="true" className="header-bell" />
+                <InboxBell key={me.username} csrf={me.csrf_token} onNavigate={openNotification} />
                 <b>{me.username}</b>
                 <button onClick={logout} aria-label="退出登录">
                   <LogOut size={17} />
@@ -852,6 +881,7 @@ export default function Home() {
                 key={pageRevision}
                 view={workspaceView}
                 setView={setWorkspaceView}
+                inboxTarget={inboxTarget}
                 sidebar={
                   (me.role === "regulator" &&
                     ["星级查看", "统计分析", "权限与账号"].includes(tab)) ||

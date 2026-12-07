@@ -1,4 +1,5 @@
 "use client";
+import { useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
   useWorkspaceLeave,
@@ -83,6 +84,7 @@ export function StaffApplicationsPanel({
     return () => controller.abort();
   }, [query, revision, pageRefreshRevision]);
   useEffect(() => () => detailController.current?.abort(), []);
+  useInboxTarget("staff", (id) => { void open(id); });
   async function open(id: number) {
     detailController.current?.abort();
     const controller = new AbortController();

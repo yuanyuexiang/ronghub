@@ -1622,6 +1622,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_api_v1_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counter */
+        get: operations["counter_api_v1_inbox_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Read */
+        post: operations["mark_read_api_v1_inbox_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection-plans": {
         parameters: {
             query?: never;
@@ -4158,6 +4209,11 @@ export interface components {
             portal_public: boolean;
             /** Recipient Ids */
             recipient_ids?: number[] | null;
+            /**
+             * Requires Reply
+             * @default false
+             */
+            requires_reply: boolean;
             rich_document?: components["schemas"]["RichDocument-Input"] | null;
             /** Title */
             title: string;
@@ -4893,6 +4949,11 @@ export interface components {
             portal_public: boolean;
             /** Published At */
             published_at: string | null;
+            /**
+             * Requires Reply
+             * @default false
+             */
+            requires_reply: boolean;
             rich_document?: components["schemas"]["RichDocument-Output"] | null;
             /**
              * Status
@@ -4976,6 +5037,11 @@ export interface components {
             recipient_ids?: number[] | null;
             /** Replies */
             replies: components["schemas"]["ContentReply"][];
+            /**
+             * Requires Reply
+             * @default false
+             */
+            requires_reply: boolean;
             rich_document?: components["schemas"]["RichDocument-Output"] | null;
             /**
              * Status
@@ -5025,6 +5091,11 @@ export interface components {
             portal_public: boolean;
             /** Published At */
             published_at: string | null;
+            /**
+             * Requires Reply
+             * @default false
+             */
+            requires_reply: boolean;
             rich_document?: components["schemas"]["RichDocument-Output"] | null;
             /**
              * Status
@@ -6330,6 +6401,55 @@ export interface components {
              */
             start_date: string;
         };
+        /** InboxCounter */
+        InboxCounter: {
+            /** Pending */
+            pending: number;
+            /** Unread */
+            unread: number;
+        };
+        /** InboxItem */
+        InboxItem: {
+            /** Application Kind */
+            application_kind: string | null;
+            /** Key */
+            key: string;
+            /** Note */
+            note: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Record Id */
+            record_id: number;
+            /** Subject */
+            subject: string;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "staff" | "registration" | "application" | "subsidy" | "rating" | "inspection" | "hazard" | "alert" | "notice" | "staff_account" | "enterprise_account";
+            /** Task */
+            task: boolean;
+            /** Title */
+            title: string;
+            /** Unread */
+            unread: boolean;
+            /** Urgent */
+            urgent: boolean;
+        };
+        /** InboxPage */
+        InboxPage: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["InboxItem"][];
+            /** Pending */
+            pending: number;
+            /** Unread */
+            unread: number;
+        };
         /** IndicatorBand */
         IndicatorBand: {
             /** Label */
@@ -7227,6 +7347,11 @@ export interface components {
             starred: number | null;
             /** Total */
             total: number;
+        };
+        /** MarkRead */
+        MarkRead: {
+            /** Key */
+            key?: string | null;
         };
         /** Member */
         Member: {
@@ -9190,6 +9315,11 @@ export interface components {
             excluded: string[];
             /** Items */
             items: components["schemas"]["RatingWeightItem"][];
+        };
+        /** ReadResult */
+        ReadResult: {
+            /** Marked */
+            marked: number;
         };
         /** RecipientInput */
         RecipientInput: {
@@ -11639,6 +11769,11 @@ export interface components {
             portal_public: boolean;
             /** Recipient Ids */
             recipient_ids?: number[] | null;
+            /**
+             * Requires Reply
+             * @default false
+             */
+            requires_reply: boolean;
             rich_document?: components["schemas"]["RichDocument-Input"] | null;
             /** Title */
             title: string;
@@ -20493,6 +20628,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listing_api_v1_inbox_get: {
+        parameters: {
+            query?: {
+                kind?: "tasks" | "messages";
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPage"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    counter_api_v1_inbox_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxCounter"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_inbox_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadResult"];
                 };
             };
             /** @description Login required or invalid credentials */
