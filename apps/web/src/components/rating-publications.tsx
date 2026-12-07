@@ -1,6 +1,8 @@
 "use client";
 import { Pager, QueryBar, Stars } from "./list-kit";
 import { RatingStationField, type RatingStationFilter } from "./rating-station-filter";
+import { useCapability } from "./permissions";
+import { StationPhoto } from "./station-photo";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -57,9 +59,12 @@ export function RatingPublications({
   layout?: "cards" | "table";
   testIdPrefix?: string;
 }) {
+  const canReadStations = useCapability("stations.read");
   const [query, setQuery] = useState<RatingStationFilter>({ q: "" });
   const [state, setState] = useState("");
   const [stars, setStars] = useState("");
+  const [stationType, setStationType] = useState("");
+  const [pageSize, setPageSize] = useState(10);
   const [filters, setFilters] = useState<{
     q: string; result_state: string; stars: string; station_type: string; station_id?: number;
   }>({
@@ -86,7 +91,7 @@ export function RatingPublications({
           query: {
             ...filters,
             page,
-            page_size: 6,
+            page_size: pageSize,
             stars: filters.stars ? Number(filters.stars) : undefined,
           },
         },
@@ -109,14 +114,12 @@ export function RatingPublications({
         if (id === sequence.current) setLoading(false);
       });
     return () => controller.abort();
-  }, [filters, page, revision, pageRefreshRevision]);
+  }, [filters, page, pageSize, revision, pageRefreshRevision]);
   return (
     <section
-      className={`panel ${layout === "table" ? "rating-result-panel record-list" : ""}`}
+      className={`panel rating-publications ${layout === "table" ? "rating-result-panel record-list" : ""}`}
     >
-      <div className="panel-title">
-        <h2>{title}</h2>
-      </div>
+      <h2 className="sr-only">{title}</h2>
       <QueryBar
         busy={loading}
         searchLabel="查询公示"
@@ -128,32 +131,19 @@ export function RatingPublications({
             station_id: query.stationId,
             result_state: state,
             stars,
+            station_type: stationType,
           });
         }}
         onReset={() => {
           setQuery({ q: "" });
           setState("");
           setStars("");
+          setStationType("");
           setPage(1);
           setFilters({ q: "", result_state: "", stars: "", station_type: "" });
         }}
         more={
           <>
-            <label>
-              场站种类
-              <select
-                aria-label="公示场站种类"
-                value={filters.station_type}
-                onChange={(event) => {
-                  setPage(1);
-                  setFilters({ ...filters, station_type: event.target.value });
-                }}
-              >
-                <option value="">全部</option>
-                <option value="charging">充电站</option>
-                <option value="swapping">换电站</option>
-              </select>
-            </label>
             <label>
               有效星级
               <select aria-label="公示有效星级" value={stars} onChange={(e) => setStars(e.target.value)}>
@@ -183,6 +173,19 @@ export function RatingPublications({
                 {resultStates[key]}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          场站种类
+          <select
+            aria-label="公示场站种类"
+            value={stationType}
+            onChange={(event) => setStationType(event.target.value)}
+          >
+            <option value="">全部</option>
+            <option value="charging">充电站</option>
+            <option value="swapping">换电站</option>
+            <option value="mixed">充换电站</option>
           </select>
         </label>
       </QueryBar>
@@ -244,14 +247,10 @@ export function RatingPublications({
           ) : (
             <div className="publication-grid prototype-cards">
               {items.map((a) => {
-                const badge =
-                  a.result_state === "delisted"
-                    ? "已摘牌"
-                    : a.result_state === "evaluating"
-                      ? "评星中"
-                      : a.effective_stars
-                        ? `${"一二三四五"[a.effective_stars - 1]}星`
-                        : resultStates[a.result_state];
+                const validStars = a.result_state === "valid" ? a.effective_stars : null;
+                const badge = validStars
+                  ? `${"一二三四五"[validStars - 1]}星`
+                  : resultStates[a.result_state] ?? a.result_state;
                 return (
                   <article className="publication-card" key={a.id} data-testid={`${testIdPrefix}-${a.id}`}>
                     <header>
@@ -262,19 +261,21 @@ export function RatingPublications({
                     </header>
                     <div className="publication-body">
                       <div>
-                        <span className={a.result_state === "valid" ? "star-badge" : "star-badge muted"}>
-                          {badge}
-                        </span>
+                        <span className={validStars ? "star-badge" : "star-badge muted"}>{badge}</span>
+                        {validStars && (
+                          <div className="publication-stars"><Stars value={validStars} /></div>
+                        )}
                         {a.show_association_mark && <small className="association-mark">协会认证</small>}
-                        <small className="muted demo-rating-note">
-                          {a.result_state === "valid" && a.effective_stars
-                            ? `演示评定 ${a.effective_stars} 星`
-                            : "当前有效星级 0"}
-                        </small>
+                        {a.is_demo && validStars && (
+                          <small className="sr-only">演示评定 {validStars} 星</small>
+                        )}
+                        {a.effective_stars === 0 && (
+                          <small className="sr-only">当前有效星级 0</small>
+                        )}
                       </div>
-                      <div className="photo-slot" aria-hidden>
-                        {a.effective_stars ? <Stars value={a.effective_stars} /> : "—"}
-                      </div>
+                      {canReadStations && (
+                        <StationPhoto id={a.station_id} name={a.station_name} className="publication-photo" />
+                      )}
                     </div>
                     <dl>
                       <div>
@@ -304,7 +305,17 @@ export function RatingPublications({
             </div>
           )}
           {!error && !items.length && <p className="empty">暂无符合条件的公示结果</p>}
-          <Pager page={page} pageSize={6} total={total} busy={loading} onPage={setPage} />
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            busy={loading}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </>
       )}
     </section>

@@ -909,30 +909,109 @@
   :where(.workspace main.content) .rating-loading {
     margin: 16px var(--panel-content-inset, 24px);
   }
+  :where(.workspace main.content) .rating-data-heading,
+  :where(.workspace main.content) .rating-station-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+  :where(.workspace main.content) .rating-data-heading {
+    padding: var(--space-4) var(--panel-content-inset, 24px) 0;
+  }
+  :where(.workspace main.content) .rating-data-heading h2,
+  :where(.workspace main.content) .rating-station-heading h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.workspace main.content) .rating-data-heading button,
+  :where(.workspace main.content) .rating-station-heading button {
+    width: auto;
+    margin: 0;
+  }
+  :where(.workspace main.content) :is(.rating-data-support, .rating-station-results) > .query-bar {
+    justify-content: flex-start;
+    border-bottom: 0;
+  }
+  :where(.workspace main.content) :is(.rating-data-support, .rating-station-results) > .query-bar > .query-fields {
+    flex: 0 1 340px;
+  }
+  :where(.workspace main.content) :is(.rating-data-support, .rating-station-results) > .query-bar .query-fields > label {
+    max-width: 340px;
+  }
+  :where(.workspace main.content) :is(.rating-data-history, .rating-result-history) {
+    padding: 0 var(--panel-content-inset, 24px) var(--space-4);
+  }
   :where(.workspace main.content) .rating-data-history > .rating-station-card {
-    margin-inline: 0;
-    grid-template-areas: "name snapshot" "facts snapshot";
-    grid-template-rows: auto 1fr;
-    row-gap: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
   }
-  :where(.workspace main.content) .rating-data-history .rating-station-card > h3 {
-    grid-area: name;
-    margin-bottom: 0;
+  :where(.workspace main.content) :is(.rating-data-history, .rating-station-profile) dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
   }
-  :where(.workspace main.content) .rating-data-history .rating-station-card > dl {
-    grid-area: facts;
+  :where(.workspace main.content) :is(.rating-data-history, .rating-station-profile) dl > div {
+    display: grid;
+    grid-template-columns: 70px minmax(0, 1fr);
   }
-  :where(.workspace main.content) .rating-data-history .rating-station-card > .connector-snapshot {
-    grid-area: snapshot;
-    align-self: start;
+  :where(.workspace main.content) :is(.rating-data-history, .rating-station-profile) dd {
+    overflow-wrap: anywhere;
+  }
+  :where(.workspace main.content) .rating-data-history .connector-snapshot {
     margin-top: 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
   }
-  @media (max-width: 680px) {
-    :where(.workspace main.content) .rating-data-history > .rating-station-card {
-      grid-template-areas: "name" "facts" "snapshot";
+  :where(.workspace main.content) .rating-energy-history > h3 {
+    margin: 0;
+    font-size: var(--text-title-sm);
+  }
+  :where(.workspace main.content) .rating-energy-history .device-query > label {
+    flex: 0 1 170px;
+  }
+  :where(.workspace main.content) .rating-energy-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+  :where(.workspace main.content) .rating-energy-context :is(p, label) {
+    margin: 0;
+  }
+  :where(.workspace main.content) .rating-energy-history .station-history-days {
+    max-height: none;
+  }
+  :where(.workspace main.content) .rating-energy-history > .pager {
+    padding-inline: 0;
+  }
+  :where(.workspace main.content) .rating-energy-sources {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  :where(.workspace main.content) .rating-energy-sources > summary {
+    color: var(--color-ink-600);
+    cursor: pointer;
+    font-size: var(--text-dense);
+  }
+  @media (max-width: 1023px) {
+    :where(.workspace main.content) :is(.rating-data-support, .rating-station-results) > .query-bar > .query-fields {
+      flex: auto;
+    }
+    :where(.workspace main.content) :is(.rating-data-support, .rating-station-results) > .query-bar > .query-actions {
+      justify-content: flex-start;
+    }
+  }
+  @media (max-width: 700px) {
+    :where(.workspace main.content) :is(.rating-data-history, .rating-station-profile) dl {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto;
-      row-gap: 12px;
+    }
+    :where(.workspace main.content) .rating-energy-history .device-query > label {
+      flex: 1 1 125px;
     }
   }
   :where(.workspace main.content) button.link-cell.link-cell.link-cell {
@@ -1007,15 +1086,27 @@
     margin-top: 6px;
     color: var(--color-ink-500);
   }
-  .prototype-cards .photo-slot {
+  .prototype-cards .publication-stars {
+    margin-top: var(--space-1);
+  }
+  .prototype-cards .publication-photo {
     display: grid;
     place-items: center;
     width: 96px;
-    height: 64px;
-    border-radius: var(--radius-md);
-    background: linear-gradient(135deg, var(--color-primary-50), var(--color-surface-subtle));
-    color: var(--color-ink-500);
-    letter-spacing: 1px;
+    aspect-ratio: 3 / 2;
+    flex-shrink: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+  }
+  .prototype-cards .publication-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .prototype-cards .publication-photo figcaption {
+    font-size: var(--text-caption);
   }
   .prototype-cards dl {
     display: grid;
@@ -1046,11 +1137,6 @@
     }
   }
 
-  .prototype-cards .demo-rating-note {
-    display: block;
-    margin-top: 6px;
-    font-size: var(--text-caption);
-  }
   /* Multi-select dropdown (prototype MULTIPLESELECT), styled like the native selects. */
   .multi-select {
     position: relative;
@@ -1883,15 +1969,17 @@
     }
   }
 
-  /* Inspection and hazard records share the same header, card and field alignment. */
-  :where(.workspace main.content) .inspection-detail {
+  /* Shared business detail header and card alignment. */
+  :where(.workspace main.content) :is(.inspection-detail, .rating-declaration) {
     --detail-inset: var(--panel-content-inset);
     --detail-card-inset: var(--space-4);
     --detail-label-width: 6em;
     padding: 0;
+  }
+  :where(.workspace main.content) .inspection-detail {
     border: 0;
   }
-  :where(.workspace main.content) .inspection-detail > .panel-title {
+  :where(.workspace main.content) :is(.inspection-detail, .rating-declaration) > .panel-title {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -1899,7 +1987,7 @@
     margin: 0;
     padding: var(--space-4) var(--detail-inset);
   }
-  :where(.workspace main.content) .inspection-detail > .panel-title > .detail-heading {
+  :where(.workspace main.content) :is(.inspection-detail, .rating-declaration) > .panel-title > .detail-heading {
     display: flex;
     flex: 1;
     flex-wrap: wrap;
@@ -1921,10 +2009,10 @@
     margin: 0;
     white-space: nowrap;
   }
-  :where(.workspace main.content) .inspection-detail > .panel-title > .action-row {
+  :where(.workspace main.content) :is(.inspection-detail, .rating-declaration) > .panel-title > .action-row {
     margin: 0 0 0 auto;
   }
-  :where(.workspace main.content) .inspection-detail-body {
+  :where(.workspace main.content) :is(.inspection-detail-body, .rating-declaration-body) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
@@ -2051,7 +2139,7 @@
     }
   }
   @media (max-width: 599px) {
-    :where(.workspace main.content) .inspection-detail {
+    :where(.workspace main.content) :is(.inspection-detail, .rating-declaration) {
       --detail-inset: var(--space-3);
       --detail-card-inset: var(--space-3);
       --detail-label-width: 5em;
@@ -2861,38 +2949,58 @@
   }
 
   /* Association rating declaration detail (prototype FVQsAcwxG 申报明细). */
-  :where(.workspace main.content) .rating-declaration-body {
-    display: grid;
-    gap: 16px;
-    padding: 18px 24px 24px;
+  :where(.workspace main.content) .rating-declaration .detail-heading p {
+    font-size: var(--text-dense);
+    color: var(--color-ink-600);
   }
   :where(.workspace main.content) .rating-declaration-body > .rating-station-card {
     margin: 0;
   }
-  :where(.workspace main.content) .rating-station-card.with-aside {
+  :where(.workspace main.content) .rating-declaration .rating-station-card.with-aside {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 190px;
-    gap: 0 24px;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 204px);
+    grid-template-areas: "station total" "facts total" "snapshot photo";
+    gap: var(--space-3) var(--space-5);
+    align-items: start;
+    padding: var(--detail-card-inset);
   }
-  :where(.workspace main.content) .rating-station-card.with-aside > * {
-    grid-column: 1;
+  :where(.workspace main.content) .rating-declaration .rating-station-card > h3 {
+    grid-area: station;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
-  :where(.workspace main.content) .rating-station-card.with-aside > .rating-station-aside {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    align-self: center;
+  :where(.workspace main.content) .rating-declaration .rating-station-card > dl {
+    grid-area: facts;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+  }
+  :where(.workspace main.content) .rating-declaration .rating-station-card dt {
+    flex: none;
+  }
+  :where(.workspace main.content) .rating-declaration .rating-station-card dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.workspace main.content) .rating-declaration .connector-snapshot {
+    grid-area: snapshot;
+    margin: 0;
+  }
+  :where(.workspace main.content) .rating-declaration .rating-station-aside {
+    grid-area: total;
   }
   :where(.workspace main.content) .rating-total {
     display: grid;
     justify-items: center;
     gap: 4px;
-    padding: 16px 12px;
-    border-radius: var(--radius-md);
-    background: var(--color-primary-50);
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
     color: var(--civic-primary, var(--color-primary-600));
   }
   :where(.workspace main.content) .rating-total strong {
-    font-size: var(--text-hero);
+    font-size: var(--text-kpi);
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
@@ -2900,10 +3008,43 @@
     color: var(--color-ink-600);
     font-size: var(--text-dense);
   }
+  :where(.workspace main.content) .rating-total-stars {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  :where(.workspace main.content) .rating-station-photo {
+    grid-area: photo;
+    width: 100%;
+    margin: 0;
+    text-align: center;
+  }
+  :where(.workspace main.content) .rating-station-photo img {
+    display: block;
+    width: 100%;
+    max-height: 96px;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+  }
+  :where(.workspace main.content) .rating-station-photo.loading img {
+    visibility: hidden;
+  }
+  :where(.workspace main.content) .rating-station-photo figcaption {
+    font-size: var(--text-caption);
+  }
+  :where(.workspace main.content) .rating-declaration .rating-station-card > p {
+    grid-area: station;
+    margin: 0;
+  }
   :where(.workspace main.content) .rating-category > h3 {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 6px 12px;
+    padding-inline: var(--detail-card-inset);
   }
   :where(.workspace main.content) .rating-category > h3 .rating-weight {
     padding: 1px 8px;
@@ -2923,9 +3064,27 @@
   :where(.workspace main.content) .rating-category > .table-wrap {
     margin: 0;
     border: 0;
+    border-radius: 0;
+  }
+  :where(.workspace main.content) .rating-category table.fit-table {
+    table-layout: fixed;
+    min-width: 560px;
+  }
+  :where(.workspace main.content) .rating-declaration .rating-category .table-wrap table.fit-table :is(th, td) {
+    padding-inline: var(--detail-card-inset);
+  }
+  :where(.workspace main.content) .rating-category .rating-indicator-col { width: 28%; }
+  :where(.workspace main.content) .rating-category .rating-weight-col { width: 14%; }
+  :where(.workspace main.content) .rating-category .rating-source-col { width: 16%; }
+  :where(.workspace main.content) .rating-category .rating-dimension-col { width: 22%; }
+  :where(.workspace main.content) .rating-category .rating-score-col { width: 20%; }
+  :where(.workspace main.content) .rating-category .rating-raw-score {
+    display: block;
+    margin-top: 2px;
   }
   :where(.workspace main.content) .rating-score-input {
-    width: 110px;
+    width: 96px;
+    max-width: 100%;
   }
   :where(.workspace main.content) .rating-declaration-record {
     display: grid;
@@ -2940,13 +3099,15 @@
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  @media (max-width: 1023px) {
-    :where(.workspace main.content) .rating-station-card.with-aside {
+  @media (max-width: 899px) {
+    :where(.workspace main.content) .rating-declaration .rating-station-card > dl {
       grid-template-columns: minmax(0, 1fr);
     }
-    :where(.workspace main.content) .rating-station-card.with-aside > .rating-station-aside {
-      grid-column: 1;
-      grid-row: auto;
+  }
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .rating-declaration .rating-station-card.with-aside {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "station" "total" "facts" "snapshot" "photo";
     }
   }
 

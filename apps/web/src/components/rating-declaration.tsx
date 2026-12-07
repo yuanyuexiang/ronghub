@@ -3,6 +3,9 @@
 import { useState, type ReactNode } from "react";
 import type { ApiSchemas } from "../lib/typed-api";
 import { StationSupportProfile } from "./rating-data-support";
+import { Stars } from "./list-kit";
+import { prototypeRatingCategoryLabels } from "./rating-category-labels";
+import { StatusTag } from "./ui/status-tag";
 
 type Application = ApiSchemas["RatingApplicationDetail"];
 type Indicator = NonNullable<Application["rule_snapshot"]["indicators"]>[number];
@@ -22,6 +25,7 @@ const fieldNames: Record<string, string> = {
 export function RatingDeclaration({
   detail,
   statusLabel,
+  statusTone,
   kindLabel,
   scores,
   onScore,
@@ -39,6 +43,7 @@ export function RatingDeclaration({
   /** Indicators taking part in this declaration's calculation. */
   shows: (indicator: Indicator) => boolean;
   statusLabel: string;
+  statusTone: string;
   kindLabel: string;
   scores: Record<string, string>;
   onScore: (code: string, value: string) => void;
@@ -55,6 +60,7 @@ export function RatingDeclaration({
 }) {
   const [summarizing, setSummarizing] = useState(false);
   const rules = detail.rule_snapshot;
+  const { total, stars } = detail.calculation;
   const v2 = rules.configuration_version === 2;
   const details = detail.calculation.details ?? [];
   const categories = rules.categories?.length
@@ -70,12 +76,13 @@ export function RatingDeclaration({
       : String(i.weight);
   };
   return (
-    <div className="record-detail business-record-detail rating-declaration" aria-label="星级申报详情">
+    <section className="record-detail business-record-detail rating-declaration" aria-label="星级申报详情">
       <div className="panel-title">
-        <div>
+        <div className="detail-heading">
           <h2>RATE-{detail.id} · 申报明细</h2>
           <p>
-            {kindLabel} · {statusLabel}
+            {kindLabel}
+            <StatusTag tone={statusTone}>{statusLabel}</StatusTag>
           </p>
         </div>
         <div className="action-row view-heading-actions">
@@ -103,35 +110,49 @@ export function RatingDeclaration({
         <StationSupportProfile
           stationId={detail.station_id}
           label="申报场站"
+          showPhoto
           aside={
             <div className="rating-total" aria-label="评审总分">
-              <strong>{detail.calculation.total ?? "--"}</strong>
-              <small>
-                {detail.calculation.stars == null ? "待定级" : `建议 ${detail.calculation.stars} 星`}
-              </small>
+              <small>评审总分</small>
+              <strong>{total ?? "—"}</strong>
+              <div className="rating-total-stars">
+                {stars != null && <span aria-hidden="true"><Stars value={stars} /></span>}
+                <small>{stars == null ? "待定级" : `建议 ${stars} 星`}</small>
+              </div>
             </div>
           }
         />
         {categories.map((category) => {
           const score = detail.calculation.categories?.find((row) => row.code === category.code)?.score;
+          const categoryName = detail.is_demo
+            ? prototypeRatingCategoryLabels[category.name] ?? category.name
+            : category.name;
+          const items = indicators(category.code);
           return (
-            <section className="review-block rating-category" key={category.code} aria-label={category.name}>
+            <section className="review-block rating-category" key={category.code} aria-label={categoryName}>
               <h3>
-                <span>{category.name}</span>
+                <span>{categoryName}</span>
                 {category.weight !== null && <em className="rating-weight">权重 {category.weight}%</em>}
                 {category.code !== "legacy" && <small>分类得分：{score ?? "--"}</small>}
               </h3>
-              <div className="table-wrap">
+              <div className="table-wrap" role="region" aria-label={`${categoryName}评分表`} tabIndex={0}>
                 <table className="fit-table">
+                  <colgroup>
+                    <col className="rating-indicator-col" />
+                    <col className="rating-weight-col" />
+                    <col className="rating-source-col" />
+                    <col className="rating-dimension-col" />
+                    <col className="rating-score-col" />
+                  </colgroup>
                   <thead>
                     <tr>
                       {["指标名称", "指标权重", "数据来源", "数据维度", "评分"].map((label) => (
-                        <th key={label}>{label}</th>
+                        <th key={label} scope="col">{label}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {indicators(category.code).map((i) => {
+                    {items.map((i) => {
                       const row = details.find((item) => item.code === i.code);
                       const platform = runtime(i);
                       return (
@@ -156,7 +177,7 @@ export function RatingDeclaration({
                             ) : platform ? (
                               <>
                                 {row?.score ?? "--"}
-                                <small className="muted"> 原值 {row?.raw_value ?? "缺失"}</small>
+                                <small className="rating-raw-score muted">原值 {row?.raw_value ?? "缺失"}</small>
                               </>
                             ) : (
                               (detail.current_scores?.[i.code] ?? "--")
@@ -165,6 +186,7 @@ export function RatingDeclaration({
                         </tr>
                       );
                     })}
+                    {!items.length && <tr><td colSpan={5} className="muted">当前分类暂无参评指标</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -177,6 +199,6 @@ export function RatingDeclaration({
         </details>
       </div>
       {summarizing && summaryAction && dialog(() => setSummarizing(false), summaryAction)}
-    </div>
+    </section>
   );
 }

@@ -1,21 +1,7 @@
-/* Operator registration (prototype HfCrDIMuhD): narrow intro rail, sectioned form. */
+/* Operator registration (prototype HfCrDIMuhD): sectioned form. */
 @layer tokens, reset, base, legacy, components, patterns, pages, utilities;
 
 @layer pages {
-  .operator-register {
-    grid-template-columns: minmax(300px, 30%) 1fr;
-  }
-  .operator-register .intro {
-    padding: 56px 48px;
-  }
-  .operator-register .intro h1 {
-    margin-top: 96px;
-    font-size: var(--text-hero);
-    letter-spacing: 1px;
-  }
-  .operator-register .intro > p {
-    font-size: var(--text-body);
-  }
   .register-steps {
     list-style: none;
     counter-reset: step;
@@ -44,17 +30,16 @@
     font-size: var(--text-caption);
   }
   .register-main {
-    padding: 48px clamp(24px, 6vw, 96px);
-    max-width: 920px;
-    width: 100%;
-    box-sizing: border-box;
+    align-self: flex-start;
+    width: min(100%, 500px);
+    min-width: 0;
   }
-  .register-main > h2 {
+  .register-main > h1 {
     font-size: var(--text-kpi);
     margin: 0 0 20px;
   }
   .register-section {
-    padding: 4px 24px 20px;
+    padding: 4px clamp(14px, 1.4vw, 20px) 18px;
     margin-bottom: 16px;
   }
   .register-section h3 {
@@ -66,13 +51,10 @@
   }
   .register-section > label {
     display: grid;
-    grid-template-columns: 140px minmax(0, 420px);
-    align-items: center;
-    gap: 16px;
+    gap: 6px;
     margin-top: 14px;
   }
   .register-section > label > span {
-    text-align: right;
     color: var(--color-ink-700);
     font-size: var(--text-body);
   }
@@ -83,7 +65,7 @@
   }
   .register-section .field-note,
   .register-section .field-error {
-    margin: 8px 0 0 156px;
+    margin: 8px 0 0;
     font-size: var(--text-dense);
   }
   .register-section .field-note {
@@ -94,6 +76,7 @@
   }
   .register-section-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     border-bottom: 1px solid var(--color-border-subtle);
@@ -108,12 +91,12 @@
     font-size: var(--text-dense);
   }
   .register-materials {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: 12px;
   }
   .register-material {
-    width: 200px;
+    min-width: 0;
     min-height: 132px;
     padding: 16px;
     border: 1px solid var(--color-border);
@@ -178,24 +161,10 @@
   }
   .register-captcha {
     padding-top: 16px;
-    max-width: 576px;
-  }
-  .register-brand {
-    align-items: center;
-  }
-  .register-brand > div {
-    display: grid;
-    gap: 4px;
-    font-size: var(--text-title);
-  }
-  .register-brand small {
-    display: block;
-    font-size: var(--text-caption);
-    font-weight: var(--weight-regular);
-    color: var(--color-on-dark-muted);
   }
   .register-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-top: 8px;
@@ -235,25 +204,6 @@
   }
   .register-done h3 {
     margin: 0 0 8px;
-  }
-  @media (max-width: 1023px) {
-    .operator-register {
-      grid-template-columns: 1fr;
-    }
-    .operator-register .intro h1 {
-      margin-top: 24px;
-    }
-    .register-section > label {
-      grid-template-columns: 1fr;
-      gap: 6px;
-    }
-    .register-section > label > span {
-      text-align: left;
-    }
-    .register-section .field-note,
-    .register-section .field-error {
-      margin-left: 0;
-    }
   }
 
   /* Regulator review of a registration (prototype yjngJl3g-). */

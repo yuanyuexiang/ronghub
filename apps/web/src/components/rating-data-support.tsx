@@ -1,13 +1,12 @@
 "use client";
-import type React from "react";
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { QueryBar, StationSearch } from "./list-kit";
 import { usePreferredRatingStation } from "./rating-publications";
 import { ConnectorSnapshot, EnergyHistory } from "./station-observations";
 import { StationDetail } from "./station-detail";
+import { StationPhoto } from "./station-photo";
 
 /** Reuse the source-separated, authorized station history rather than estimating daily facts. */
 export function RatingDataSupport({
@@ -24,41 +23,40 @@ export function RatingDataSupport({
   const [draft, setDraft] = useState<{ id: number; name: string } | null>(initialStation ?? null);
   const [station, setStation] = useState<{ id: number; name: string } | null>(initialStation ?? null);
   const [showProfile, setShowProfile] = useState(false);
+  const [resetCount, setResetCount] = useState(0);
   const stationId = station?.id ?? null;
   const preferred = usePreferredRatingStation(!initialStation);
   return (
     <section className="panel rating-data-support" aria-label="评价数据支撑工作区">
-      <div className="panel-title">
-        <h2>{title}</h2>
-        <div className="action-row view-heading-actions">
-          {onReturn && (
-            <button className="outline" type="button" onClick={onReturn}>
-              {returnLabel}
-            </button>
-          )}
-          {stationId !== null && (
-            <button type="button" className="outline" onClick={() => setShowProfile(true)}>
-              查看场站档案
-            </button>
-          )}
+      {onReturn && (
+        <div className="rating-data-heading">
+          <h2>场站运营数据</h2>
+          <button className="outline" type="button" onClick={onReturn}>
+            {returnLabel}
+          </button>
         </div>
-      </div>
+      )}
       <QueryBar
+        label={title + "查询条件"}
+        collapsible={false}
         searchLabel="查询评价支撑数据"
         onSearch={() => draft && setStation(draft)}
         onReset={() => {
           setDraft(null);
           setStation(null);
+          setResetCount((count) => count + 1);
         }}
       >
         <StationSearch
+          key={resetCount}
           ariaLabel="评价数据场站"
           value={draft}
-          autoFirst={preferred !== undefined}
+          requireSelection
+          autoFirst={resetCount === 0 && preferred !== undefined}
           preferred={preferred}
           onSelect={(next) => {
             setDraft(next);
-            if (next && station === null) setStation(next);
+            if (next && station === null && resetCount === 0) setStation(next);
           }}
         />
       </QueryBar>
@@ -70,7 +68,15 @@ export function RatingDataSupport({
         )
       ) : (
         <div className="rating-data-history">
-          <StationSupportProfile key={`profile-${stationId}`} stationId={stationId} />
+          <StationSupportProfile
+            key={`profile-${stationId}`}
+            stationId={stationId}
+            action={
+              <button type="button" className="outline" onClick={() => setShowProfile(true)}>
+                查看场站档案
+              </button>
+            }
+          />
           <EnergyHistory key={stationId} stationId={stationId} ratingColumns />
         </div>
       )}
@@ -84,11 +90,15 @@ export function RatingDataSupport({
 export function StationSupportProfile({
   stationId,
   aside,
+  action,
   label = "评价支撑场站概况",
+  showPhoto = false,
 }: {
   stationId: number;
-  aside?: React.ReactNode;
+  aside?: ReactNode;
+  action?: ReactNode;
   label?: string;
+  showPhoto?: boolean;
 }) {
   const [profile, setProfile] = useState<ApiSchemas["StationDetail"] | null>(
       null,
@@ -133,7 +143,6 @@ export function StationSupportProfile({
   }, [stationId, revision]);
   return (
     <section aria-label={label} className={`rating-station-card${aside ? " with-aside" : ""}`}>
-      {aside && <div className="rating-station-aside">{aside}</div>}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -141,8 +150,14 @@ export function StationSupportProfile({
       )}
       {profile ? (
         <>
-          <h3>{profile.name}</h3>
-          <ConnectorSnapshot snapshot={profile.connector_snapshot} />
+          {action ? (
+            <div className="rating-station-heading">
+              <h3>{profile.name}</h3>
+              {action}
+            </div>
+          ) : (
+            <h3>{profile.name}</h3>
+          )}
           <dl>
             {[
               ["场站地址", profile.address],
@@ -156,10 +171,15 @@ export function StationSupportProfile({
               </div>
             ))}
           </dl>
+          <ConnectorSnapshot snapshot={profile.connector_snapshot} />
+          {showPhoto && (
+            <StationPhoto key={stationId} id={stationId} name={profile.name} className="rating-station-photo" />
+          )}
         </>
       ) : (
         !error && <p role="status">正在读取场站概况…</p>
       )}
+      {aside && <div className="rating-station-aside">{aside}</div>}
     </section>
   );
 }

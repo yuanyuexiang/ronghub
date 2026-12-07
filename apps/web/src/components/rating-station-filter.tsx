@@ -9,12 +9,14 @@ export type RatingStationFilter = { q: string; stationId?: number };
 
 export function RatingStationField({
   ariaLabel,
+  label = "场站名称",
   view,
   value,
   onChange,
 }: {
   ariaLabel: string;
-  view: "process" | "publications";
+  label?: string;
+  view: "process" | "publications" | "stations";
   value: RatingStationFilter;
   onChange: (value: RatingStationFilter) => void;
 }) {
@@ -40,16 +42,18 @@ export function RatingStationField({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const { data } = await typedApi.GET(
-          "/api/v1/ratings/station-suggestions",
-          {
-            params: { query: { q: term, view } },
-            signal: controller.signal,
-            cache: "no-store",
-          },
-        );
+        const request = { signal: controller.signal, cache: "no-store" as const };
+        const items = view === "stations"
+          ? (await typedApi.GET("/api/v1/map/stations", {
+              ...request,
+              params: { query: { q: term, location: "all", page_size: 8 } },
+            })).data?.items
+          : (await typedApi.GET("/api/v1/ratings/station-suggestions", {
+              ...request,
+              params: { query: { q: term, view } },
+            })).data;
         if (!controller.signal.aborted) {
-          setResult({ term, items: data ?? [], failed: !data });
+          setResult({ term, items: items ?? [], failed: !items });
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -102,7 +106,7 @@ export function RatingStationField({
 
   return (
     <div className="rating-station-field">
-      <label htmlFor={id}>场站名称</label>
+      <label htmlFor={id}>{label}</label>
       <input
         id={id}
         role="combobox"
@@ -114,7 +118,7 @@ export function RatingStationField({
           open && highlighted ? `${id}-station-${highlighted.id}` : undefined
         }
         maxLength={view === "publications" ? 100 : 150}
-        placeholder="请输入场站名称"
+        placeholder={`请输入${label}`}
         autoComplete="off"
         value={value.q}
         onChange={(event) => {

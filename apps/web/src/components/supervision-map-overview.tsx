@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { ApiSchemas } from "../lib/typed-api";
 import { Stars } from "./list-kit";
+import { StationPhoto } from "./station-photo";
 import type { StationPoint } from "./station-map-types";
 
 const number = new Intl.NumberFormat("zh-CN");
@@ -265,26 +266,7 @@ export function SupervisionMapDetail({
           </div>
         )}
       </details>
-      <StationPhoto key={point.id} id={point.id} name={point.name} />
+      <StationPhoto key={point.id} id={point.id} name={point.name} className="supervision-map-photo" />
     </section>
-  );
-}
-
-/** Site photo from the station's submitted filing; a placeholder when none. */
-function StationPhoto({ id, name }: { id: number; name: string }) {
-  const [state, setState] = useState<"loading" | "shown" | "missing">("loading");
-  return (
-    <figure className={`supervision-map-photo ${state}`}>
-      {state !== "missing" && (
-        // eslint-disable-next-line @next/next/no-img-element -- private API image, no optimizer
-        <img
-          src={`/api/v1/map/stations/${id}/photo`}
-          alt={`${name} 场站照片`}
-          onLoad={() => setState("shown")}
-          onError={() => setState("missing")}
-        />
-      )}
-      {state === "missing" && <figcaption className="muted">暂无场站照片</figcaption>}
-    </figure>
   );
 }

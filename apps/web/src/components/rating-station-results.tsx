@@ -41,6 +41,8 @@ export function RatingStationResults({
   const [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
     [help, setHelp] = useState(false);
+  const [resetCount, setResetCount] = useState(0);
+  const currentStation = station?.id === stationId ? station : null;
   const refresh = usePageRefresh();
   const preferred = usePreferredRatingStation(canStations && !initialStation);
   useEffect(() => {
@@ -120,28 +122,30 @@ export function RatingStationResults({
       className="panel rating-station-results record-list"
       aria-label="场站评价结果工作区"
     >
-      <div className="panel-title">
-        <h2>{role === "association" ? "评价结果管理" : "评审结果查看"}</h2>
-      </div>
       {canStations ? (
         <>
           <QueryBar
+            collapsible={false}
             busy={busy || loading}
             searchLabel="查询场站结果"
             onSearch={() => draft && setStationId(draft.id)}
             onReset={() => {
               setDraft(null);
               setStationId(null);
+              setError("");
+              setResetCount((count) => count + 1);
             }}
           >
             <StationSearch
+              key={resetCount}
               ariaLabel="评价结果场站"
               value={draft}
-              autoFirst={preferred !== undefined}
+              requireSelection
+              autoFirst={resetCount === 0 && preferred !== undefined}
               preferred={preferred}
               onSelect={(next) => {
                 setDraft(next);
-                if (next && stationId === null) setStationId(next.id);
+                if (next && stationId === null && resetCount === 0) setStationId(next.id);
               }}
             />
           </QueryBar>
@@ -160,18 +164,19 @@ export function RatingStationResults({
           ) : (
             <p className="empty">请输入场站名称后查询</p>
           ))}
-          {station && (
+          {currentStation && (
             <>
               <article
                 className="rating-station-card"
                 aria-label="场站概况与评价结果"
               >
                 <div className="rating-station-profile">
-                  <h3>{station.name}</h3>
-                  <p>
-                    {station.district} · {station.address}
-                  </p>
+                  <h3>{currentStation.name}</h3>
                   <dl>
+                    <div>
+                      <dt>场站地址</dt>
+                      <dd>{currentStation.address || "来源未提供"}</dd>
+                    </div>
                     <div>
                       <dt>运营商</dt>
                       <dd>
@@ -180,26 +185,26 @@ export function RatingStationResults({
                     </div>
                     <div>
                       <dt>场站功率</dt>
-                      <dd>{station.power_kw} kW</dd>
+                      <dd>{currentStation.power_kw} kW</dd>
                     </div>
                     <div>
                       <dt>联系人</dt>
                       <dd>
-                        {station.contact_accessible
-                          ? (station.contact?.name ?? "来源未提供")
+                        {currentStation.contact_accessible
+                          ? (currentStation.contact?.name ?? "来源未提供")
                           : "当前岗位不可查看"}
                       </dd>
                     </div>
                     <div>
                       <dt>服务电话</dt>
                       <dd>
-                        {station.contact_accessible
-                          ? station.operator_service_phone || "来源未提供"
+                        {currentStation.contact_accessible
+                          ? currentStation.operator_service_phone || "来源未提供"
                           : "当前岗位不可查看"}
                       </dd>
                     </div>
                   </dl>
-                  <ConnectorSnapshot snapshot={station.connector_snapshot} />
+                  <ConnectorSnapshot snapshot={currentStation.connector_snapshot} />
                 </div>
                 <div className="rating-station-grade">
                   <span>评审总分</span>
@@ -252,18 +257,17 @@ export function RatingStationResults({
               </article>
               {help && (
                 <StationReassessments
-                  key={station.id}
-                  stationId={station.id}
+                  key={currentStation.id}
+                  stationId={currentStation.id}
                   busy={busy}
                   onOpen={onOpen}
                 />
               )}
               <section className="rating-result-history">
-                <h3>每日运营数据</h3>
                 {canStatistics ? (
                   <EnergyHistory
                     key={stationId}
-                    stationId={station.id}
+                    stationId={currentStation.id}
                     ratingColumns
                   />
                 ) : (

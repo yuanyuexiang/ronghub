@@ -253,11 +253,10 @@
     align-items: center;
     justify-content: center;
     min-width: 0;
-    padding: var(--space-10) var(--space-8);
     background: var(--color-surface);
   }
   .auth-shell .auth-sms {
-    width: min(460px, 100%);
+    width: min(420px, 100%);
     margin: 0;
   }
   .auth-shell .auth-sms > .panel {
@@ -277,11 +276,6 @@
     .intro .intro-title {
       margin-top: var(--space-10);
       font-size: var(--text-hero);
-    }
-  }
-  @media (max-width: 599px) {
-    .auth-shell > .auth-shell-main {
-      padding: var(--space-6) var(--space-4);
     }
   }
 

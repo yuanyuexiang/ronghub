@@ -1061,52 +1061,15 @@ export function RatingPanel({
       )}
       <section className="panel" hidden={!detail && !showQueue}>
         <div
-          className={role === "association" ? "record-pane record-list" : "record-pane"}
+          className="record-pane record-list"
           hidden={!!detail}
         >
-          <div className="panel-title">
-            <div>
-              <h2>
-                {role === "association"
-                  ? "星级申报与评审"
-                  : role === "regulator"
-                    ? "企业申报记录"
-                    : view === "process"
-                      ? "评审过程管理"
-                      : "星级申报及结果"}
-              </h2>
-            </div>
-            <div className="action-row">
-              {role === "operator" &&
-                view === "applications" &&
-                queue.query.station_id &&
-                !queue.loading &&
-                !queue.error &&
-                queue.query.page === 1 &&
-                apps[0] && (
-                  <button
-                    className="outline"
-                    type="button"
-                    disabled={busy || materialBusy}
-                    onClick={() => void open(apps[0].id)}
-                  >
-                    查看该场站最近匹配申报
-                  </button>
-                )}
-              <button
-                className="outline"
-                disabled={materialBusy}
-                onClick={() => run(load)}
-              >
-                刷新评价
-              </button>
-            </div>
-          </div>
           <QueueFilters
             queue={queue}
             label="星级"
             statuses={statuses}
             kinds={kinds}
+            suggestStation={role !== "operator" && canStations}
             submittedLabel={role === "operator" ? "提交时间" : "申报时间"}
             statusLabel={role === "operator" ? "申请状态" : "评星状态"}
             moreLabel={role === "association" ? "更多筛选" : undefined}
@@ -1123,10 +1086,34 @@ export function RatingPanel({
             query={queue.query}
             busy={queue.loading || busy}
           >
+            {role === "operator" &&
+              view === "applications" &&
+              queue.query.station_id &&
+              !queue.loading &&
+              !queue.error &&
+              queue.query.page === 1 &&
+              apps[0] && (
+                <button
+                  className="outline"
+                  type="button"
+                  disabled={busy || materialBusy}
+                  onClick={() => void open(apps[0].id)}
+                >
+                  查看该场站最近匹配申报
+                </button>
+              )}
+            <button
+              type="button"
+              className="outline"
+              disabled={materialBusy}
+              onClick={() => run(load)}
+            >
+              刷新评价
+            </button>
             {role === "operator" && view === "applications" && canCreate && (
               <button
                 type="button"
-                className="primary"
+                className="primary record-list-primary"
                 aria-label="新增星级申报"
                 disabled={busy || materialBusy}
                 onClick={() => setView("create")}
@@ -1312,6 +1299,7 @@ export function RatingPanel({
             key={detail.id}
             detail={detail}
             statusLabel={statuses[detail.status] ?? detail.status}
+            statusTone={operatorTone[detail.status] ?? "amber"}
             kindLabel={kinds[detail.kind]}
             scores={reviewScores}
             onScore={(code, value) => setReviewScores({ ...reviewScores, [code]: value })}

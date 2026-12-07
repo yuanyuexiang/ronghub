@@ -108,7 +108,7 @@
     display: none;
   }
 
-  /* Page refresh: icon in the header, result as a notice under it. */
+  /* Keep refresh feedback away from the detail actions at the top of the page. */
   .page-refresh-controls[data-variant="icon"] {
     position: relative;
     display: flex;
@@ -116,7 +116,7 @@
   }
   .page-refresh-notice {
     position: fixed;
-    top: calc(var(--header-height) + var(--space-2));
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
     right: var(--space-6);
     z-index: var(--z-toast);
     display: flex;
@@ -130,6 +130,7 @@
     background: var(--color-surface);
     box-shadow: var(--shadow-2);
     animation: notice-in var(--motion-enter);
+    pointer-events: none;
   }
   .page-refresh-notice.is-error {
     border-left-color: var(--color-danger-solid);
@@ -148,6 +149,7 @@
     color: var(--color-danger-fg);
   }
   .page-refresh-notice .icon-button {
+    pointer-events: auto;
     width: 28px;
     height: 28px;
     min-height: 28px;
@@ -155,7 +157,7 @@
   @keyframes notice-in {
     from {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(4px);
     }
   }
   .spin {

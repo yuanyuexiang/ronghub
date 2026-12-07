@@ -107,9 +107,11 @@ export function useLoginEntry(param = "entry"): {
 export function AuthIntro({
   entry,
   titleAs = "p",
+  children,
 }: {
   entry: LoginEntry;
   titleAs?: "h1" | "p";
+  children?: ReactNode;
 }) {
   const content = LOGIN_ENTRIES[entry];
   const Title = titleAs;
@@ -126,27 +128,39 @@ export function AuthIntro({
         </span>
       </Link>
       <div className="intro-copy">
-        <Title className="intro-title">
-          {content.title[0]}
-          <br />
-          {content.title[1]}
-        </Title>
-        <p className="intro-description">{content.description}</p>
-        <ul className="intro-tags" aria-label="业务范围">
-          {content.tags.map((tag) => (
-            <li key={tag}>{tag}</li>
-          ))}
-        </ul>
+        {children ?? (
+          <>
+            <Title className="intro-title">
+              {content.title[0]}
+              <br />
+              {content.title[1]}
+            </Title>
+            <p className="intro-description">{content.description}</p>
+            <ul className="intro-tags" aria-label="业务范围">
+              {content.tags.map((tag) => (
+                <li key={tag}>{tag}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     </section>
   );
 }
 
 /** Sign-in page layout: the side's introduction on the left, the task on the right. */
-export function AuthShell({ entry, children }: { entry: LoginEntry; children: ReactNode }) {
+export function AuthShell({
+  entry,
+  intro,
+  children,
+}: {
+  entry: LoginEntry;
+  intro?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <main className="login auth-shell">
-      <AuthIntro entry={entry} />
+    <main className="login auth-layout auth-shell">
+      <AuthIntro entry={entry}>{intro}</AuthIntro>
       <section className="auth-shell-main">{children}</section>
     </main>
   );

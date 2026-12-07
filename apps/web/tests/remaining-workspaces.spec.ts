@@ -269,8 +269,15 @@ test("association data support queries exact-station history and retains zero ve
   );
   try {
     await login(page, "association");
+    await page.evaluate(() => localStorage.setItem("ronghub.query.folded", "1"));
     await navigateWorkspace(page, "星级评价");
     await navigateWorkspace(page, /^(数据支撑评价|数据支撑查看)$/);
+    const panel = page.getByRole("region", {
+      name: "评价数据支撑工作区",
+      exact: true,
+    });
+    await expect(panel.getByLabel("评价数据场站", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "展开", exact: true })).toHaveCount(0);
     await pickStation(page, "评价数据场站", fixture);
     const response = page.waitForResponse(
       (r) =>
@@ -281,10 +288,9 @@ test("association data support queries exact-station history and retains zero ve
       .getByRole("button", { name: "查询评价支撑数据", exact: true })
       .click();
     expect((await response).status()).toBe(200);
-    const panel = page.getByRole("region", {
-      name: "评价数据支撑工作区",
-      exact: true,
-    });
+    const overview = panel.getByRole("region", { name: "评价支撑场站概况" });
+    await expect(overview.getByRole("button", { name: "查看场站档案" })).toBeVisible();
+    await expect(overview).toContainText(fixture.name);
     await panel
       .getByLabel("单站电量开始日期", { exact: true })
       .fill("2026-11-01");
@@ -316,6 +322,10 @@ test("association data support queries exact-station history and retains zero ve
         .getByRole("cell")
         .nth(1),
     ).toHaveText("暂无观测");
+    await expect(panel.getByLabel("单站电量来源汇总", { exact: true })).toBeHidden();
+    await panel.getByText("电量来源汇总", { exact: true }).click();
+    await expect(panel.getByLabel("单站电量来源汇总", { exact: true })).toBeVisible();
+    await panel.getByText("电量来源汇总", { exact: true }).click();
     await page.screenshot({
       path: "../../.backups/batch567-current-rating-data.png",
       fullPage: true,

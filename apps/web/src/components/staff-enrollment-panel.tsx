@@ -235,6 +235,7 @@ export function StaffEnrollmentPanel() {
                 onAnswer={setAnswer}
                 refreshKey={refresh}
                 busy={busy}
+                inline
               />
               <button
                 className="primary"

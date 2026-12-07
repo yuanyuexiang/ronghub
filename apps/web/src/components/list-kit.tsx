@@ -349,6 +349,7 @@ export function StationSearch({
   value,
   onSelect,
   autoFirst = false,
+  requireSelection = false,
   preferred,
 }: {
   label?: string;
@@ -356,11 +357,18 @@ export function StationSearch({
   value: { id: number; name: string } | null;
   onSelect: (station: { id: number; name: string } | null) => void;
   autoFirst?: boolean;
+  requireSelection?: boolean;
   preferred?: { id: number; name: string } | null;
 }) {
   const [text, setText] = useState(value?.name ?? "");
   const [options, setOptions] = useState<{ id: number; name: string }[]>([]);
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (requireSelection) {
+      input.current?.setCustomValidity(text.trim() && text.trim() !== value?.name ? "请从候选列表选择场站" : "");
+    }
+  }, [requireSelection, text, value]);
   useEffect(() => setText(value?.name ?? ""), [value?.id, value?.name]);
   useEffect(() => {
     if (autoFirst && preferred && !value && !text.trim()) {
@@ -404,6 +412,8 @@ export function StationSearch({
     <label>
       {label}
       <input
+        ref={input}
+        required={requireSelection}
         aria-label={ariaLabel ?? label}
         list={listId}
         placeholder="输入联想"

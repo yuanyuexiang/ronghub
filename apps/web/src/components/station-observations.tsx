@@ -99,6 +99,8 @@ export function EnergyHistory({
     [query, setQuery] = useState(initialDates),
     [data, setData] = useState<ApiSchemas["StationEnergyHistory"] | null>(null),
     [selected, setSelected] = useState(""),
+    [dailyPage, setDailyPage] = useState(1),
+    [dailySize, setDailySize] = useState(10),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const revision = usePageRefresh();
@@ -116,6 +118,7 @@ export function EnergyHistory({
         if (controller.signal.aborted) return;
         if (!data) throw new Error(apiError(error, "历史电量读取失败"));
         setData(data);
+        setDailyPage(1);
         setSelected((old) =>
           data.streams.some((s) => s.source === old)
             ? old
@@ -132,8 +135,48 @@ export function EnergyHistory({
     return () => controller.abort();
   }, [stationId, query, revision]);
   const stream = data?.streams.find((s) => s.source === selected);
+  const dailyRows = ratingColumns
+    ? stream?.days.slice().sort((a, b) => b.day.localeCompare(a.day))
+        .slice((dailyPage - 1) * dailySize, dailyPage * dailySize)
+    : stream?.days;
+  const sources = data?.streams.length ? (
+    <div
+      className={ratingColumns ? "station-history-table record-table-frame" : "station-history-table"}
+      role="region"
+      tabIndex={0}
+      aria-label="单站电量来源汇总"
+    >
+      <table>
+        <thead>
+          <tr>
+            <th>独立来源</th>
+            <th className={ratingColumns ? "numeric-cell" : undefined}>已知电量 kWh</th>
+            <th className={ratingColumns ? "numeric-cell" : undefined}>观测 / 未观测天</th>
+            <th className={ratingColumns ? "numeric-cell" : undefined}>参与 / 未参与记录</th>
+            <th className={ratingColumns ? "numeric-cell" : undefined}>同日额外记录</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.streams.map((s) => (
+            <tr key={s.source}>
+              <td>{s.source}</td>
+              <td className={ratingColumns ? "numeric-cell" : undefined}>{number(s.kwh)}</td>
+              <td className={ratingColumns ? "numeric-cell" : undefined}>
+                {s.observed_days} / {s.missing_days}
+              </td>
+              <td className={ratingColumns ? "numeric-cell" : undefined}>
+                {s.records} / {s.excluded_records}
+              </td>
+              <td className={ratingColumns ? "numeric-cell" : undefined}>{s.extra_records_on_observed_days}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : null;
   return (
-    <div aria-label="单站历史电量" aria-busy={busy}>
+    <div aria-label="单站历史电量" aria-busy={busy} className={ratingColumns ? "rating-energy-history" : undefined}>
+      {ratingColumns && <h3>每日运营数据</h3>}
       <form
         className="device-query"
         onSubmit={(e) => {
@@ -146,6 +189,7 @@ export function EnergyHistory({
           <input
             aria-label="单站电量开始日期"
             type="date"
+            max={draft.end_date || undefined}
             value={draft.start_date}
             onChange={(e) => setDraft({ ...draft, start_date: e.target.value })}
             required
@@ -156,6 +200,7 @@ export function EnergyHistory({
           <input
             aria-label="单站电量结束日期"
             type="date"
+            min={draft.start_date || undefined}
             value={draft.end_date}
             onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
             required
@@ -186,10 +231,29 @@ export function EnergyHistory({
       )}
       {data && (
         <>
-          <p className="muted">
-            场站 #{data.station_id} · 已应用日期 {data.start_date} 至{" "}
-            {data.end_date} · {data.requested_days}天（业务日期）
-          </p>
+          <div className={ratingColumns ? "rating-energy-context" : undefined}>
+            <p className="muted">
+              {!ratingColumns && `场站 #${data.station_id} · `}
+              已应用日期 {data.start_date} 至 {data.end_date} · {data.requested_days}天（业务日期）
+            </p>
+            {ratingColumns && data.streams.length > 0 && (
+              <label className="station-history-source">
+                明细来源
+                <select
+                  aria-label="历史电量明细来源"
+                  value={selected}
+                  onChange={(event) => {
+                    setSelected(event.target.value);
+                    setDailyPage(1);
+                  }}
+                >
+                  {data.streams.map((source) => (
+                    <option key={source.source} value={source.source}>{source.source}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
           {!data.streams.length ? (
             <>
               {ratingColumns && (
@@ -203,10 +267,10 @@ export function EnergyHistory({
                     <thead>
                       <tr>
                         {[
-                          "业务日",
+                          "日期",
                           "充电量（度）",
                           "充电时长（小时）",
-                          "充电次数",
+                          "充电次数（次）",
                           "离线次数",
                           "故障次数",
                         ].map((name) => (
@@ -232,56 +296,26 @@ export function EnergyHistory({
             </>
           ) : (
             <>
-              <p className="device-scroll-hint muted">
-                左右滚动可查看完整来源记录。
-              </p>
-              <div
-                className={ratingColumns ? "station-history-table record-table-frame" : "station-history-table"}
-                role="region"
-                tabIndex={0}
-                aria-label="单站电量来源汇总"
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>独立来源</th>
-                      <th className={ratingColumns ? "numeric-cell" : undefined}>已知电量 kWh</th>
-                      <th className={ratingColumns ? "numeric-cell" : undefined}>观测 / 未观测天</th>
-                      <th className={ratingColumns ? "numeric-cell" : undefined}>参与 / 未参与记录</th>
-                      <th className={ratingColumns ? "numeric-cell" : undefined}>同日额外记录</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.streams.map((s) => (
-                      <tr key={s.source}>
-                        <td>{s.source}</td>
-                        <td className={ratingColumns ? "numeric-cell" : undefined}>{number(s.kwh)}</td>
-                        <td className={ratingColumns ? "numeric-cell" : undefined}>
-                          {s.observed_days} / {s.missing_days}
-                        </td>
-                        <td className={ratingColumns ? "numeric-cell" : undefined}>
-                          {s.records} / {s.excluded_records}
-                        </td>
-                        <td className={ratingColumns ? "numeric-cell" : undefined}>{s.extra_records_on_observed_days}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <label className="station-history-source">
-                查看逐日电量
-                <select
-                  aria-label="历史电量明细来源"
-                  value={selected}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  {data.streams.map((s) => (
-                    <option key={s.source} value={s.source}>
-                      {s.source}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!ratingColumns && (
+                <>
+                  <p className="device-scroll-hint muted">左右滚动可查看完整来源记录。</p>
+                  {sources}
+                  <label className="station-history-source">
+                    查看逐日电量
+                    <select
+                      aria-label="历史电量明细来源"
+                      value={selected}
+                      onChange={(e) => setSelected(e.target.value)}
+                    >
+                      {data.streams.map((s) => (
+                        <option key={s.source} value={s.source}>
+                          {s.source}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
               {stream && (
                 <div
                   className={ratingColumns
@@ -294,14 +328,14 @@ export function EnergyHistory({
                   <table>
                     <thead>
                       <tr>
-                        <th>业务日</th>
+                        <th>{ratingColumns ? "日期" : "业务日"}</th>
                         <th className={ratingColumns ? "numeric-cell" : undefined}>
                           {ratingColumns ? "充电量（度）" : "电量 kWh"}
                         </th>
                         {ratingColumns && (
                           <>
                             <th>充电时长（小时）</th>
-                            <th>充电次数</th>
+                            <th>充电次数（次）</th>
                             <th>离线次数</th>
                             <th>故障次数</th>
                           </>
@@ -315,7 +349,7 @@ export function EnergyHistory({
                       </tr>
                     </thead>
                     <tbody>
-                      {stream.days.map((d) => (
+                      {dailyRows?.map((d) => (
                         <tr key={d.day}>
                           <td>{d.day}</td>
                           <td className={ratingColumns ? "numeric-cell" : undefined}>{number(d.kwh)}</td>
@@ -339,9 +373,29 @@ export function EnergyHistory({
                   </table>
                 </div>
               )}
+              {ratingColumns && stream && (
+                <Pager
+                  page={dailyPage}
+                  pageSize={dailySize}
+                  total={stream.days.length}
+                  onPage={setDailyPage}
+                  onPageSize={(size) => {
+                    setDailySize(size);
+                    setDailyPage(1);
+                  }}
+                  busy={busy}
+                />
+              )}
+              {ratingColumns && (
+                <details className="rating-energy-sources">
+                  <summary>电量来源汇总</summary>
+                  {sources}
+                  <p className="muted">{data.notice}</p>
+                </details>
+              )}
             </>
           )}
-          <p className="muted">{data.notice}</p>
+          {!ratingColumns && <p className="muted">{data.notice}</p>}
         </>
       )}
     </div>

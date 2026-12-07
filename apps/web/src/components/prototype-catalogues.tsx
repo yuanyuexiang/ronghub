@@ -1,5 +1,6 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
+import { useCapability } from "./permissions";
 import { useEffect, useRef, useState } from "react";
 import type { RatingStandardFocus } from "./rating-standard-form";
 import type { ApiSchemas } from "../lib/typed-api";
@@ -11,6 +12,7 @@ import {
 } from "./business-queue";
 import { BusinessExports } from "./business-exports";
 import { RowLink, Stars } from "./list-kit";
+import { prototypeRatingCategoryLabels } from "./rating-category-labels";
 import { StatusTag } from "./ui/status-tag";
 export function SubsidyRuleOverview({
   policies,
@@ -88,12 +90,6 @@ function configuredWeight(value: string) {
   return `${display}%`;
 }
 
-const categoryNames: Record<string, string> = {
-  设施设备: "设施与设备",
-  运维安全: "运维与安全",
-  服务体验: "服务与体验",
-  环境配套: "环境与配套",
-};
 
 type Standard = ApiSchemas["RatingStandardResponse"];
 const dimensions: Record<string, string> = {
@@ -126,7 +122,7 @@ export function RatingIndicatorCatalogue({
     const name = categories.find((category) => category.code === code)?.name;
     if (!name) return "综合指标";
     return standard?.code === "SC-RONGHUB-SHOWCASE"
-      ? (categoryNames[name] ?? name)
+      ? (prototypeRatingCategoryLabels[name] ?? name)
       : name;
   }
   const indicators = standard?.rules.indicators ?? [];
@@ -404,20 +400,19 @@ export function RatingCollaboration({
   busy: boolean;
 }) {
   const queue = useBusinessQueue(loadRatingQueue);
+  const canReadStations = useCapability("stations.read");
   return (
     <section
-      className="panel prototype-collaboration"
+      className="panel prototype-collaboration record-list"
       aria-label="监管协同应用"
     >
-      <div className="panel-title">
-        <h2>监管协同应用</h2>
-      </div>
       <QueueFilters
         queue={queue}
         label="协同申报"
         busy={busy}
         fields={["name", "submitted", "status"]}
         nameLabel="场站名称"
+        suggestStation={canReadStations}
         submittedLabel="申报时间"
         statusLabel="评星状态"
         onSearch={() => undefined}

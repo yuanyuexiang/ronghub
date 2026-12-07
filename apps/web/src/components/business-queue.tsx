@@ -1,4 +1,5 @@
 "use client";
+import { RatingStationField } from "./rating-station-filter";
 import { StationPicker } from "./station-picker";
 import { StationSelect } from "./station-select";
 import { Pager, QueryBar } from "./list-kit";
@@ -281,6 +282,7 @@ export function QueueFilters({
   period = false,
   stationSelection,
   stationDropdown = false,
+  suggestStation = false,
   applicationYear = false,
   fields = stationSelection ? ["status", "submitted", "station"] : ["name", "submitted", "status"],
   nameLabel = "场站名称",
@@ -297,6 +299,7 @@ export function QueueFilters({
   period?: boolean;
   stationSelection?: string;
   stationDropdown?: boolean;
+  suggestStation?: boolean;
   applicationYear?: boolean;
   /** The prototype's own conditions, in its order; the rest fold under 展开. */
   fields?: QueueField[];
@@ -312,7 +315,18 @@ export function QueueFilters({
   );
   const StationField = stationDropdown ? StationSelect : StationPicker;
   const parts: Record<QueueField, ReactNode> = {
-    name: (
+    name: suggestStation ? (
+      <RatingStationField
+        key="name"
+        view="stations"
+        ariaLabel={`${label}检索名称`}
+        label={nameLabel}
+        value={{ q: queue.draft.q, stationId: Number(queue.draft.station_id) || undefined }}
+        onChange={({ q, stationId }) => setDraft((draft) => ({
+          ...draft, q, station_id: stationId ? String(stationId) : "",
+        }))}
+      />
+    ) : (
       <label key="name">
         {nameLabel}
         <input

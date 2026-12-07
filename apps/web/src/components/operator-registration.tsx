@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { FileText, Upload, X, Zap } from "lucide-react";
+import { FileText, Upload, X } from "lucide-react";
+import { AuthShell } from "./auth-shell";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { LoginCaptcha } from "./login-captcha";
 
@@ -170,27 +171,24 @@ export function OperatorRegistration() {
   }
 
   return (
-    <main className="login operator-register">
-      <section className="intro">
-        <div className="brand register-brand">
-          <Zap />
-          <div>
-            充电设施运营服务平台
-            <small>福州市新能源汽车充电基础设施 · 运营商端</small>
-          </div>
-        </div>
-        <h1>充电运营企业入驻注册</h1>
-        <p>
-          充换电场站运营商在线提交企业信息与资质材料，经监管端审核通过后开通运营账号，即可办理场站接入、补贴申报与星级评价。
-        </p>
-        <ol className="register-steps">
-          <li>填写企业基本信息与联系方式</li>
-          <li>上传资质材料</li>
-          <li>提交注册申请，等待监管审核</li>
-        </ol>
-      </section>
+    <AuthShell
+      entry="operator"
+      intro={
+        <>
+          <p className="intro-title">充电运营企业入驻注册</p>
+          <p className="intro-description">
+            充换电场站运营商在线提交企业信息与资质材料，经监管端审核通过后开通运营账号，即可办理场站接入、补贴申报与星级评价。
+          </p>
+          <ol className="register-steps">
+            <li>填写企业基本信息与联系方式</li>
+            <li>上传资质材料</li>
+            <li>提交注册申请，等待监管审核</li>
+          </ol>
+        </>
+      }
+    >
       <section className="register-main">
-        <h2>企业注册申请</h2>
+        <h1>企业注册申请</h1>
         {receipt ? (
           <section className="panel register-done" role="status">
             <h3>注册申请已提交，等待监管审核</h3>
@@ -381,6 +379,7 @@ export function OperatorRegistration() {
                 onAnswer={setAnswer}
                 refreshKey={refresh}
                 busy={busy}
+                inline
               />
             </section>
             {error && (
@@ -410,6 +409,6 @@ export function OperatorRegistration() {
           </form>
         )}
       </section>
-    </main>
+    </AuthShell>
   );
 }

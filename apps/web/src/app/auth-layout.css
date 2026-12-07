@@ -58,7 +58,19 @@
     padding: clamp(24px, 4vh, 48px) var(--auth-panel-gutter);
   }
 
+  .auth-layout :is(.auth-sms-form, .register-section) select {
+    width: 100%;
+    max-width: none;
+    height: var(--auth-control-height);
+  }
+
+  .auth-layout .auth-sms-form > .primary {
+    margin-top: 0;
+  }
+
   .auth-layout :is(.auth-sms-form, .register-captcha) .captcha-fields-inline input {
+    width: 100%;
+    min-width: 0;
     height: var(--auth-control-height);
     padding-block: 0;
   }
@@ -163,9 +175,15 @@
 
   .auth-layout .captcha-fields-inline {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(126px, 40%, 160px);
+    grid-template-columns: minmax(0, 1fr) clamp(108px, 40%, 160px);
     gap: 8px;
     align-items: end;
+  }
+
+  .auth-layout .captcha-fields-inline label {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
   }
 
   .auth-layout .captcha-fields-inline .captcha-image-row {
