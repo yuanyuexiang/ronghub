@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api-fetch";
@@ -43,6 +44,7 @@ const DETAIL_LABELS: Record<string, string> = {
   total_score: "总分",
   stars: "星级",
   count: "处理条数",
+  rows: "导出条数",
   decision: "处理结论",
   due_at: "截止时间",
   start_date: "开始日期",
@@ -96,35 +98,50 @@ function detailValue(key: string, value: unknown): string {
   return String(value);
 }
 
-function AuditContent({ item }: { item: ApiSchemas["AuditItem"] }) {
-  const detail = item.detail;
+function AuditDetails({ detail }: { detail: Detail }) {
   const before = asDetails(detail.before);
   const after = asDetails(detail.after);
-  const changed = Object.entries(DETAIL_LABELS).filter(
-    ([key]) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+  const changed = Object.entries(DETAIL_LABELS)
+    .map(([key, label]) => ({
+      key,
+      label,
+      previous: detailValue(key, before[key]),
+      current: detailValue(key, after[key]),
+    }))
+    .filter(({ previous, current }) => previous !== current);
+  const facts = Object.entries(DETAIL_LABELS).filter(
+    ([key]) =>
+      Object.hasOwn(detail, key) && detailValue(key, detail[key]) !== "—",
   );
-  const facts = Object.entries(DETAIL_LABELS).filter(([key]) =>
-    Object.hasOwn(detail, key),
-  );
-  if (!Object.keys(detail).length) return item.summary;
 
   return (
-    <details className="audit-entry">
-      <summary>{item.summary}</summary>
+    <div className="audit-entry-body">
       {changed.length > 0 && (
-        <dl className="audit-entry-facts" aria-label="字段变更">
-          {changed.map(([key, label]) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>
-                {detailValue(key, before[key])}{" "}
-                <span aria-hidden="true">→</span>
-                <span className="sr-only"> 变为 </span>{" "}
-                {detailValue(key, after[key])}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="audit-change-panel">
+          <div className="audit-change-columns" aria-hidden="true">
+            <span>变更字段</span>
+            <span>变更前</span>
+            <span>变更后</span>
+          </div>
+          <dl className="audit-entry-changes" aria-label="字段变更">
+            {changed.map(({ key, label, previous, current }) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  <span className="sr-only">变更前 </span>
+                  {previous}
+                </dd>
+                <dd className="audit-change-current">
+                  <span aria-hidden="true">→</span>
+                  <span>
+                    <span className="sr-only">变更后 </span>
+                    {current}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
       {facts.length > 0 && (
         <dl className="audit-entry-facts" aria-label="记录信息">
@@ -140,7 +157,56 @@ function AuditContent({ item }: { item: ApiSchemas["AuditItem"] }) {
         <summary>技术详情</summary>
         <pre className="audit-detail">{JSON.stringify(detail, null, 2)}</pre>
       </details>
-    </details>
+    </div>
+  );
+}
+
+function AuditRow({ item }: { item: ApiSchemas["AuditItem"] }) {
+  const [open, setOpen] = useState(false);
+  const detailId = `audit-detail-${item.id}`;
+  const hasDetail = Object.keys(item.detail).length > 0;
+
+  return (
+    <>
+      <tr>
+        <td>{item.operation_menu}</td>
+        <td className="nowrap">{item.operation_type}</td>
+        <td className="wide">
+          {hasDetail ? (
+            <button
+              type="button"
+              className="link-cell audit-entry"
+              aria-expanded={open}
+              aria-controls={open ? detailId : undefined}
+              onClick={() => setOpen(!open)}
+            >
+              {item.summary}
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            item.summary
+          )}
+        </td>
+        <td className="nowrap">{item.actor}</td>
+        <td className="nowrap" title="未记录来源 IP">
+          —
+        </td>
+        <td>
+          {new Intl.DateTimeFormat("zh-CN", {
+            timeZone: "Asia/Shanghai",
+            dateStyle: "short",
+            timeStyle: "medium",
+          }).format(new Date(item.created_at))}
+        </td>
+      </tr>
+      {open && (
+        <tr id={detailId} className="audit-detail-row">
+          <td colSpan={6}>
+            <AuditDetails detail={item.detail} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -376,7 +442,7 @@ export function AuditPanel() {
       {busy && <p role="status">正在加载日志…</p>}
       {data && (
         <>
-          <div className="table-wrap">
+          <div className="table-wrap audit-table-wrap">
             <table className="fit-table">
               <thead>
                 <tr>
@@ -397,24 +463,7 @@ export function AuditPanel() {
                   </tr>
                 )}
                 {data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.operation_menu}</td>
-                    <td className="nowrap">{item.operation_type}</td>
-                    <td className="wide">
-                      <AuditContent item={item} />
-                    </td>
-                    <td className="nowrap">{item.actor}</td>
-                    <td className="nowrap" title="未记录来源 IP">
-                      —
-                    </td>
-                    <td>
-                      {new Intl.DateTimeFormat("zh-CN", {
-                        timeZone: "Asia/Shanghai",
-                        dateStyle: "short",
-                        timeStyle: "medium",
-                      }).format(new Date(item.created_at))}
-                    </td>
-                  </tr>
+                  <AuditRow key={item.id} item={item} />
                 ))}
               </tbody>
             </table>

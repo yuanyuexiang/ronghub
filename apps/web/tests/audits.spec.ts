@@ -52,13 +52,19 @@ test("global regulator searches committed audit events while enterprise cannot a
     await reg.getByRole("button", { name: "查询日志" }).click();
     await expect(pagerTotal(reg, 23)).toBeVisible();
     await expect(reg.getByRole("cell", { name: "导出" }).first()).toBeVisible();
-    const firstEntry = reg.locator(".audit-panel .audit-entry").first();
-    await expect(firstEntry.locator(":scope > summary")).toHaveText(
-      "导出运营商 · 1 条",
-    );
-    await firstEntry.locator(":scope > summary").click();
-    await firstEntry.getByText("技术详情", { exact: true }).click();
-    await expect(firstEntry.locator("pre")).toContainText('"rows": 1');
+    const firstEntry = reg
+      .getByRole("button", { name: "导出运营商 · 1 条" })
+      .first();
+    await firstEntry.press("Enter");
+    await expect(firstEntry).toHaveAttribute("aria-expanded", "true");
+    const detailRow = reg.locator(".audit-detail-row");
+    await expect(detailRow.getByText("导出条数")).toBeVisible();
+    await expect(detailRow.locator("pre")).toBeHidden();
+    await detailRow.getByText("技术详情", { exact: true }).click();
+    await expect(detailRow.locator("pre")).toBeVisible();
+    await expect(detailRow.locator("pre")).toContainText('"rows": 1');
+    await firstEntry.click();
+    await expect(detailRow).toHaveCount(0);
     await expect(
       reg.getByRole("heading", { name: "系统操作日志", exact: true }),
     ).toHaveCount(0);

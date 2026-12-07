@@ -101,8 +101,16 @@ test("committed subsidy adjustment exposes exact before and after amounts in aud
     ).toBeEnabled();
     await reg.getByRole("button", { name: "查询日志", exact: true }).click();
     await expect(pagerTotal(reg, 1)).toBeVisible();
-    await reg.locator("details summary").first().click();
-    const details = reg.locator("pre");
+    await reg.locator(".audit-panel .audit-entry").click();
+    const detailRow = reg.locator(".audit-detail-row");
+    await expect(detailRow.locator("td")).toHaveAttribute("colspan", "6");
+    const adjusted = detailRow.locator(".audit-entry-changes > div").filter({
+      hasText: "调整后补贴（元）",
+    });
+    await expect(adjusted.locator("dd").first()).toHaveText(/变更前\s*4\.20/);
+    await expect(adjusted.locator("dd").last()).toHaveText(/变更后\s*4\.23/);
+    await detailRow.getByText("技术详情", { exact: true }).click();
+    const details = detailRow.locator("pre");
     await expect(details).toContainText('"adjusted_amount": "4.20"');
     await expect(details).toContainText('"adjusted_amount": "4.23"');
     await expect(details).toContainText('"object_type": "subsidy_claim"');
@@ -111,6 +119,24 @@ test("committed subsidy adjustment exposes exact before and after amounts in aud
       path: "test-results/business-audit-amount.png",
       fullPage: true,
     });
+    await detailRow.getByText("技术详情", { exact: true }).click();
+    await reg.setViewportSize({ width: 390, height: 844 });
+    const frame = reg.locator(".audit-table-wrap");
+    const alignment = await frame.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+      const panel = element.querySelector(".audit-entry-body")!;
+      return {
+        leadingGap:
+          panel.getBoundingClientRect().left -
+          element.getBoundingClientRect().left,
+        width: panel.getBoundingClientRect().width,
+        visibleWidth: element.clientWidth,
+      };
+    });
+    expect(Math.abs(alignment.leadingGap)).toBeLessThanOrEqual(2);
+    expect(Math.abs(alignment.width - alignment.visibleWidth)).toBeLessThan(1);
+    await detailRow.scrollIntoViewIfNeeded();
+    await reg.screenshot({ path: "test-results/business-audit-mobile.png" });
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));
     execFileSync(
