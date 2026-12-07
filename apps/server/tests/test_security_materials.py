@@ -100,6 +100,7 @@ def test_short_login_window_is_only_available_to_loopback_demos(demo_mode, allow
         Settings(
             database_url="postgresql://unused",
             demo_mode=demo_mode,
+            sms_mode="disabled",
             login_throttle_window_seconds=30,
             allowed_origins=allowed_origins,
             _env_file=None,
