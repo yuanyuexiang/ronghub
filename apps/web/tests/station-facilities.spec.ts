@@ -40,7 +40,7 @@ async function detail(page: Page, name: string) {
   await page
     .getByRole("button", { name: `查看详情 ${name}`, exact: true })
     .click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("region", { name: "场站详情", exact: true });
   await expect(
     dialog.getByRole("heading", { name: "供电信息", exact: true }),
   ).toBeVisible();

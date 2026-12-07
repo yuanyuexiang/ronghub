@@ -118,7 +118,11 @@ test("station summary and directory remain distinct, export applied filters, and
     await page
       .getByRole("button", { name: `查看详情 ${value.name}`, exact: true })
       .click();
-    const detail = page.getByRole("dialog");
+    const detail = page.getByRole("region", { name: "场站详情", exact: true });
+    const sidebar = page.getByRole("complementary", { name: "功能导航" });
+    await expect(sidebar).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "当前位置" })).toContainText("场站详情");
+    await expect(directory).toBeHidden();
     await expect(detail.getByLabel("场站供电配套")).toBeVisible();
     await expect(detail.getByLabel("场站基本资料")).toContainText("私人共享桩");
     await page.screenshot({
@@ -144,6 +148,12 @@ test("station summary and directory remain distinct, export applied filters, and
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await detail.getByRole("button", { name: "基本信息", exact: true }).click();
+    const mobileNavigation = page.getByRole("button", { name: "展开或收起功能导航" });
+    await expect(mobileNavigation).toBeVisible();
+    await mobileNavigation.click();
+    await expect(sidebar).toBeVisible();
+    await mobileNavigation.click();
+    await detail.getByRole("button", { name: "基本信息", exact: true }).focus();
     expect(
       await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true);
@@ -160,6 +170,13 @@ test("station summary and directory remain distinct, export applied filters, and
       "尚未应用的场站筛选",
     );
     await expect(pagerTotal(page, 1)).toBeVisible();
+    const opener = directory.getByRole("button", { name: `查看详情 ${value.name}`, exact: true });
+    await expect(opener).toBeFocused();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await opener.click();
+    await navigateWorkspace(page, "场站汇总");
+    await expect(detail).toHaveCount(0);
+    await expect(summaryPanel).toBeVisible();
   } finally {
     clean(value.station_id);
   }

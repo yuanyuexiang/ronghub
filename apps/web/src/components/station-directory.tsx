@@ -78,13 +78,15 @@ export function StationDirectory({
   onOpen,
   actionMode,
   multidimensional = false,
+  hidden = false,
   onApplication,
   actions,
   csrf,
 }: {
   csrf?: string;
-  onOpen: (id: number) => void;
+  onOpen: (id: number, opener: HTMLButtonElement) => void;
   multidimensional?: boolean;
+  hidden?: boolean;
   actionMode?: "access" | "operation" | "operator" | "ledger";
   onApplication?: (id: number, name: string, kind: string) => void;
   actions?: ReactNode;
@@ -309,7 +311,7 @@ export function StationDirectory({
       </RowLink>
     );
     const detail = (
-      <RowLink key="detail" label={`查看详情 ${row.name}`} onClick={() => onOpen(row.id)}>
+      <RowLink key="detail" label={`查看详情 ${row.name}`} onClick={(event) => onOpen(row.id, event.currentTarget)}>
         详情
       </RowLink>
     );
@@ -377,6 +379,7 @@ export function StationDirectory({
   return (
     <section
       className="panel station-directory record-list"
+      hidden={hidden}
       aria-label="场站信息查询"
     >
       <div className="panel-title">

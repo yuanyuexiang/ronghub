@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEventHandler, type ReactNode } from "react";
 import { Star } from "lucide-react";
 import { typedApi } from "../lib/typed-api";
 
@@ -277,7 +277,7 @@ export function RowLink({
   label,
 }: {
   children: ReactNode;
-  onClick: () => void;
+  onClick: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   title?: string;
   danger?: boolean;

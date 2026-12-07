@@ -24,11 +24,11 @@ async function open(page: Page, name: string) {
     .getByRole("button", { name: `查看详情 ${name}`, exact: true })
     .click();
   await page
-    .getByRole("dialog")
+    .getByRole("region", { name: "场站详情", exact: true })
     .getByRole("button", { name: "设备信息", exact: true })
     .click();
   const panel = page
-    .getByRole("dialog")
+    .getByRole("region", { name: "场站详情", exact: true })
     .getByLabel("场站设备明细", { exact: true });
   await expect(panel.getByLabel("场站设备分页", { exact: true })).toContainText(
     "共 23 条",
@@ -64,7 +64,7 @@ test("source device profiles and connector pages retain unknowns, independent se
     );
     await login(owner, "operator_a");
     const panel = await open(owner, fixture.name);
-    const dialog = owner.getByRole("dialog");
+    const dialog = owner.getByRole("region", { name: "场站详情", exact: true });
     await expect(dialog.getByLabel("场站基本资料")).toContainText("私人共享桩");
     await expect(dialog.getByLabel("场站基本资料")).toContainText("加油加气站");
     const stats = panel.getByLabel("场站统计", { exact: true });

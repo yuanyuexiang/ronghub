@@ -71,16 +71,26 @@ function Item({ name, children }: { name: string; children: ReactNode }) {
 export function StationDetail({
   stationId,
   onClose,
+  inWorkspace = false,
 }: {
   stationId: number;
   onClose: () => void;
+  inWorkspace?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (inWorkspace) {
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    } else {
+      dialog.current?.showModal();
+    }
+  }, [inWorkspace]);
   const [station, setStation] = useState<Detail | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
   useEffect(() => {
-    dialog.current?.showModal();
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -141,16 +151,11 @@ export function StationDetail({
     ...(canHistory ? ([["energy", "历史电量"]] as [string, string][]) : []),
   ];
   const hiddenContact = "当前岗位未授权查看";
-  return (
-    <dialog
-      ref={dialog}
-      className="station-dialog station-detail-workspace"
-      onCancel={onClose}
-      aria-labelledby="station-detail-title"
-    >
+  const content = (
+    <>
       <div className="panel-title station-detail-head">
         <div>
-          <h2 id="station-detail-title">
+          <h2 ref={heading} id="station-detail-title" tabIndex={inWorkspace ? -1 : undefined}>
             {station?.name || "场站与设备详情"}
             {station && (
               <span className="station-detail-tags">
@@ -289,6 +294,31 @@ export function StationDetail({
           </div>
         )
       )}
+    </>
+  );
+
+  if (inWorkspace) {
+    return (
+      <section
+        className="station-detail-workspace station-detail-inline"
+        aria-label="场站详情"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) onClose();
+        }}
+      >
+        {content}
+      </section>
+    );
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="station-dialog station-detail-workspace"
+      onCancel={onClose}
+      aria-labelledby="station-detail-title"
+    >
+      {content}
     </dialog>
   );
 }

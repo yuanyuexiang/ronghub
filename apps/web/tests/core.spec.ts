@@ -103,17 +103,17 @@ test("regulator login, station search, durable sync view and logout", async ({
     .getByRole("button", { name: "查看详情 演示·接口同步场站" })
     .first()
     .click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("region", { name: "场站详情", exact: true })).toBeVisible();
   await page
-    .getByRole("dialog")
+    .getByRole("region", { name: "场站详情", exact: true })
     .getByRole("button", { name: "设备信息", exact: true })
     .click();
   await expect(
-    page.getByRole("dialog").getByText("演示直流设备"),
+    page.getByRole("region", { name: "场站详情", exact: true }).getByText("演示直流设备"),
   ).toBeVisible();
   await expect(
     page
-      .getByRole("dialog")
+      .getByRole("region", { name: "场站详情", exact: true })
       .getByRole("cell", { name: "充电中", exact: true })
       .first(),
   ).toBeVisible();
