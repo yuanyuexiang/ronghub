@@ -39,7 +39,7 @@ const recovery = (group: Group | undefined) => {
 };
 
 /** Prototype uvwtlINoh 告警分析: four summary cards and a per-station table. */
-export function AlertAnalysis() {
+export function AlertAnalysis({ onOpenEvents }: { onOpenEvents: () => void }) {
   const revision = usePageRefresh();
   const initial = { granularity: "month" as "month" | "year", day: today(), district: "", operator: "" };
   const [draft, setDraft] = useState(initial);
@@ -112,12 +112,11 @@ export function AlertAnalysis() {
   }, [query, source, page, pageSize, revision]);
   const summary = data?.summary;
   return (
-    <section className="panel prototype-statistics alert-analysis" aria-label="告警分析">
-      <div className="panel-title">
-        <h2>告警分析</h2>
-      </div>
+    <section className="panel record-list prototype-statistics alert-analysis" aria-label="告警分析">
       <QueryBar
         busy={busy}
+        rememberFold={false}
+        collapseLabel="隐藏"
         searchLabel="查询告警分析"
         resetLabel="重置筛选"
         onSearch={() => {
@@ -226,7 +225,8 @@ export function AlertAnalysis() {
         >
           导出
         </a>
-        <span className="table-toolbar-note">在线率、故障率按来源上送的状态时长占比计算；告警明细见「告警数据」</span>
+        <button type="button" className="outline" onClick={onOpenEvents}>告警明细</button>
+        <span className="table-toolbar-note">在线率和故障率按已上报的状态时长计算</span>
       </TableToolbar>
       <div className="table-wrap">
         <table className="fit-table">
@@ -250,7 +250,7 @@ export function AlertAnalysis() {
             ))}
           </tbody>
         </table>
-        {!busy && !(data?.items.length) && <p className="empty">当前条件下没有场站</p>}
+        {!busy && !error && !(data?.items.length) && <p className="empty">当前条件下没有场站</p>}
       </div>
       <Pager
         page={page}

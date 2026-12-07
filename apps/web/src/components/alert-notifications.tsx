@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ConfirmDialog } from "./list-kit";
+import { ConfirmDialog, RowLink } from "./list-kit";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 type Preference = ApiSchemas["PreferenceResponse"];
@@ -268,15 +268,11 @@ export function AlertNotifications({
       )}
       <div className="panel-title">
         <div>
-          <h3>告警通知配置</h3>
-          <p>按类型管理站内通知、短信意图及接收人</p>
+          <h2 id="notification-types-title">通知类型配置</h2>
         </div>
       </div>
       {active && (
         <div className="alert-notifications-body">
-          <p className="muted">
-            短信接收人仅用于通知，不作为登录手机或身份验证。本环境不会发送真实短信；历史回执按当时名单和配置保存。
-          </p>
           {preferenceError && (
             <p className="error" role="alert">
               {preferenceError}
@@ -289,9 +285,8 @@ export function AlertNotifications({
           )}
           {preferences && !preferenceError && (
             <>
-              <p>{preferences.notice}</p>
-              <h4 className="notification-types-title">通知类型配置</h4>
-              <div className="notification-type-grid" aria-label="通知类型配置" role="group">
+              <p className="muted notification-channel-note">{preferences.notice}</p>
+              <div className="notification-type-grid" aria-labelledby="notification-types-title" role="group">
                 {preferences.items.map((row) => (
                   <article key={row.category} aria-label={row.label}>
                     <h5>{row.label}</h5>
@@ -332,7 +327,7 @@ export function AlertNotifications({
               <p>仅管理人员可读取完整号码，列表和回执显示脱敏号码</p>
             </div>
             <button
-              className="outline"
+              className="primary"
               disabled={busy || !preferences}
               onClick={() => {
                 setRecipient(newRecipient());
@@ -372,7 +367,7 @@ export function AlertNotifications({
           {contacts && !contactLoading && !contactError && (
             <>
               <div className="table-wrap">
-                <table className="alert-recipient-table">
+                <table className="fit-table alert-recipient-table">
                   <thead>
                     <tr>
                       {["姓名", "手机号", "接收类型", "操作"].map((label) => (
@@ -394,25 +389,26 @@ export function AlertNotifications({
                             .join("、")}
                         </td>
                         <td>
-                          <button
-                            className="outline"
+                          <span className="row-links">
+                          <RowLink
                             disabled={busy}
-                            aria-label={`修改接收人 ${row.name}`}
+                            label={`修改接收人 ${row.name}`}
                             onClick={() => {
                               setRecipient({ ...row });
                               setWriteError("");
                             }}
                           >
                             修改
-                          </button>
-                          <button
-                            className="outline danger"
+                          </RowLink>
+                          <RowLink
+                            danger
                             disabled={busy}
-                            aria-label={`删除接收人 ${row.name}`}
+                            label={`删除接收人 ${row.name}`}
                             onClick={() => setRemoving(row)}
                           >
                             删除
-                          </button>
+                          </RowLink>
+                          </span>
                         </td>
                       </tr>
                     ))}

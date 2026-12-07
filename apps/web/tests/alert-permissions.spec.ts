@@ -119,7 +119,7 @@ test("alert confirmation staff cannot configure rules or inject observations", a
       .getByRole("button", { name: "关闭告警详情", exact: true })
       .click();
     await expect(row(confirmer)).toContainText("已人工确认");
-    await expect(row(confirmer)).toContainText("持续异常");
+    await expect(row(confirmer)).toContainText("持续离线");
     await expect(
       confirmer.getByLabel("告警确认依据", { exact: true }),
     ).toHaveCount(0);

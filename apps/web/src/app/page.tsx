@@ -903,7 +903,7 @@ export default function Home() {
                   )
                 ) : tab === "故障分析" ? (
                   me.role === "regulator" && workspaceView !== "events" ? (
-                    <AlertAnalysis />
+                    <AlertAnalysis onOpenEvents={() => navigateWorkspace({ tab: "告警中心", label: "告警数据", alertView: "events" })} />
                   ) : (
                     <FaultsPanel />
                   )

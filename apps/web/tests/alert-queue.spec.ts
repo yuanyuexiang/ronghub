@@ -35,7 +35,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
     await page.getByRole("button", { name: "登录平台" }).click();
     await navigateWorkspace(page, "告警数据");
     await openAlertTab(page, "设备离线告警");
-    const frame = page.locator(".alert-events > .table-wrap:visible");
+    const frame = page.locator(".alert-events .table-wrap:visible");
     await expect(frame).toHaveCSS("border-top-left-radius", "8px");
     await expect(frame.getByRole("columnheader").first()).toHaveCSS(
       "background-color",
@@ -57,7 +57,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
     await expect(
       pagerTotal(page, 25),
     ).toBeVisible();
-    const id = fixture.event_ids[0];
+    const id = fixture.event_ids.at(-11);
     await page
       .getByRole("row")
       .filter({
@@ -88,7 +88,7 @@ test("alert queue distinguishes confirmation from recovery and reaches historica
     const row = page.getByRole("row").filter({
       has: page.getByTitle(`ALERT-${id}`, { exact: true }),
     });
-    await expect(row).toContainText("持续异常");
+    await expect(row).toContainText("持续离线");
     await expect(row).toContainText("已人工确认");
     await page.getByLabel("告警筛选状态").selectOption("recovered");
     await page

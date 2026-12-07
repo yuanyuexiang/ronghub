@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { requestKey } from "../lib/request-key";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability, useGlobalScope } from "./permissions";
-import { ConfirmDialog, QueryBar, RowLink, TableToolbar } from "./list-kit";
+import {
+  ConfirmDialog,
+  Pager,
+  QueryBar,
+  RowLink,
+  TableToolbar,
+} from "./list-kit";
 
 type Rule = ApiSchemas["RuleResponse"];
 type Kind = Rule["configuration"]["kind"];
@@ -44,13 +50,28 @@ const PERIODS: Record<string, string> = {
 };
 const NUMBER = /^-?\d{1,12}(\.\d{1,6})?$/;
 const kindName = (kind: Kind) =>
-  [...KINDS.station, ...KINDS.device].find(([key]) => key === kind)?.[1] ?? kind;
+  [...KINDS.station, ...KINDS.device].find(([key]) => key === kind)?.[1] ??
+  kind;
 const stamp = (value: string | null) =>
-  value ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—";
-function thresholds(rule: Rule) {
+  value
+    ? new Date(value).toLocaleString("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        hour12: false,
+      })
+    : "—";
+function levelName(level: Level, group: Group, name: string) {
+  return group === "device" && level === "critical" ? "紧急" : name;
+}
+
+function thresholds(rule: Rule, group: Group) {
   const sign = rule.configuration.direction === "gte" ? "≥" : "≤";
-  return LEVELS.filter(([level]) => rule.configuration.thresholds[level] != null)
-    .map(([level, name]) => `${name} ${sign} ${rule.configuration.thresholds[level]}${rule.unit}`)
+  return LEVELS.filter(
+    ([level]) => rule.configuration.thresholds[level] != null,
+  )
+    .map(
+      ([level, name]) =>
+        `${levelName(level, group, name)} ${sign} ${rule.configuration.thresholds[level]}${rule.unit}`,
+    )
     .join("；");
 }
 
@@ -65,25 +86,33 @@ type Draft = {
 };
 function draftOf(group: Group, rule?: Rule, initialKind?: Kind): Draft {
   const configuration = rule?.configuration;
-  const values = { general: "", severe: "", critical: "" } as Record<Level, string>;
-  for (const [level] of LEVELS) values[level] = configuration?.thresholds[level] ?? "";
+  const values = { general: "", severe: "", critical: "" } as Record<
+    Level,
+    string
+  >;
+  for (const [level] of LEVELS)
+    values[level] = configuration?.thresholds[level] ?? "";
   const kind = configuration?.kind ?? initialKind ?? KINDS[group][0][0];
   return {
     name: rule?.name ?? (group === "station" ? kindName(kind) : ""),
     kind,
     direction: configuration?.direction ?? "gte",
-    period: configuration?.period ?? (group === "station" ? "natural_month" : "instant"),
+    period:
+      configuration?.period ??
+      (group === "station" ? "natural_month" : "instant"),
     values,
-    level: LEVELS.find(([level]) => configuration?.thresholds[level] != null)?.[0] ?? "general",
+    level:
+      LEVELS.find(([level]) => configuration?.thresholds[level] != null)?.[0] ??
+      "general",
     recover: configuration?.recover_value ?? "",
   };
 }
 
-/** Prototype c3-UD0M6Q (指标阈值) / EtSqnUWjgg (设备充电) 新增修改 dialogs. */
-function RuleDialog({
+/** Prototype c3-UD0M6Q (指标阈值) / EtSqnUWjgg (设备充电) 新增修改. */
+function RuleEditor({
   group,
   rule,
-  initialKind,
+  availableKinds,
   readOnly,
   busy,
   error,
@@ -92,41 +121,74 @@ function RuleDialog({
 }: {
   group: Group;
   rule?: Rule;
-  initialKind?: Kind;
+  availableKinds: Kind[];
   readOnly: boolean;
   busy: boolean;
   error: string;
   onCancel: () => void;
   onSave: (draft: Draft) => void;
 }) {
-  const [draft, setDraft] = useState(() => draftOf(group, rule, initialKind));
+  const [draft, setDraft] = useState(() =>
+    draftOf(group, rule, availableKinds[0]),
+  );
   const [problem, setProblem] = useState("");
   const unit = UNITS[draft.kind];
   const station = group === "station";
-  const title = readOnly ? "告警配置详情" : rule ? "修改告警配置" : "新增告警配置";
+  const singleLevel =
+    station &&
+    (!rule || Object.keys(rule.configuration.thresholds).length === 1);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const title = readOnly
+    ? "告警配置详情"
+    : rule
+      ? "修改告警配置"
+      : "新增告警配置";
   return (
-    <div className="modal-backdrop" role="presentation">
+    <section className="panel alert-rule-editor">
       <form
-        className="modal registration-dialog review-dialog wide alert-rule-dialog"
-        role="dialog"
-        aria-modal="true"
+        className="alert-rule-form"
         aria-label={title}
         onSubmit={(event) => {
           event.preventDefault();
           if (readOnly) return onCancel();
-          const filled = station
+          const filled = singleLevel
             ? [draft.values[draft.level]]
-            : LEVELS.map(([level]) => draft.values[level]).filter((value) => value.trim());
-          if (!draft.name.trim()) return setProblem("请输入告警名称");
-          if (!filled.length) return setProblem("告警级别最少填写一项");
-          if (filled.some((value) => !NUMBER.test(value.trim())) || !NUMBER.test(draft.recover.trim()))
+            : LEVELS.map(([level]) => draft.values[level]).filter((value) =>
+                value.trim(),
+              );
+          if (!draft.name.trim())
+            return setProblem(station ? "请输入指标名称" : "请输入告警名称");
+          if (!filled.length)
+            return setProblem(
+              singleLevel ? "请输入告警阈值" : "告警级别最少填写一项",
+            );
+          if (!draft.recover.trim()) return setProblem("请输入恢复阈值");
+          if (
+            filled.some((value) => !NUMBER.test(value.trim())) ||
+            !NUMBER.test(draft.recover.trim())
+          )
             return setProblem("阈值须为数字，最多 6 位小数");
           setProblem("");
           onSave(draft);
         }}
       >
-        <h3>{title}</h3>
-        <fieldset disabled={readOnly || busy} className="alert-rule-fields">
+        <header className="panel-title">
+          <div>
+            <h2 ref={heading} tabIndex={-1}>
+              {title}
+            </h2>
+            <p>{station ? "指标阈值告警" : "设备充电告警"}</p>
+          </div>
+        </header>
+        <h3 className="alert-rule-section-title">基础信息</h3>
+        <fieldset
+          disabled={readOnly || busy}
+          className="alert-rule-fields"
+          aria-label="基础信息"
+        >
           <label>
             <span>{station ? "指标名称" : "告警名称"}</span>
             {station && rule ? (
@@ -134,14 +196,18 @@ function RuleDialog({
             ) : (
               <input
                 aria-label="告警配置名称"
-                placeholder="请输入告警名称"
+                placeholder={station ? "请输入指标名称" : "请输入告警名称"}
                 maxLength={150}
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             )}
           </label>
-          <div className="alert-rule-row" role="radiogroup" aria-label={station ? "监控指标" : "告警类型"}>
+          <div
+            className="alert-rule-row"
+            role="radiogroup"
+            aria-label={station ? "监控指标" : "告警类型"}
+          >
             <span>{station ? "监控指标" : "告警类型"}</span>
             <span className="alert-rule-options">
               {KINDS[group].map(([kind, name]) => (
@@ -150,16 +216,37 @@ function RuleDialog({
                     type="radio"
                     name="alert-rule-kind"
                     checked={draft.kind === kind}
-                    disabled={Boolean(rule)}
-                    onChange={() => setDraft({ ...draft, kind })}
+                    disabled={
+                      rule
+                        ? draft.kind !== kind
+                        : !availableKinds.includes(kind)
+                    }
+                    onChange={() =>
+                      setDraft({
+                        ...draft,
+                        kind,
+                        name:
+                          station && draft.name === kindName(draft.kind)
+                            ? name
+                            : draft.name,
+                        values: station
+                          ? draft.values
+                          : { general: "", severe: "", critical: "" },
+                        recover: station ? draft.recover : "",
+                      })
+                    }
                   />
                   {name}
                 </label>
               ))}
             </span>
           </div>
-          {station && (
-            <div className="alert-rule-row" role="radiogroup" aria-label="告警级别">
+          {singleLevel && (
+            <div
+              className="alert-rule-row"
+              role="radiogroup"
+              aria-label="告警级别"
+            >
               <span>告警级别</span>
               <span className="alert-rule-options">
                 {LEVELS.map(([level, name]) => (
@@ -168,7 +255,16 @@ function RuleDialog({
                       type="radio"
                       name="alert-rule-level"
                       checked={draft.level === level}
-                      onChange={() => setDraft({ ...draft, level })}
+                      onChange={() =>
+                        setDraft({
+                          ...draft,
+                          level,
+                          values: {
+                            ...draft.values,
+                            [level]: draft.values[draft.level],
+                          },
+                        })
+                      }
                     />
                     {name}
                   </label>
@@ -176,7 +272,11 @@ function RuleDialog({
               </span>
             </div>
           )}
-          <div className="alert-rule-row" role="radiogroup" aria-label="阈值方向">
+          <div
+            className="alert-rule-row"
+            role="radiogroup"
+            aria-label="阈值方向"
+          >
             <span className="required">阈值方向</span>
             <span className="alert-rule-options">
               {(["gte", "lte"] as const).map((direction) => (
@@ -187,12 +287,12 @@ function RuleDialog({
                     checked={draft.direction === direction}
                     onChange={() => setDraft({ ...draft, direction })}
                   />
-                  {direction === "gte" ? ">=" : "<="}
+                  {direction === "gte" ? "≥" : "≤"}
                 </label>
               ))}
             </span>
           </div>
-          {station ? (
+          {singleLevel ? (
             <label>
               <span className="required">阈值配置</span>
               <span className="alert-rule-inline">
@@ -202,7 +302,13 @@ function RuleDialog({
                   inputMode="decimal"
                   value={draft.values[draft.level]}
                   onChange={(e) =>
-                    setDraft({ ...draft, values: { ...draft.values, [draft.level]: e.target.value } })
+                    setDraft({
+                      ...draft,
+                      values: {
+                        ...draft.values,
+                        [draft.level]: e.target.value,
+                      },
+                    })
                   }
                 />
                 {unit}
@@ -212,7 +318,7 @@ function RuleDialog({
             <div className="alert-rule-row">
               <span className="required">阈值配置</span>
               <div>
-                <small className="muted">提示：告警级别最少填写一项</small>
+                <small className="muted">至少填写一个级别的触发阈值。</small>
                 <table className="alert-rule-levels">
                   <thead>
                     <tr>
@@ -221,25 +327,34 @@ function RuleDialog({
                     </tr>
                   </thead>
                   <tbody>
-                    {LEVELS.map(([level, name]) => (
-                      <tr key={level}>
-                        <td>{name}</td>
-                        <td>
-                          <span className="alert-rule-inline">
-                            <input
-                              aria-label={`${name}触发阈值`}
-                              placeholder="请输入告警阈值"
-                              inputMode="decimal"
-                              value={draft.values[level]}
-                              onChange={(e) =>
-                                setDraft({ ...draft, values: { ...draft.values, [level]: e.target.value } })
-                              }
-                            />
-                            {unit}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                    {LEVELS.map(([level, label]) => {
+                      const name = levelName(level, group, label);
+                      return (
+                        <tr key={level}>
+                          <td>{name}</td>
+                          <td>
+                            <span className="alert-rule-inline">
+                              <input
+                                aria-label={`${name}触发阈值`}
+                                placeholder="请输入告警阈值"
+                                inputMode="decimal"
+                                value={draft.values[level]}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    values: {
+                                      ...draft.values,
+                                      [level]: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                              {unit}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -252,14 +367,23 @@ function RuleDialog({
                 aria-label="恢复阈值"
                 inputMode="decimal"
                 value={draft.recover}
-                onChange={(e) => setDraft({ ...draft, recover: e.target.value })}
+                onChange={(e) =>
+                  setDraft({ ...draft, recover: e.target.value })
+                }
               />
               {unit}
-              <small className="muted">指标回到该值{draft.direction === "gte" ? "以下" : "以上"}视为恢复</small>
             </span>
+            <small className="muted alert-recovery-help">
+              指标回到该值{draft.direction === "gte" ? "以下" : "以上"}
+              时解除告警。
+            </small>
           </label>
           {station && (
-            <div className="alert-rule-row" role="radiogroup" aria-label="监测周期">
+            <div
+              className="alert-rule-row"
+              role="radiogroup"
+              aria-label="监测周期"
+            >
               <span className="required">监测周期</span>
               <span className="alert-rule-options">
                 {(["natural_week", "natural_month"] as const).map((period) => (
@@ -276,7 +400,11 @@ function RuleDialog({
               </span>
             </div>
           )}
-          {station && <p className="muted">提示：到达监测周期，按照告警规则生成对应级别告警。</p>}
+          {station && (
+            <small className="muted alert-recovery-help">
+              每个自然周期结束后，按配置的阈值和级别判定告警。
+            </small>
+          )}
         </fieldset>
         {(problem || error) && (
           <p role="alert" className="error">
@@ -284,8 +412,13 @@ function RuleDialog({
           </p>
         )}
         <div className="action-row">
-          <button type="button" className="outline" disabled={busy} onClick={onCancel}>
-            {readOnly ? "关闭" : "取消"}
+          <button
+            type="button"
+            className="outline"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {readOnly ? "返回列表" : "取消"}
           </button>
           {!readOnly && (
             <button className="primary" disabled={busy}>
@@ -294,7 +427,7 @@ function RuleDialog({
           )}
         </div>
       </form>
-    </div>
+    </section>
   );
 }
 
@@ -302,7 +435,15 @@ function RuleDialog({
  * Prototype Z9lOuLEwd (指标阈值告警) and Vot8SKJRl (设备充电告警): one row per rule code at
  * its latest version. 修改 saves a new version; 删除 archives every version of the code.
  */
-export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: string; role: string }) {
+export function AlertRuleTable({
+  group,
+  csrf,
+  role,
+}: {
+  group: Group;
+  csrf: string;
+  role: string;
+}) {
   const canRules = useCapability("alerts.rules");
   const globalScope = useGlobalScope();
   const manage = canRules && globalScope && role === "regulator";
@@ -311,7 +452,13 @@ export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: stri
   const [nonce, setNonce] = useState(0);
   const [draft, setDraft] = useState({ q: "", kind: "" });
   const [applied, setApplied] = useState(draft);
-  const [dialog, setDialog] = useState<{ rule?: Rule; readOnly: boolean } | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const opener = useRef<HTMLElement | null>(null);
+  const [editor, setEditor] = useState<{
+    rule?: Rule;
+    readOnly: boolean;
+  } | null>(null);
   const [removing, setRemoving] = useState<Rule | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -319,32 +466,37 @@ export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: stri
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    typedApi
-      .GET("/api/v1/alerts/configured-rules", {
-        params: {
-          query: {
-            kind_group: group,
-            q: applied.q || undefined,
-            kind: (applied.kind || undefined) as Kind | undefined,
-            page_size: 100,
+    setError("");
+    async function loadRules() {
+      const items: Rule[] = [];
+      for (let page = 1; ; page++) {
+        const { data, error } = await typedApi.GET(
+          "/api/v1/alerts/configured-rules",
+          {
+            params: { query: { kind_group: group, page, page_size: 100 } },
+            cache: "no-store",
+            signal: controller.signal,
           },
-        },
-        cache: "no-store",
-        signal: controller.signal,
-      })
-      .then(({ data, error }) => {
-        if (controller.signal.aborted) return;
+        );
         if (!data) throw new Error(apiError(error, "告警配置读取失败"));
-        setRules(data.items);
+        items.push(...data.items);
+        if (!data.items.length || page * data.page_size >= data.total)
+          return items;
+      }
+    }
+    loadRules()
+      .then((items) => {
+        if (!controller.signal.aborted) setRules(items);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "告警配置读取失败");
+        if (!controller.signal.aborted)
+          setError(e instanceof Error ? e.message : "告警配置读取失败");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [group, applied, revision, nonce]);
+  }, [group, revision, nonce]);
   const latest = useMemo(() => {
     const byCode = new Map<string, Rule>();
     for (const rule of rules) {
@@ -353,7 +505,36 @@ export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: stri
     }
     return [...byCode.values()].sort((a, b) => b.id - a.id);
   }, [rules]);
-  const missing = KINDS.station.filter(([kind]) => !latest.some((rule) => rule.configuration.kind === kind));
+  const missing = KINDS.station.filter(
+    ([kind]) => !latest.some((rule) => rule.configuration.kind === kind),
+  );
+  const search = applied.q.trim();
+  const filtered = latest.filter(
+    (rule) =>
+      (!applied.kind || rule.configuration.kind === applied.kind) &&
+      (!search || rule.name.includes(search) || rule.code.includes(search)),
+  );
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filtered.length / pageSize)),
+  );
+  const visibleRules = filtered.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+  function openEditor(readOnly: boolean, rule?: Rule) {
+    opener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setError("");
+    setEditor({ rule, readOnly });
+  }
+  function closeEditor() {
+    setEditor(null);
+    setError("");
+    requestAnimationFrame(() => opener.current?.focus());
+  }
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -369,50 +550,71 @@ export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: stri
     }
   }
   async function save(draft: Draft, rule?: Rule) {
-    const levels = group === "station" ? [draft.level] : LEVELS.map(([level]) => level);
+    const singleLevel =
+      group === "station" &&
+      (!rule || Object.keys(rule.configuration.thresholds).length === 1);
+    const levels = singleLevel ? [draft.level] : LEVELS.map(([level]) => level);
     const thresholds = Object.fromEntries(
-      levels.filter((level) => draft.values[level].trim()).map((level) => [level, draft.values[level].trim()]),
+      levels
+        .filter((level) => draft.values[level].trim())
+        .map((level) => [level, draft.values[level].trim()]),
     );
-    const versions = rules.filter((item) => item.code === rule?.code).map((item) => item.version);
+    const versions = rules
+      .filter((item) => item.code === rule?.code)
+      .map((item) => item.version);
     const ok = await run(async () => {
-      const { data, error } = await typedApi.POST("/api/v1/alerts/configured-rules", {
-        headers: { "x-csrf-token": csrf },
-        body: {
-          code: rule?.code ?? `${draft.kind.replace("_", "-")}-${requestKey().slice(0, 8)}`,
-          version: rule ? Math.max(rule.version, ...versions) + 1 : 1,
-          name: draft.name.trim(),
-          notifications_enabled: rule?.notifications_enabled ?? true,
-          configuration: {
-            configuration_version: 1,
-            kind: draft.kind,
-            direction: draft.direction,
-            period: group === "station" ? draft.period : "instant",
-            thresholds,
-            recover_value: draft.recover.trim(),
+      const { data, error } = await typedApi.POST(
+        "/api/v1/alerts/configured-rules",
+        {
+          headers: { "x-csrf-token": csrf },
+          body: {
+            code:
+              rule?.code ??
+              `${draft.kind.replace("_", "-")}-${requestKey().slice(0, 8)}`,
+            version: rule ? Math.max(rule.version, ...versions) + 1 : 1,
+            name: draft.name.trim(),
+            notifications_enabled: rule?.notifications_enabled ?? true,
+            configuration: {
+              configuration_version: 1,
+              kind: draft.kind,
+              direction: draft.direction,
+              period: group === "station" ? draft.period : "instant",
+              thresholds,
+              recover_value: draft.recover.trim(),
+            },
           },
         },
-      });
+      );
       if (!data) throw new Error(apiError(error, "告警配置保存失败"));
     });
-    if (ok) setDialog(null);
+    if (ok) closeEditor();
   }
   async function toggle(rule: Rule) {
     await run(async () => {
-      const { data, error } = await typedApi.PATCH("/api/v1/alerts/configured-rules/{rule_id}/availability", {
-        headers: { "x-csrf-token": csrf },
-        params: { path: { rule_id: rule.id } },
-        body: { revision: rule.revision, enabled: !rule.enabled },
-      });
+      const { data, error } = await typedApi.PATCH(
+        "/api/v1/alerts/configured-rules/{rule_id}/availability",
+        {
+          headers: { "x-csrf-token": csrf },
+          params: { path: { rule_id: rule.id } },
+          body: { revision: rule.revision, enabled: !rule.enabled },
+        },
+      );
       if (!data) throw new Error(apiError(error, "启用状态修改失败"));
     });
   }
   async function remove(rule: Rule) {
     const ok = await run(async () => {
       for (const item of rules.filter((r) => r.code === rule.code)) {
-        const { data, error } = await typedApi.DELETE("/api/v1/alerts/configured-rules/{rule_id}", {
-          headers: { "x-csrf-token": csrf },
-          params: { path: { rule_id: item.id }, query: { revision: item.revision } },
-        });
+        const { data, error } = await typedApi.DELETE(
+          "/api/v1/alerts/configured-rules/{rule_id}",
+          {
+            headers: { "x-csrf-token": csrf },
+            params: {
+              path: { rule_id: item.id },
+              query: { revision: item.revision },
+            },
+          },
+        );
         if (!data) throw new Error(apiError(error, "告警配置删除失败"));
       }
     });
@@ -420,136 +622,195 @@ export function AlertRuleTable({ group, csrf, role }: { group: Group; csrf: stri
   }
   const station = group === "station";
   return (
-    <section className="panel alert-rule-table" aria-label={station ? "指标阈值告警" : "设备充电告警"}>
-      <QueryBar
-        busy={loading}
-        searchLabel="查询告警配置"
-        resetLabel="重置告警配置筛选"
-        onSearch={() => setApplied({ ...draft })}
-        onReset={() => {
-          setDraft({ q: "", kind: "" });
-          setApplied({ q: "", kind: "" });
-        }}
+    <>
+      <section
+        className="panel record-list alert-rule-table"
+        aria-label={station ? "指标阈值告警" : "设备充电告警"}
+        hidden={editor !== null}
       >
-        <label>
-          指标名称
-          <input
-            aria-label="告警配置指标名称"
-            placeholder="请输入指标名称"
-            maxLength={150}
-            value={draft.q}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <label>
-          监控指标
-          <select
-            aria-label="告警配置监控指标"
-            value={draft.kind}
-            onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
-          >
-            <option value="">请选择告警类型</option>
-            {KINDS[group].map(([kind, name]) => (
-              <option key={kind} value={kind}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </QueryBar>
-      {manage && (!station || missing.length > 0) && (
-        <TableToolbar>
-          <button type="button" className="primary" onClick={() => setDialog({ readOnly: false })}>
-            新增
-          </button>
-        </TableToolbar>
-      )}
-      {error && !dialog && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="table-wrap">
-        <table className="fit-table">
-          <thead>
-            <tr>
-              {(station
-                ? ["指标名称", "监控指标", "监控周期", "告警阈值", "启用状态", "修改人", "修改日期", "操作"]
-                : ["告警名称", "告警类型", "告警阈值", "启用状态", "修改人", "修改日期", "操作"]
-              ).map((label) => (
-                <th key={label}>{label}</th>
+        <QueryBar
+          busy={loading}
+          rememberFold={false}
+          collapseLabel="隐藏"
+          searchLabel="查询告警配置"
+          resetLabel="重置告警配置筛选"
+          onSearch={() => {
+            setPage(1);
+            setApplied({ ...draft });
+          }}
+          onReset={() => {
+            setPage(1);
+            setDraft({ q: "", kind: "" });
+            setApplied({ q: "", kind: "" });
+          }}
+        >
+          <label>
+            {station ? "指标名称" : "告警名称"}
+            <input
+              aria-label="告警配置指标名称"
+              placeholder={station ? "请输入指标名称" : "请输入告警名称"}
+              maxLength={150}
+              value={draft.q}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
+          <label>
+            {station ? "监控指标" : "告警类型"}
+            <select
+              aria-label="告警配置监控指标"
+              value={draft.kind}
+              onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
+            >
+              <option value="">全部</option>
+              {KINDS[group].map(([kind, name]) => (
+                <option key={kind} value={kind}>
+                  {name}
+                </option>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {latest.map((rule) => (
-              <tr key={rule.code}>
-                <td>{rule.name}</td>
-                <td>{kindName(rule.configuration.kind)}</td>
-                {station && <td>{PERIODS[rule.configuration.period]}</td>}
-                <td>{thresholds(rule)}</td>
-                <td>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={rule.enabled}
-                    aria-label={`启用 ${rule.name}`}
-                    className={`toggle-switch${rule.enabled ? " on" : ""}`}
-                    disabled={!manage || busy}
-                    onClick={() => void toggle(rule)}
-                  >
-                    <span />
-                  </button>
-                </td>
-                <td>{rule.updated_by_name ?? rule.created_by_name ?? "—"}</td>
-                <td>{stamp(rule.updated_at ?? rule.created_at)}</td>
-                <td>
-                  <span className="row-links">
-                    <RowLink label={`详情 ${rule.name}`} onClick={() => setDialog({ rule, readOnly: true })}>
-                      详情
-                    </RowLink>
-                    {manage && (
-                      <RowLink label={`修改 ${rule.name}`} onClick={() => setDialog({ rule, readOnly: false })}>
-                        修改
-                      </RowLink>
-                    )}
-                    {manage && !station && (
-                      <RowLink danger label={`删除 ${rule.name}`} onClick={() => setRemoving(rule)}>
-                        删除
-                      </RowLink>
-                    )}
-                  </span>
-                </td>
+            </select>
+          </label>
+        </QueryBar>
+        {manage && (!station || (!loading && !error && missing.length > 0)) && (
+          <TableToolbar>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => openEditor(false)}
+            >
+              新增
+            </button>
+          </TableToolbar>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="table-wrap">
+          <table className="fit-table">
+            <thead>
+              <tr>
+                {(station
+                  ? [
+                      "指标名称",
+                      "监控指标",
+                      "监控周期",
+                      "告警阈值",
+                      "启用状态",
+                      "修改人",
+                      "修改日期",
+                      "操作",
+                    ]
+                  : [
+                      "告警名称",
+                      "告警类型",
+                      "告警阈值",
+                      "启用状态",
+                      "修改人",
+                      "修改日期",
+                      "操作",
+                    ]
+                ).map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {!loading && !latest.length && <p className="empty">暂无告警配置</p>}
-      </div>
-      {dialog && (
-        <RuleDialog
-          key={dialog.rule?.id ?? "new"}
+            </thead>
+            <tbody>
+              {visibleRules.map((rule) => (
+                <tr key={rule.code}>
+                  <td>{rule.name}</td>
+                  <td>{kindName(rule.configuration.kind)}</td>
+                  {station && <td>{PERIODS[rule.configuration.period]}</td>}
+                  <td>{thresholds(rule, group)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={rule.enabled}
+                      aria-label={`启用 ${rule.name}`}
+                      className={`toggle-switch${rule.enabled ? " on" : ""}`}
+                      disabled={!manage || busy}
+                      onClick={() => void toggle(rule)}
+                    >
+                      <span />
+                    </button>
+                  </td>
+                  <td>{rule.updated_by_name ?? rule.created_by_name ?? "—"}</td>
+                  <td>{stamp(rule.updated_at ?? rule.created_at)}</td>
+                  <td>
+                    <span className="row-links">
+                      <RowLink
+                        label={`详情 ${rule.name}`}
+                        onClick={() => openEditor(true, rule)}
+                      >
+                        详情
+                      </RowLink>
+                      {manage && (
+                        <RowLink
+                          label={`修改 ${rule.name}`}
+                          onClick={() => openEditor(false, rule)}
+                        >
+                          修改
+                        </RowLink>
+                      )}
+                      {manage && !station && (
+                        <RowLink
+                          danger
+                          label={`删除 ${rule.name}`}
+                          onClick={() => setRemoving(rule)}
+                        >
+                          删除
+                        </RowLink>
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!loading && !error && !filtered.length && (
+            <p className="empty">
+              {search || applied.kind
+                ? "没有符合条件的告警配置"
+                : "暂无告警配置"}
+            </p>
+          )}
+        </div>
+        <Pager
+          page={currentPage}
+          pageSize={pageSize}
+          total={filtered.length}
+          busy={loading || busy}
+          onPage={setPage}
+          onPageSize={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+        {removing && (
+          <ConfirmDialog
+            message="删除后的配置将不再生效，是否继续？"
+            busy={busy}
+            onCancel={() => setRemoving(null)}
+            onConfirm={() => void remove(removing)}
+          />
+        )}
+      </section>
+      {editor && (
+        <RuleEditor
+          key={editor.rule?.id ?? "new"}
           group={group}
-          rule={dialog.rule}
-          initialKind={station ? missing[0]?.[0] : undefined}
-          readOnly={dialog.readOnly}
+          rule={editor.rule}
+          availableKinds={(station ? missing : KINDS.device).map(
+            ([kind]) => kind,
+          )}
+          readOnly={editor.readOnly}
           busy={busy}
           error={error}
-          onCancel={() => {
-            setDialog(null);
-            setError("");
-          }}
-          onSave={(next) => void save(next, dialog.rule)}
+          onCancel={closeEditor}
+          onSave={(next) => void save(next, editor.rule)}
         />
       )}
-      {removing && (
-        <ConfirmDialog
-          message="删除后的配置将不再生效，是否继续？"
-          busy={busy}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() => void remove(removing)}
-        />
-      )}
-    </section>
+    </>
   );
 }

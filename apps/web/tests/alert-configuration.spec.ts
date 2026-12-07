@@ -193,7 +193,7 @@ test("multi-level rule form previews exact evidence, preserves drafts, copies im
   }
 });
 
-test("prototype device charging table adds, toggles, revises and deletes a rule through dialogs", async ({
+test("prototype device charging table adds, toggles, revises and deletes a rule through the workspace editor", async ({
   page,
 }) => {
   const name = "浏览器设备告警-" + randomBytes(5).toString("hex");
@@ -215,13 +215,17 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
       .click();
     const table = page.getByRole("region", { name: "设备充电告警", exact: true });
     await table.getByRole("button", { name: "新增", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "新增告警配置", exact: true });
+    const dialog = page.getByRole("form", { name: "新增告警配置", exact: true });
+    await expect(dialog.getByRole("heading", { name: "基础信息" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "业务模块导航" })).toBeVisible();
+    await expect(table).toBeHidden();
+    expect(await dialog.locator("fieldset").evaluate((field) => getComputedStyle(field).display)).toBe("grid");
     await dialog.getByLabel("告警配置名称", { exact: true }).fill(name);
     await dialog.getByLabel("设备过流", { exact: true }).check();
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText("告警级别最少填写一项");
     await dialog.getByLabel("一般触发阈值", { exact: true }).fill("110");
-    await dialog.getByLabel("重大触发阈值", { exact: true }).fill("130");
+    await dialog.getByLabel("紧急触发阈值", { exact: true }).fill("130");
     await dialog.getByLabel("恢复阈值", { exact: true }).fill("90");
     const created = page.waitForResponse(
       (r) =>
@@ -234,13 +238,13 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
     code = (await response.json()).code;
     const row = table.getByRole("row").filter({ hasText: name });
     await expect(row).toContainText("一般 ≥ 110");
-    await expect(row).toContainText("重大 ≥ 130");
+    await expect(row).toContainText("紧急 ≥ 130");
     const toggle = row.getByRole("switch", { name: `启用 ${name}` });
     const enabled = await toggle.getAttribute("aria-checked");
     await toggle.click();
     await expect(toggle).not.toHaveAttribute("aria-checked", enabled!);
     await row.getByRole("button", { name: `修改 ${name}`, exact: true }).click();
-    const edit = page.getByRole("dialog", { name: "修改告警配置", exact: true });
+    const edit = page.getByRole("form", { name: "修改告警配置", exact: true });
     await edit.getByLabel("一般触发阈值", { exact: true }).fill("115");
     await edit.getByRole("button", { name: "保存", exact: true }).click();
     await expect(edit).toHaveCount(0);

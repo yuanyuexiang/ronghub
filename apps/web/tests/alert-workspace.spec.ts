@@ -39,13 +39,9 @@ for (const width of [1440, 768]) {
     await expect(
       page.getByRole("navigation", { name: "告警工作区" }),
     ).toHaveCount(0);
-    const title = page.getByRole("heading", {
-      name: "告警数据",
-      level: 2,
-      exact: true,
-    });
-    await expect(title).toBeVisible();
-    expect((await title.boundingBox())!.y).toBeLessThan(700);
+    const categories = page.getByRole("tablist", { name: "告警类别" });
+    await expect(categories).toBeVisible();
+    expect((await categories.boundingBox())!.y).toBeLessThan(700);
     await expect(
       page.getByRole("region", { name: "分级与周期告警配置", exact: true }),
     ).toBeHidden();

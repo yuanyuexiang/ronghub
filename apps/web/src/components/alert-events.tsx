@@ -41,7 +41,7 @@ const REASONS: Record<string, string> = {
   energy: "电量异常",
   leakage: "设备漏电",
 };
-const LEVELS: Record<string, string> = { general: "一般", severe: "严重", critical: "重大" };
+const DEVICE_LEVELS: Record<string, string> = { general: "一般", severe: "严重", critical: "紧急" };
 const stamp = (value: string | null | undefined) =>
   value
     ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })
@@ -49,7 +49,7 @@ const stamp = (value: string | null | undefined) =>
 const reason = (row: Row) =>
   REASONS[row.rule_snapshot.metric] ?? REASONS[row.rule_snapshot.code] ?? "指标异常";
 const sms = (row: Row) =>
-  row.sms_plan_status === "simulated" ? "是（演示未发送）" : row.sms_plan_status ? "否" : "—";
+  row.sms_plan_status === "simulated" ? "已模拟" : row.sms_plan_status ? "未发送" : "—";
 const [terminalName, terminalCode] = [
   (row: Row) => row.target.split("/")[0] || row.target,
   (row: Row) => row.target,
@@ -79,7 +79,7 @@ function columns(category: Category): [string, (row: Row, index: number) => Reac
         ["终端编码", terminalCode],
         ["归属场站", (r) => r.station_name],
         ["运营商", (r) => r.operator_name],
-        ["告警级别", (r) => LEVELS[r.configuration_evidence?.current_level ?? ""] ?? "—"],
+        ["告警级别", (r) => DEVICE_LEVELS[r.configuration_evidence?.current_level ?? ""] ?? "—"],
         ["告警原因", reason],
         ["告警时间", (r) => stamp(r.opened_at)],
         ["告警恢复时间", (r) => stamp(r.recovered_at)],
@@ -93,8 +93,14 @@ function columns(category: Category): [string, (row: Row, index: number) => Reac
         ["归属场站", (r) => r.station_name],
         ["运营商", (r) => r.operator_name],
         ["离线发生时间", (r) => stamp(r.opened_at)],
+        ["异常变位状态", () => "—"],
         ["离线恢复时间", (r) => stamp(r.recovered_at)],
-        ["异常状态", (r) => (r.recovered_at ? "已恢复" : "持续离线")],
+        ["异常状态", (r) => (
+          <>
+            {r.recovered_at ? "已恢复" : "持续离线"}
+            {r.acknowledged_at && <small className="muted"> · 已人工确认</small>}
+          </>
+        )],
         ["离线时长（分钟）", (r) => Number(r.last_value).toLocaleString("zh-CN", { maximumFractionDigits: 1 })],
         ...notices,
       ];
@@ -105,6 +111,7 @@ function columns(category: Category): [string, (row: Row, index: number) => Reac
         ["终端编码", terminalCode],
         ["归属场站", (r) => r.station_name],
         ["告警时间", (r) => stamp(r.opened_at)],
+        ["变位状态", () => "—"],
         ["告警码", (r) => r.rule_snapshot.code],
         ["告警事项", reason],
         ["告警恢复时间", (r) => stamp(r.recovered_at)],
@@ -185,7 +192,7 @@ export function AlertEvents({
     Object.assign(remembered, { category, draft, query });
   }, [category, draft, query]);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [data, setData] = useState<{ items: Row[]; total: number } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -196,6 +203,7 @@ export function AlertEvents({
       : undefined,
   };
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     setBusy(true);
     setError("");
@@ -250,11 +258,8 @@ export function AlertEvents({
         registerLeaveGuard={registerLeaveGuard}
       />
     )}
-    <section className="panel alert-events" aria-label="告警数据" hidden={detailId !== null}>
-      <div className="panel-title">
-        <h2>告警数据</h2>
-      </div>
-      <div className="tab-strip" role="tablist" aria-label="告警类别">
+    <section className="business-stack alert-events" aria-label="告警数据" hidden={detailId !== null}>
+      <div className="alert-category-tabs" role="tablist" aria-label="告警类别">
         {TABS.map(([key, label]) => (
           <button
             key={key}
@@ -264,7 +269,9 @@ export function AlertEvents({
             className={category === key ? "active" : undefined}
             onClick={() => {
               // Reasons differ per tab, so a chosen reason does not carry over.
+              if (category === key) return;
               setCategory(key);
+              setData(null);
               setDraft({ ...draft, metric: "" });
               setQuery({ ...draft, metric: "" });
               setPage(1);
@@ -274,6 +281,7 @@ export function AlertEvents({
           </button>
         ))}
       </div>
+      <div className="panel record-list">
       <QueryBar
         busy={busy}
         searchLabel="查询告警记录"
@@ -402,7 +410,7 @@ export function AlertEvents({
           >
             导出
           </button>
-          <span className="table-toolbar-note">短信号码不在列表展示；短信通道接入后显示发送时间</span>
+          <span className="table-toolbar-note">短信服务未接入，短信记录仅显示模拟状态</span>
         </TableToolbar>
       )}
       {error && (
@@ -417,7 +425,7 @@ export function AlertEvents({
               {cols.map(([title]) => (
                 <th key={title}>{title}</th>
               ))}
-              <th>状态</th>
+              {category !== "device_offline" && <th>状态</th>}
               <th>操作</th>
             </tr>
           </thead>
@@ -429,12 +437,12 @@ export function AlertEvents({
                     {cell(row, (page - 1) * pageSize + index + 1)}
                   </td>
                 ))}
-                <td className="nowrap">
+                {category !== "device_offline" && <td className="nowrap">
                   <em className={row.recovered_at ? "green" : "red"}>
                     {row.recovered_at ? "已恢复" : "持续异常"}
                   </em>
                   {row.acknowledged_at && <small className="muted"> · 已人工确认</small>}
-                </td>
+                </td>}
                 <td className="nowrap">
                   <div className="row-links">
                     <RowLink onClick={() => setDetailId(row.id)}>
@@ -446,7 +454,7 @@ export function AlertEvents({
             ))}
           </tbody>
         </table>
-        {!busy && !data?.items.length && <p className="empty">当前条件下没有告警记录</p>}
+        {!busy && !error && !data?.items.length && <p className="empty">当前条件下没有告警记录</p>}
       </div>
       <Pager
         page={page}
@@ -461,6 +469,7 @@ export function AlertEvents({
           setPage(1);
         }}
       />
+      </div>
     </section>
     </>
   );
