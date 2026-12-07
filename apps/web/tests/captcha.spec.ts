@@ -4,6 +4,32 @@ const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
 ).password;
 test.use({ automaticCaptcha: false });
+
+for (const [username, role] of [["association", "association"], ["operator_a", "operator"]]) {
+  test(`submits browser-filled credentials for ${username}`, async ({ page }) => {
+    await page.goto(`/?entry=${role}`);
+    const image = page.getByRole("img", { name: "登录图片验证码", exact: true });
+    await expect(image).toBeVisible();
+    // A password manager can fill fields without dispatching an input event.
+    await page.getByLabel("账号", { exact: true }).evaluate((input: HTMLInputElement, value) => {
+      input.value = value;
+    }, username);
+    await page.getByLabel("密码", { exact: true }).evaluate((input: HTMLInputElement, value) => {
+      input.value = value;
+    }, password);
+    await prepareCaptcha(page);
+    await expect(page.getByLabel("账号", { exact: true })).toHaveValue(username);
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "登录平台", exact: true }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("button", { name: "退出登录", exact: true })).toBeVisible();
+    const actor = await page.request.get("/api/v1/auth/me");
+    expect(await actor.json()).toMatchObject({ username, role });
+  });
+}
+
 test("password login requires one-use image challenge and refreshes after an invalid attempt", async ({
   page,
 }) => {

@@ -1,5 +1,6 @@
 "use client";
 import {
+  MapStationStars,
   SupervisionMapDetail,
   SupervisionMapOverview,
 } from "./supervision-map-overview";
@@ -60,11 +61,15 @@ export function StationMapPanel({
   compact = false,
   supervisionOverview = false,
   onStationOpen,
+  onViewRating,
+  onViewLedger,
 }: {
   compact?: boolean;
   supervisionOverview?: boolean;
   // When set, a chosen station is handed to the caller instead of the inline summary.
   onStationOpen?: (stationId: number) => void;
+  onViewRating?: (point: StationPoint) => void;
+  onViewLedger?: (point: StationPoint) => void;
 } = {}) {
   const FilterContainer = compact ? "details" : "section";
   const [classifications, setClassifications] = useState<
@@ -187,6 +192,11 @@ export function StationMapPanel({
         if (id === sequence.current) {
           setData(map);
           setRows(list.items);
+          setSelected((current) => {
+            if (!current) return current;
+            const updated = list.items.find((point) => point.id === current.id);
+            return updated ? { ...current, effective_stars: updated.effective_stars } : current;
+          });
           setTotal(list.total);
           setExportQuery({ ...query, location });
         }
@@ -770,6 +780,9 @@ export function StationMapPanel({
                 point={selected}
                 details={detail}
                 loading={detailLoading}
+                canViewRating={canRating}
+                onViewRating={canRating && onViewRating ? () => onViewRating(selected) : undefined}
+                onViewLedger={onViewLedger ? () => onViewLedger(selected) : undefined}
                 onClose={() => {
                   selectedSequence.current++;
                   setSelected(null);
@@ -822,6 +835,7 @@ export function StationMapPanel({
                     aria-label={`查看地图场站：${point.name}`}
                   >
                     <b>{point.name}</b>
+                    {canRating && <MapStationStars stars={point.effective_stars} />}
                     <small>
                       {point.operator_name} · {point.district}
                     </small>

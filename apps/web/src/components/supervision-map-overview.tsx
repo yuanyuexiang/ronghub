@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ApiSchemas } from "../lib/typed-api";
 import { Stars } from "./list-kit";
 import type { StationPoint } from "./station-map-types";
@@ -123,15 +123,32 @@ export function SupervisionMapOverview({
   );
 }
 
+export function MapStationStars({ stars }: { stars: number | null }) {
+  return stars !== null && stars > 0 ? (
+    <span className="supervision-map-stars">
+      <Stars value={stars} />
+      <span>{stars} 星</span>
+    </span>
+  ) : (
+    <small className="muted">暂无有效星级</small>
+  );
+}
+
 export function SupervisionMapDetail({
   point,
   details,
   loading,
+  canViewRating,
+  onViewRating,
+  onViewLedger,
   onClose,
 }: {
   point: StationPoint;
   details: ApiSchemas["StationDetail"] | null;
   loading: boolean;
+  canViewRating: boolean;
+  onViewRating?: () => void;
+  onViewLedger?: () => void;
   onClose: () => void;
 }) {
   const detailRef = useRef<HTMLElement>(null);
@@ -141,11 +158,13 @@ export function SupervisionMapDetail({
     });
   }, [point.id]);
   const isSwapping = point.station_type === "swapping";
+  const hasSwapFacilities = isSwapping || point.station_type === "mixed";
   const kind =
     { charging: "充电站", swapping: "换电站", mixed: "充换电站" }[
       point.station_type as "charging" | "swapping" | "mixed"
     ] ?? "场站";
   const snapshot = details?.connector_snapshot;
+  const demoSource = details?.source === "demo" || details?.source.startsWith("ronghub-showcase");
   const contact = loading
     ? "读取中"
     : details
@@ -167,12 +186,7 @@ export function SupervisionMapDetail({
         </button>
       </div>
       <h3>{point.name}</h3>
-      {point.effective_stars !== null && point.effective_stars > 0 && (
-        <p className="supervision-map-stars">
-          <Stars value={point.effective_stars} />
-          <span>有效星级 {point.effective_stars} 星</span>
-        </p>
-      )}
+      {canViewRating && <MapStationStars stars={point.effective_stars} />}
       <dl className="supervision-map-detail-fields">
         <dt>备案编号</dt>
         <dd>
@@ -208,18 +222,49 @@ export function SupervisionMapDetail({
           </small>
         </>
       )}
-      {(isSwapping || point.station_type === "mixed") && (
-        <dl className="supervision-map-detail-fields">
-          <dt>支持电池型号</dt>
-          <dd>数据源未提供</dd>
-          <dt>电池柜</dt>
-          <dd>数据源未提供</dd>
-          <dt>电池包</dt>
-          <dd>数据源未提供</dd>
-          <dt>换电时长</dt>
-          <dd>数据源未提供</dd>
-        </dl>
+      {hasSwapFacilities && (
+        <section aria-label="换电设备与状态" className="supervision-map-swap">
+          <h4>换电设备与状态 <span className="source-unconnected">未接入</span></h4>
+          <p className="muted">电池型号、柜包库存和换电耗时由运营商换电系统提供。</p>
+          <dl className="supervision-map-detail-fields">
+            {["支持电池型号", "电池柜", "电池包", "换电时长"].map((label) => (
+              <Fragment key={label}>
+                <dt>{label}</dt>
+                <dd>—</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </section>
       )}
+      <details className="supervision-map-sources">
+        <summary>数据来源与维护</summary>
+        <dl>
+          {canViewRating && (
+            <>
+              <dt>场站星级</dt>
+              <dd>运营商提交评星或复评申请，协会评审并公示后，地图按当前有效结果展示。</dd>
+            </>
+          )}
+          <dt>备案编号、地址与坐标</dt>
+          <dd>
+            {demoSource
+              ? "当前场站使用本地演示台账。正式数据由客户场站接口同步。"
+              : "来自场站数据同步。请在来源平台更正，平台同步后可在场站台账核对。"}
+          </dd>
+          {details?.contact_accessible && (
+            <>
+              <dt>服务电话与联系人</dt>
+              <dd>服务电话来自运营商企业资料，可在「场站运营商管理」维护。场站联系人来自同步资料。</dd>
+            </>
+          )}
+        </dl>
+        {(onViewRating || onViewLedger) && (
+          <div className="action-row">
+            {onViewRating && <button className="outline" onClick={onViewRating}>查看评价结果</button>}
+            {onViewLedger && <button className="outline" onClick={onViewLedger}>查看场站台账</button>}
+          </div>
+        )}
+      </details>
       <StationPhoto key={point.id} id={point.id} name={point.name} />
     </section>
   );

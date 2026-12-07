@@ -66,6 +66,8 @@ import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
 import {
   ArrowLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   LogOut,
   ShieldCheck,
   Zap,
@@ -146,15 +148,15 @@ export default function Home() {
   });
   const loadSequence = useRef(0);
   const [busy, setBusy] = useState(false),
-    [user, setUser] = useState(""),
-    [password, setPassword] = useState("");
+    [initialUsername, setInitialUsername] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const { entry: loginEntry, setEntry: setLoginEntry } = useLoginEntry();
   const [rememberUser, setRememberUser] = useState(false);
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(REMEMBERED_USER_KEY);
       if (saved) {
-        setUser(saved);
+        setInitialUsername(saved);
         setRememberUser(true);
       }
     } catch {
@@ -178,7 +180,7 @@ export default function Home() {
       setDetailId(null);
       setStationEntry(null);
       setSummary(null);
-      setPassword("");
+      setPasswordVisible(false);
       setTab("工作台");
       setError("会话已失效，请重新登录");
     };
@@ -220,21 +222,25 @@ export default function Home() {
           typeof result.account === "string" &&
           result.account.length <= 100
         )
-          setUser(result.account);
+          setInitialUsername(result.account);
         setAuthNotice("密码已重置，全部设备已退出。请使用新密码重新登录。");
       }
     } catch {
       /* Ignore invalid local navigation state; never store a password. */
     }
   }, []);
-  async function login(e: FormEvent) {
+  async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Password managers can fill the form without firing React change events.
+    const fields = new FormData(e.currentTarget);
+    const username = String(fields.get("username") ?? "");
+    const password = String(fields.get("password") ?? "");
     setBusy(true);
     setError("");
     try {
       const result = await typedApi.POST("/api/v1/auth/login", {
         body: {
-          username: user,
+          username,
           password,
           captcha_id: captcha?.captcha_id ?? "",
           captcha_answer: captchaAnswer,
@@ -251,13 +257,14 @@ export default function Home() {
       const actorEntry = asLoginEntry(actor.role);
       if (actorEntry) setLoginEntry(actorEntry);
       try {
-        if (rememberUser) window.localStorage.setItem(REMEMBERED_USER_KEY, user);
+        if (rememberUser) window.localStorage.setItem(REMEMBERED_USER_KEY, username);
         else window.localStorage.removeItem(REMEMBERED_USER_KEY);
       } catch {
         // Ignore unavailable storage.
       }
+      setInitialUsername(username);
       setMe(actor);
-      setPassword("");
+      setPasswordVisible(false);
       setAuthNotice("");
       if (!actor.must_change_password) await loadSummary();
     } catch (e) {
@@ -277,54 +284,69 @@ export default function Home() {
       setDetailId(null);
       setStationEntry(null);
       setSummary(null);
-      if (!rememberUser) setUser("");
+      if (!rememberUser) setInitialUsername("");
       setTab("工作台");
     } else setError("退出失败，请重试");
   }
   if (loading) return <main className="center">正在连接监管工作台…</main>;
   if (!me)
     return (
-      <main className="login">
+      <main className="login auth-layout account-login">
         <AuthIntro entry={loginEntry} titleAs="h1" />
-        <section className="login-form">
+        <section className="login-form" aria-labelledby="account-login-title">
           <nav className="login-return-links" aria-label="登录返回导航">
-            <Link href="/portal">返回门户</Link>
-            <Link href="/portal/login">切换登录入口</Link>
+            <Link href="/portal">
+              <ArrowLeft size={16} aria-hidden="true" />
+              返回门户
+            </Link>
+            <Link href="/portal/login">
+              切换登录入口
+              <ChevronRight size={15} aria-hidden="true" />
+            </Link>
           </nav>
-          <form onSubmit={login}>
-            <span className="login-icon">
-              <ShieldCheck />
-            </span>
-            <h2>账号登录</h2>
-            <p className="muted">
-              {LOGIN_ENTRIES[loginEntry].label}登录 · 登录后按账号实际授权进入工作台
-            </p>
-            {LOGIN_ENTRIES[loginEntry].note ? (
+          <form method="post" onSubmit={login}>
+            <div className="login-heading">
+              <h2 id="account-login-title">账号登录</h2>
+              <p>
+                {LOGIN_ENTRIES[loginEntry].label}登录 · 登录后按账号实际授权进入工作台
+              </p>
+            </div>
+            {LOGIN_ENTRIES[loginEntry].note && (
               <p className="login-entry-note">{LOGIN_ENTRIES[loginEntry].note}</p>
-            ) : (
-              <p>使用已分配的账号进入对应角色工作台</p>
             )}
+            {authNotice && <p className="login-entry-note" role="status">{authNotice}</p>}
             <label>
               账号
               <input
+                name="username"
                 autoComplete="username"
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
+                defaultValue={initialUsername}
                 required
                 placeholder="请输入账号"
               />
             </label>
-            <label>
-              密码
-              <input
-                autoComplete="current-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                placeholder="请输入密码"
-              />
-            </label>
+            <div className="login-password">
+              <label htmlFor="login-password">密码</label>
+              <div className="login-password-control">
+                <input
+                  id="login-password"
+                  name="password"
+                  autoComplete="current-password"
+                  type={passwordVisible ? "text" : "password"}
+                  required
+                  placeholder="请输入密码"
+                />
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setPasswordVisible((visible) => !visible)}
+                  aria-label={passwordVisible ? "隐藏密码" : "显示密码"}
+                  title={passwordVisible ? "隐藏密码" : "显示密码"}
+                >
+                  {passwordVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
             <LoginCaptcha
               value={captcha}
               onReady={setCaptcha}
@@ -332,6 +354,7 @@ export default function Home() {
               onAnswer={setCaptchaAnswer}
               refreshKey={captchaRefresh}
               busy={busy}
+              inline
             />
             <div className="login-options">
               <label className="login-remember">
@@ -351,23 +374,14 @@ export default function Home() {
             )}
             <button className="primary" disabled={busy || !captcha}>
               {busy ? "正在登录…" : "登录平台"}
-              <ChevronRight size={17} />
             </button>
-            <p className="login-register">
-              还没有账号？
+            <nav className="login-secondary-links" aria-label="其他登录服务">
+              <Link href={`/sms-login?entry=${loginEntry}`}>短信验证码登录</Link>
               <Link href={LOGIN_ENTRIES[loginEntry].register.href}>
                 {LOGIN_ENTRIES[loginEntry].register.text}
               </Link>
-            </p>
-            <p className="muted">请使用已审核开通的账号登录。</p>
-            {authNotice && <p role="status">{authNotice}</p>}
-            <p className="muted">
-              未绑定手机或无法接收验证码，可联系获授权管理员核验身份后协助重置。
-            </p>
-            <div className="auth-sms-links">
-              <Link href={`/sms-login?entry=${loginEntry}`}>短信验证码登录</Link>
               <Link href="/portal">查看公开资讯公告</Link>
-            </div>
+            </nav>
           </form>
         </section>
       </main>
@@ -378,7 +392,7 @@ export default function Home() {
     setDetailId(null);
     setStationEntry(null);
     setSummary(null);
-    setPassword("");
+    setPasswordVisible(false);
     setTab("工作台");
     setError("");
     setAuthNotice(message);
@@ -487,6 +501,10 @@ export default function Home() {
     ...auxiliary,
     ...contextual,
   ];
+  const stationLedger = allNavigation.find((item) => item.tab === "场站台账");
+  const stationRatingResults = allNavigation.find(
+    (item) => ["星级查看", "星级评价"].includes(item.tab) && item.view === "results",
+  );
   allowedViews.current = Object.fromEntries(
     menu.map((module) => [
       module,
@@ -855,6 +873,12 @@ export default function Home() {
                   </div>
                 ) : ["全域地图", "场站地图"].includes(tab) ? (
                   <StationMapPanel
+                    onViewRating={stationRatingResults ? (point) => {
+                      navigateWorkspace(stationRatingResults, { id: point.id, name: point.name, kind: "rating" });
+                    } : undefined}
+                    onViewLedger={stationLedger ? (point) => {
+                      if (navigateWorkspace(stationLedger) !== false) setDetailId(point.id);
+                    } : undefined}
                     supervisionOverview={
                       (me.role === "association" && tab === "场站地图") ||
                       (me.role === "regulator" && tab === "全域地图")

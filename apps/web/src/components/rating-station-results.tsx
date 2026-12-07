@@ -21,17 +21,19 @@ export function RatingStationResults({
   onOpen,
   busy,
   revision,
+  initialStation,
 }: {
   role: string;
   onOpen: (id: number) => void;
   busy: boolean;
   revision: number;
+  initialStation?: { id: number; name: string };
 }) {
   const canStations = useCapability("stations.read"),
     canStatistics = useCapability("statistics.read"),
     canDelist = useCapability("ratings.delist");
-  const [draft, setDraft] = useState<{ id: number; name: string } | null>(null),
-    [stationId, setStationId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<{ id: number; name: string } | null>(initialStation ?? null),
+    [stationId, setStationId] = useState<number | null>(initialStation?.id ?? null);
   const [station, setStation] = useState<Station | null>(null),
     [result, setResult] = useState<Publication | null>(null),
     [score, setScore] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export function RatingStationResults({
     [error, setError] = useState(""),
     [help, setHelp] = useState(false);
   const refresh = usePageRefresh();
-  const preferred = usePreferredRatingStation(canStations);
+  const preferred = usePreferredRatingStation(canStations && !initialStation);
   useEffect(() => {
     if (stationId === null || !canStations) return;
     const controller = new AbortController();

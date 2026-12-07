@@ -2641,6 +2641,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ratings/station-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Station Suggestions */
+        get: operations["station_suggestions_api_v1_ratings_station_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registrations": {
         parameters: {
             query?: never;
@@ -9109,6 +9126,15 @@ export interface components {
             rules: components["schemas"]["RatingRulesResponse"];
             /** Version */
             version: number;
+        };
+        /** RatingStationSuggestion */
+        RatingStationSuggestion: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Operator Name */
+            operator_name: string;
         };
         /** RatingSubmissionReceipt */
         RatingSubmissionReceipt: {
@@ -25220,6 +25246,7 @@ export interface operations {
                 record_id?: number | null;
                 page?: number;
                 page_size?: number;
+                station_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -25300,6 +25327,7 @@ export interface operations {
                 q?: string;
                 action?: "" | "review" | "publish" | "reject" | "delist" | "supersede";
                 record_id?: number | null;
+                station_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -26359,6 +26387,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingStandardResponse"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    station_suggestions_api_v1_ratings_station_suggestions_get: {
+        parameters: {
+            query: {
+                q: string;
+                view?: "process" | "publications";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingStationSuggestion"][];
                 };
             };
             /** @description Login required or invalid credentials */

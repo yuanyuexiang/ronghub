@@ -119,6 +119,13 @@ test("workbench shows scoped stock and independent periods while refresh keeps a
     await login(reg, "regulator");
     await navigateWorkspace(reg, "运营总览与多维度数据筛选");
     await expect(reg.getByRole("region", { name: "接入数据", exact: true })).toBeVisible();
+    const swapPacks = reg.getByRole("region", { name: "换电电池包", exact: true });
+    await expect(swapPacks.getByText("未接入", { exact: true })).toBeVisible();
+    await expect(swapPacks).toContainText("由运营商换电系统提供");
+    const accessData = reg.getByRole("region", { name: "接入数据", exact: true });
+    for (const label of ["电池柜（个）", "电池包（个）"]) {
+      await expect(accessData.getByRole("article").filter({ hasText: label })).toContainText("未接入");
+    }
     // Prototype 4lQnzdwoZ 待处理事项: 接入审核, 补贴申报, 星级申报.
     for (const [shortcut, control, status] of [
       [/^补贴申报 /, "补贴筛选状态", "submitted"],

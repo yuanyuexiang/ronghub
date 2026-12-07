@@ -170,9 +170,13 @@ test("association process shows real frozen actions and results manage station p
     );
     await expect(submittedRow).toBeVisible();
     await navigateWorkspace(assoc, "评审过程管理");
-    await assoc
-      .getByLabel("评审过程场站企业", { exact: true })
-      .fill(fixture.name);
+    const ratingStation = assoc.getByLabel("评审过程场站企业", { exact: true });
+    await ratingStation.fill(fixture.name);
+    const stationSuggestions = assoc.getByRole("listbox", { name: "匹配场站" });
+    await expect(stationSuggestions.getByRole("option").filter({ hasText: fixture.name })).toBeVisible();
+    await ratingStation.press("ArrowDown");
+    await ratingStation.press("Enter");
+    await expect(stationSuggestions).toBeHidden();
     await assoc
       .getByLabel("评审过程动作", { exact: true })
       .selectOption("review");
@@ -199,7 +203,9 @@ test("association process shows real frozen actions and results manage station p
     await assoc
       .getByRole("button", { name: "导出评审过程", exact: true })
       .click();
-    expect((await response).status()).toBe(200);
+    const exported = await response;
+    expect(exported.status()).toBe(200);
+    expect(new URL(exported.url()).searchParams.get("station_id")).toBe(String(fixture.station_id));
     expect((await file).suggestedFilename()).toBe("ronghub-rating-process.csv");
     await assoc.screenshot({
       path: "../../.backups/secondary-association-process.png",

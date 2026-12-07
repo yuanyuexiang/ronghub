@@ -75,6 +75,18 @@ def test_review_process_pages_frozen_events_without_using_current_result(
     assert {row["动作"] for row in rows} == {"review"}
     outsider = login(names[1], password)
     assert outsider.get(f"/api/v1/ratings/process?record_id={aid}").json()["total"] == 0
+    station_name = data["items"][0]["station_name"]
+    suggestions = "/api/v1/ratings/station-suggestions"
+    relative = {"q": station_name}
+    assert [row["id"] for row in client.get(suggestions, params=relative).json()] == [station]
+    assert outsider.get(suggestions, params=relative).json() == []
+    process = "/api/v1/ratings/process"
+    filter_params = {"station_id": station, "action": "review"}
+    assert client.get(process, params=filter_params).json()["total"] == 23
+    assert outsider.get(process, params=filter_params).json()["total"] == 0
+    exact_export = client.get(process + "/export", params=filter_params)
+    assert exact_export.status_code == 200
+    assert list(csv.DictReader(io.StringIO(exact_export.content.decode("utf-8-sig")))) == rows
     assert client.get("/api/v1/ratings/process?action=invalid").status_code == 422
     assert client.get("/api/v1/ratings/process?page_size=101").status_code == 422
 
@@ -106,4 +118,8 @@ def test_station_result_filter_remains_scoped(rating_fixture, accounts, report_s
         ]
         == 0
     )
+    query = {"q": result.json()["items"][0]["station_name"], "view": "publications"}
+    suggestions = "/api/v1/ratings/station-suggestions"
+    assert [row["id"] for row in client.get(suggestions, params=query).json()] == [sid]
+    assert login(names[1], password).get(suggestions, params=query).json() == []
     assert client.get("/api/v1/ratings/publications?station_id=0").status_code == 422

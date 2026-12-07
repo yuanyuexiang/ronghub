@@ -3,14 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { Pager, QueryBar, Stars, TableToolbar } from "./list-kit";
-const actions: Record<string, string> = {
+import { Pager, QueryBar, RowLink, Stars, TableToolbar } from "./list-kit";
+import {
+  RatingStationField,
+  type RatingStationFilter,
+} from "./rating-station-filter";
+const actions = {
   review: "人工复核",
   publish: "结果公示",
   reject: "驳回申请",
   delist: "摘牌",
   supersede: "新结果替代",
+} as const;
+type ProcessFilters = RatingStationFilter & {
+  action: "" | keyof typeof actions;
 };
+const empty: ProcessFilters = { q: "", action: "" };
 const statuses: Record<string, string> = {
   draft: "草稿",
   submitted: "待评审",
@@ -35,7 +43,8 @@ export function RatingProcess({
   busy: boolean;
   title?: string;
 }) {
-  const [draft, setDraft] = useState({ q: "", action: "" });
+  const [draft, setDraft] = useState(empty);
+  const [pageSize, setPageSize] = useState(10);
   const [query, setQuery] = useState({ ...draft, page: 1 });
   const [data, setData] = useState<ApiSchemas["RatingProcessPage"] | null>(
       null,
@@ -45,16 +54,6 @@ export function RatingProcess({
   const canExport = useCapability("ratings.export");
   const [exporting, setExporting] = useState(false);
   async function download() {
-    const action = query.action;
-    if (
-      action !== "" &&
-      action !== "review" &&
-      action !== "publish" &&
-      action !== "reject" &&
-      action !== "delist" &&
-      action !== "supersede"
-    )
-      return;
     setExporting(true);
     setError("");
     try {
@@ -63,7 +62,13 @@ export function RatingProcess({
         {
           parseAs: "blob",
           cache: "no-store",
-          params: { query: { q: query.q, action } },
+          params: {
+            query: {
+              q: query.stationId ? "" : query.q.trim(),
+              action: query.action,
+              station_id: query.stationId,
+            },
+          },
         },
       );
       if (!data) throw Error(apiError(error, "评审过程导出失败"));
@@ -87,26 +92,24 @@ export function RatingProcess({
     setLoading(true);
     setError("");
     setData(null);
-    const action = query.action;
-    if (
-      action !== "" &&
-      action !== "review" &&
-      action !== "publish" &&
-      action !== "reject" &&
-      action !== "delist" &&
-      action !== "supersede"
-    )
-      return;
     typedApi
       .GET("/api/v1/ratings/process", {
         signal: controller.signal,
         cache: "no-store",
-        params: { query: { ...query, action, page_size: 20 } },
+        params: {
+          query: {
+            q: query.stationId ? "" : query.q.trim(),
+            action: query.action,
+            station_id: query.stationId,
+            page: query.page,
+            page_size: pageSize,
+          },
+        },
       })
       .then(({ data, error }) => {
         if (!data) throw Error(apiError(error, "评审过程读取失败"));
         if (generation.current === request) {
-          const last = Math.max(1, Math.ceil(data.total / 20));
+          const last = Math.max(1, Math.ceil(data.total / pageSize));
           if (query.page > last) setQuery({ ...query, page: last });
           else setData(data);
         }
@@ -120,18 +123,14 @@ export function RatingProcess({
           setLoading(false);
       });
     return () => controller.abort();
-  }, [query, revision]);
-  // Prototype I83I7WA9v / ru6KXuEXr: records grouped under each station's name.
-  const groups: { stationId: number; name: string; rows: NonNullable<typeof data>["items"] }[] = [];
-  for (const row of data?.items ?? []) {
-    const last = groups[groups.length - 1];
-    if (last && last.stationId === row.station_id) last.rows.push(row);
-    else groups.push({ stationId: row.station_id, name: row.station_name, rows: [row] });
-  }
+  }, [query, pageSize, revision]);
   const stars = (value: number | null | undefined) =>
     value == null ? "—" : value === 0 ? "0星" : <Stars value={value} />;
   return (
-    <section className="panel rating-process-panel" aria-label="评审过程记录">
+    <section
+      className="panel rating-process-panel record-list"
+      aria-label="评审过程记录"
+    >
       <div className="panel-title">
         <h2>{title}</h2>
       </div>
@@ -141,8 +140,8 @@ export function RatingProcess({
         resetLabel="重置评审过程"
         onSearch={() => setQuery({ ...draft, page: 1 })}
         onReset={() => {
-          setDraft({ q: "", action: "" });
-          setQuery({ q: "", action: "", page: 1 });
+          setDraft(empty);
+          setQuery({ ...empty, page: 1 });
         }}
         more={
           <label>
@@ -150,7 +149,12 @@ export function RatingProcess({
             <select
               aria-label="评审过程动作"
               value={draft.action}
-              onChange={(e) => setDraft({ ...draft, action: e.target.value })}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  action: e.target.value as ProcessFilters["action"],
+                })
+              }
             >
               <option value="">全部</option>
               {Object.entries(actions).map(([value, label]) => (
@@ -162,16 +166,12 @@ export function RatingProcess({
           </label>
         }
       >
-        <label>
-          场站名称
-          <input
-            aria-label="评审过程场站企业"
-            placeholder="输入联想"
-            maxLength={150}
-            value={draft.q}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
+        <RatingStationField
+          ariaLabel="评审过程场站企业"
+          view="process"
+          value={draft}
+          onChange={(station) => setDraft({ ...station, action: draft.action })}
+        />
       </QueryBar>
       {canExport && (
         <TableToolbar>
@@ -190,50 +190,82 @@ export function RatingProcess({
           {error}
         </p>
       )}
-      {groups.length > 0 && (
-        <div className="table-wrap rating-process-table">
-          <table className="fit-table" aria-label="场站评审过程">
-            <thead>
-              <tr>
-                {["评定时间", "评定人", "修改前星级", "修改后星级", "修改后有效期", "星级状态"].map(
-                  (name) => (
-                    <th key={name} scope="col">{name}</th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            {groups.map((group) => (
-              <tbody key={group.rows[0].id}>
-                <tr className="rating-process-station">
-                  <th scope="rowgroup" colSpan={6}>{group.name}</th>
+      {data && data.items.length > 0 && (
+        <>
+          {query.stationId && (
+            <h3 className="rating-process-context">{query.q}</h3>
+          )}
+          <div
+            className="table-wrap rating-process-table"
+            role="region"
+            aria-label="评审过程表格"
+            tabIndex={0}
+          >
+            <table className="fit-table" aria-label="场站评审过程">
+              <thead>
+                <tr>
+                  {!query.stationId && <th scope="col">场站名称</th>}
+                  {[
+                    "评定时间",
+                    "评定人",
+                    "修改前星级",
+                    "修改后星级",
+                    "修改后有效期",
+                    "星级状态",
+                    "评定动作",
+                    "操作",
+                  ].map((name) => (
+                    <th key={name} scope="col">
+                      {name}
+                    </th>
+                  ))}
                 </tr>
-                {group.rows.map((row) => (
+              </thead>
+              <tbody>
+                {data.items.map((row) => (
                   <tr key={row.id}>
-                    <td>
-                      <button
-                        type="button"
-                        className="link-cell"
-                        disabled={busy}
-                        title={`查看评定档案 RATE-${row.application_id}`}
-                        onClick={() => onOpen(row.application_id)}
-                      >
-                        {clock(row.created_at)}
-                      </button>
+                    {!query.stationId && (
+                      <td className="record-list-key">{row.station_name}</td>
+                    )}
+                    <td className="rating-process-time">
+                      {clock(row.created_at)}
                     </td>
                     <td>{row.actor_username}</td>
-                    <td className="stars-cell">{row.snapshot_recorded ? stars(row.before?.stars) : "—"}</td>
-                    <td className="stars-cell">{row.snapshot_recorded ? stars(row.after?.stars) : "—"}</td>
-                    <td>{(row.snapshot_recorded && row.after?.valid_until) || "—"}</td>
+                    <td className="stars-cell">
+                      {row.snapshot_recorded ? stars(row.before?.stars) : "—"}
+                    </td>
+                    <td className="stars-cell">
+                      {row.snapshot_recorded ? stars(row.after?.stars) : "—"}
+                    </td>
                     <td>
-                      {row.after?.status ? (statuses[row.after.status] ?? row.after.status) : "—"}
-                      <small className="muted"> · {actions[row.action] ?? row.action}</small>
+                      {(row.snapshot_recorded && row.after?.valid_until) || "—"}
+                    </td>
+                    <td>
+                      {row.after?.status
+                        ? (statuses[row.after.status] ?? row.after.status)
+                        : "—"}
+                    </td>
+                    <td>
+                      {actions[row.action as keyof typeof actions] ??
+                        row.action}
+                    </td>
+                    <td>
+                      <div className="row-links">
+                        <RowLink
+                          disabled={busy}
+                          title={`查看评定档案 RATE-${row.application_id}`}
+                          onClick={() => onOpen(row.application_id)}
+                        >
+                          查看档案
+                        </RowLink>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            ))}
-          </table>
-        </div>
+            </table>
+          </div>
+        </>
       )}
       {loading ? (
         <p role="status" className="empty">
@@ -244,7 +276,11 @@ export function RatingProcess({
       ) : null}
       <Pager
         page={query.page}
-        pageSize={20}
+        pageSize={pageSize}
+        onPageSize={(size) => {
+          setPageSize(size);
+          setQuery({ ...query, page: 1 });
+        }}
         total={data?.total ?? 0}
         showTotal={data !== null}
         busy={loading || busy}

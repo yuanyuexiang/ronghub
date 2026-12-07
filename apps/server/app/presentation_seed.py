@@ -1148,6 +1148,103 @@ def seed_rating_review_sample(db, paths):
     return {"id": application.id, "status": application.status, "created": True}
 
 
+def seed_map_samples(db, paths):
+    """Complete two showcase stations using the normal rating workflow."""
+    if not settings.demo_mode:
+        raise ValueError("Presentation seed requires DEMO_MODE=true")
+    lock_key = int.from_bytes(hashlib.sha256(SOURCE.encode()).digest()[:8], "big")
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key & 0x7FFFFFFFFFFFFFFF})
+
+    association = db.scalar(
+        select(User).where(
+            User.username == "association", User.role == "association", User.enabled.is_(True)
+        )
+    )
+    standard = db.scalar(
+        select(RatingStandard).where(
+            RatingStandard.code == f"SC-{SOURCE.upper()}",
+            RatingStandard.version == 1,
+            RatingStandard.is_demo.is_(True),
+        )
+    )
+    if association is None or standard is None:
+        raise ValueError("The base presentation users and rating catalogue are required")
+    for capability in ("ratings.review", "ratings.publish"):
+        require(db, association, capability)
+
+    result = []
+    for code, score in (("RH-017", "92"), ("RH-018", "96")):
+        station = db.scalar(
+            select(Station)
+            .where(
+                Station.source == SOURCE,
+                Station.external_id == code,
+                Station.location_is_demo.is_(True),
+                Station.district == "马尾区",
+            )
+            .with_for_update()
+        )
+        if station is None:
+            raise ValueError(f"Showcase station {code} is missing")
+        if not station.filing_code:
+            station.filing_code = f"DEMO-{code}"
+        existing = db.scalars(
+            select(RatingApplication)
+            .where(RatingApplication.station_id == station.id)
+            .order_by(RatingApplication.id)
+            .limit(2)
+            .with_for_update()
+        ).all()
+        application = existing[0] if existing else None
+        if application and not (
+            len(existing) == 1
+            and application.is_demo
+            and application.standard_id == standard.id
+            and application.operator_id == station.operator_id
+            and application.kind == "initial"
+            and application.status in {"draft", "rejected"}
+            and application.evidence_note == "场站服务资料已整理，请核对评审依据。"
+        ):
+            result.append({"code": code, "published": False, "reason": "rating_exists"})
+            continue
+        owner = db.scalar(
+            select(User).where(
+                User.username.in_(("operator_a", "operator_b")),
+                User.operator_id == station.operator_id,
+                User.role == "operator",
+                User.enabled.is_(True),
+            )
+        )
+        if owner is None:
+            raise ValueError(f"Enabled showcase operator for {code} is missing")
+        for capability in ("ratings.create", "ratings.materials", "ratings.submit"):
+            require(db, owner, capability)
+        scores = {field: score for field in ("facility", "safety", "service", "environment")}
+        if application is None:
+            application = rating.create(
+                db, owner, station.id, standard.id, scores, "地图展示样例，使用模拟场站材料。"
+            )
+            seed_rating_materials(db, application, owner, paths)
+            db.flush()
+        rating.act(db, owner, application.id, "submit", application.version, "提交样例资料", {})
+        rating.act(
+            db, association, application.id, "review", application.version, "复核样例", scores
+        )
+        valid_until = now().astimezone(TZ).date() + timedelta(days=365)
+        rating.act(
+            db,
+            association,
+            application.id,
+            "publish",
+            application.version,
+            "公示场站星级样例",
+            {},
+            valid_until,
+        )
+        result.append({"code": code, "published": True, "valid_until": valid_until.isoformat()})
+    return {"namespace": SOURCE, "stations": result}
+
+
 def seed_role_samples(db):
     """Populate the local permissions workspace with limited example roles."""
     from app.routers.accounts import (
@@ -1260,6 +1357,11 @@ def main():
         help="Add one submitted V2 rating to the existing presentation dataset",
     )
     scope.add_argument(
+        "--map-samples",
+        action="store_true",
+        help="Fill filing codes and complete ratings for two showcase map stations",
+    )
+    scope.add_argument(
         "--publish-portal",
         action="store_true",
         help="Explicitly publish only this dataset's new synthetic service guides",
@@ -1274,8 +1376,13 @@ def main():
                     "namespace": SOURCE,
                     "rating_review_sample": args.rating_review_sample,
                     "role_samples": args.role_samples,
-                    "planned_stations": 0 if args.rating_review_sample or args.role_samples else 24,
-                    "planned_devices": 0 if args.rating_review_sample or args.role_samples else 96,
+                    "map_samples": args.map_samples,
+                    "planned_stations": 0
+                    if args.rating_review_sample or args.role_samples or args.map_samples
+                    else 24,
+                    "planned_devices": 0
+                    if args.rating_review_sample or args.role_samples or args.map_samples
+                    else 96,
                     "planned_publications": len(PUBLICATIONS) if args.publish_portal else 0,
                     "apply": False,
                 }
@@ -1289,6 +1396,8 @@ def main():
                 report = seed_role_samples(db)
             elif args.rating_review_sample:
                 report = seed_rating_review_sample(db, paths)
+            elif args.map_samples:
+                report = seed_map_samples(db, paths)
             else:
                 report = seed(db, publish_portal=args.publish_portal, paths=paths)
     except BaseException:

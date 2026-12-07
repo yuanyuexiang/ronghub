@@ -188,7 +188,7 @@
     line-height: 1.45;
     letter-spacing: 2px;
   }
-  .intro > p.intro-description {
+  .intro .intro-description {
     max-width: 34em;
     margin: 0;
     color: var(--color-on-dark);

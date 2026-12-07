@@ -832,9 +832,14 @@
   }
   .map-station-list {
     padding: 20px;
-    max-height: 620px;
     overflow: auto;
     border-left: 1px solid var(--color-border);
+  }
+  @media (min-width: 1024px) {
+    .map-workspace > .map-station-list {
+      /* Let the map column set the row height, even with a long station list. */
+      contain: size;
+    }
   }
   .map-station-list select {
     width: 100%;
@@ -894,6 +899,11 @@
     padding: 0 24px 22px;
     color: var(--color-ink-500);
     font-size: var(--text-caption);
+  }
+  .map-workspace:not(.compact) + .map-data-note {
+    margin: 0;
+    padding: 12px 24px;
+    border-top: 1px solid var(--color-border);
   }
   .ronghub-map-marker {
     display: flex !important;
@@ -5909,9 +5919,7 @@
   .rating-result-panel .business-form button { width: auto; margin: 0; }
   .rating-process-panel > .outline { margin: 0 24px 20px; }
   .rating-process-panel .publication-pagination { padding-top: 20px; }
-  .rating-process-panel td small { display: block; margin-top: 5px; }
   .rating-process-panel th, .rating-process-panel td { white-space: nowrap; }
-  .rating-process-panel td:first-child { white-space: normal; min-width: 180px; max-width: 240px; }
   .rating-process-panel .table-wrap { margin-bottom: 0; }
 
   /* Page alignment batch: station results, material intake, finalized subsidy ledger. */

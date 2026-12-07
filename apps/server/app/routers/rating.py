@@ -274,22 +274,62 @@ class RatingProcessPage(BaseModel):
     page_size: int
 
 
+ProcessAction = Literal["", "review", "publish", "reject", "delist", "supersede"]
+PROCESS_ACTIONS = ("review", "publish", "reject", "delist", "supersede")
+
+
+class RatingStationSuggestion(BaseModel):
+    id: int
+    name: str
+    operator_name: str
+
+
+@router.get("/station-suggestions", response_model=list[RatingStationSuggestion])
+def station_suggestions(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    q: str = Query(max_length=150),
+    view: Literal["process", "publications"] = "process",
+):
+    response.headers["Cache-Control"] = "no-store"
+    if not q.strip():
+        return []
+    stmt = applications_statement(user).with_only_columns(
+        Station.id, Station.name, Operator.name.label("operator_name")
+    )
+    stmt = stmt.where(Station.name.icontains(q.strip(), autoescape=True))
+    if view == "process":
+        stmt = stmt.where(
+            select(RatingAction.id)
+            .where(
+                RatingAction.application_id == RatingApplication.id,
+                RatingAction.action.in_(PROCESS_ACTIONS),
+            )
+            .exists()
+        )
+    else:
+        stmt = stmt.where(RatingApplication.status.in_(rating_results.PUBLICATION_STATUSES))
+    return db.execute(stmt.distinct().order_by(Station.name, Station.id).limit(8)).mappings().all()
+
+
 @router.get("/process", response_model=RatingProcessPage)
 def process_records(
     user: SnapshotActor,
     db: SnapshotDB,
     q: str = Query("", max_length=150),
-    action: Literal["", "review", "publish", "reject", "delist", "supersede"] = "",
+    action: ProcessAction = "",
     record_id: int | None = Query(None, ge=1, le=9223372036854775807),
     page: int = Query(1, ge=1, le=2147483647),
     page_size: int = Query(20, ge=1, le=100),
+    station_id: int | None = Query(None, ge=1, le=9223372036854775807),
 ):
     from app.authorization import require
 
     require(db, user, "ratings.read")
-    scoped_ids = applications_statement(user, q, "", record_id, "", None).with_only_columns(
-        RatingApplication.id
-    )
+    scoped_ids = applications_statement(
+        user, q, record_id=record_id, station_id=station_id
+    ).with_only_columns(RatingApplication.id)
     stmt = (
         select(
             RatingAction, RatingApplication.station_id, Station.name, Operator.name, User.username
@@ -300,7 +340,7 @@ def process_records(
         .join(User, User.id == RatingAction.actor_id)
         .where(
             RatingApplication.id.in_(scoped_ids),
-            RatingAction.action.in_(["review", "publish", "reject", "delist", "supersede"]),
+            RatingAction.action.in_(PROCESS_ACTIONS),
         )
     )
     if action:
@@ -354,14 +394,24 @@ def export_process_records(
     user: SnapshotActor,
     db: SnapshotDB,
     q: str = Query("", max_length=150),
-    action: Literal["", "review", "publish", "reject", "delist", "supersede"] = "",
+    action: ProcessAction = "",
     record_id: int | None = Query(None, ge=1, le=9223372036854775807),
+    station_id: int | None = Query(None, ge=1, le=9223372036854775807),
 ):
     from app.authorization import require
     from app.routers.statistics import csv_cell
 
     require(db, user, "ratings.export")
-    result = process_records(user, db, q, action, record_id, 1, 10001)
+    result = process_records(
+        user,
+        db,
+        q=q,
+        action=action,
+        record_id=record_id,
+        page=1,
+        page_size=10001,
+        station_id=station_id,
+    )
     if result["total"] > 10000:
         raise HTTPException(422, "单次最多导出10000条评审过程，请缩小查询范围；未截断导出")
     buffer = io.StringIO()

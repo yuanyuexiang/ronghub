@@ -1,0 +1,255 @@
+@layer pages {
+  .auth-layout {
+    --auth-control-height: 46px;
+    --auth-panel-gutter: clamp(22px, 3.25vw, 60px);
+    grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
+    min-height: 100dvh;
+  }
+
+  body .auth-layout > .intro {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    align-items: start;
+    min-height: 100dvh;
+    min-width: 0;
+    padding: clamp(30px, 4vw, 64px) clamp(28px, 5vw, 88px);
+    background:
+      linear-gradient(90deg, rgb(10 27 47 / 93%), rgb(10 27 47 / 52%) 68%, rgb(10 27 47 / 16%)),
+      linear-gradient(0deg, rgb(10 27 47 / 35%), transparent 55%),
+      var(--color-navy-900) url("./assets/login-charging-station.webp") 62% center / cover no-repeat;
+  }
+
+  .auth-layout .intro-copy {
+    align-self: center;
+    padding-block: 42px 72px;
+  }
+
+  .auth-layout .intro-title {
+    margin: 0 0 18px;
+    font-size: clamp(1.75rem, 3.45vw, 3.5rem);
+    line-height: 1.26;
+    letter-spacing: .015em;
+  }
+
+  .auth-layout .intro-description {
+    max-width: 32em;
+    color: #d9e5f2;
+  }
+
+  .auth-layout .intro-tags {
+    margin-top: 20px;
+  }
+
+  .auth-layout .intro-tags li {
+    background: rgb(12 31 52 / 55%);
+  }
+
+  .account-login > .login-form {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 384px);
+    align-items: start;
+    padding: clamp(24px, 3.8vh, 40px) var(--auth-panel-gutter);
+  }
+
+  .auth-layout > .auth-shell-main {
+    padding: clamp(24px, 4vh, 48px) var(--auth-panel-gutter);
+  }
+
+  .auth-layout :is(.auth-sms-form, .register-captcha) .captcha-fields-inline input {
+    height: var(--auth-control-height);
+    padding-block: 0;
+  }
+
+  .account-login .login-return-links {
+    position: static;
+    gap: 12px;
+  }
+
+  .account-login .login-return-links a,
+  .account-login .login-secondary-links a,
+  .account-login .login-options a {
+    color: var(--color-primary-700);
+    text-decoration: none;
+    text-underline-offset: 3px;
+  }
+
+  .account-login .login-return-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+  }
+
+  .account-login a:hover {
+    text-decoration: underline;
+  }
+
+  .account-login > .login-form > form {
+    align-self: center;
+    display: grid;
+    gap: 16px;
+    max-width: none;
+    padding-block: clamp(20px, 4vh, 44px);
+  }
+
+  .account-login .login-heading {
+    margin-bottom: 6px;
+  }
+
+  .account-login .login-heading h2 {
+    margin: 0 0 8px;
+    font-size: clamp(1.85rem, 2.75vw, 2.5rem);
+    line-height: 1.2;
+  }
+
+  .account-login .login-form p,
+  .account-login .login-form label {
+    margin: 0;
+  }
+
+  .account-login .login-form label {
+    gap: 6px;
+    color: var(--color-ink-700);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-semibold);
+  }
+
+  .account-login .login-form input:not([type="checkbox"]) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: var(--auth-control-height);
+    padding: 0 12px;
+  }
+
+  .account-login .login-password-control {
+    position: relative;
+    margin-top: 6px;
+  }
+
+  .account-login .login-form .login-password-control input:not([type="checkbox"]) {
+    padding-right: 48px;
+  }
+
+  .account-login .login-password-toggle,
+  .auth-layout .captcha-fields-inline button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--color-ink-600);
+  }
+
+  .account-login .login-password-toggle {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+
+  .account-login .login-password-toggle:hover,
+  .auth-layout .captcha-fields-inline button:hover:not(:disabled) {
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+  }
+
+  .auth-layout .captcha-fields-inline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(126px, 40%, 160px);
+    gap: 8px;
+    align-items: end;
+  }
+
+  .auth-layout .captcha-fields-inline .captcha-image-row {
+    flex-wrap: nowrap;
+    gap: 2px;
+    height: var(--auth-control-height);
+    margin: 0;
+    padding: 3px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+  }
+
+  .auth-layout .captcha-fields-inline img {
+    width: calc(100% - 40px);
+    height: 100%;
+    border: 0;
+    border-radius: var(--radius-xs);
+    object-fit: contain;
+  }
+
+  .auth-layout .captcha-fields-inline button {
+    margin-left: auto;
+  }
+
+  .auth-layout .login-captcha p {
+    margin-top: 6px;
+  }
+
+  .account-login .login-options,
+  .account-login .primary {
+    margin: 0;
+  }
+
+  .account-login .primary {
+    min-height: 48px;
+    padding-block: 10px;
+    font-size: 15px;
+    font-weight: var(--weight-semibold);
+  }
+
+  .account-login .login-secondary-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+    font-size: var(--text-caption);
+  }
+
+  @media (max-width: 760px) {
+    .auth-layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+
+    body .auth-layout > .intro {
+      grid-template-rows: auto;
+      position: static;
+      min-height: 0;
+      padding: 18px 22px;
+      background: var(--color-navy-900);
+    }
+
+    .auth-layout .intro-copy {
+      display: none;
+    }
+
+    .auth-layout .auth-brand small {
+      display: none;
+    }
+
+    .account-login > .login-form {
+      padding-block: 16px 24px;
+    }
+
+    .account-login > .login-form > form {
+      align-self: start;
+    }
+
+    .account-login .login-form input:not([type="checkbox"]) {
+      font-size: 16px;
+    }
+  }
+}

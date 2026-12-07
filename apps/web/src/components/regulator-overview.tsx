@@ -134,12 +134,12 @@ export function RegulatorOverview({
             ["充电站（个）", count(types("charging"))],
             ["充电桩总功率（kW）", kw(overall?.charging_equipment_power_kw)],
             ["换电站（个）", count(types("swapping"))],
-            ["电池柜（个）", "—"],
-            ["电池包（个）", "—"],
+            ["电池柜（个）", null],
+            ["电池包（个）", null],
           ].map(([name, value]) => (
-            <article key={name} title={value === "—" && name.startsWith("电池") ? "待接入换电数据源" : undefined}>
+            <article key={name}>
               <span>{name}</span>
-              <strong>{value}</strong>
+              {value === null ? <span className="source-unconnected">未接入</span> : <strong>{value}</strong>}
             </article>
           ))}
         </div>
@@ -318,9 +318,12 @@ export function RegulatorOverview({
         </section>
         <section className="panel overview-card" aria-label="换电电池包">
           <h2>
-            换电电池包<b>—</b>
+            换电电池包<span className="source-unconnected">未接入</span>
           </h2>
-          <div className="overview-tiles grid2 compact" title="待接入换电数据源">
+          <p className="overview-note overview-swap-source" id="swap-pack-source">
+            电池包总数和状态由运营商换电系统提供，当前接口未接入。
+          </p>
+          <div className="overview-tiles grid2 compact" aria-describedby="swap-pack-source">
             {["空闲可用", "充电中", "离线", "已换取", "待充电", "换电中"].map((name) => (
               <article key={name} className="tile-center">
                 <strong>—</strong>
@@ -337,7 +340,9 @@ export function RegulatorOverview({
             series={[{ name: "充电量", values: operation.values }]}
             unit="度"
           />
-          <p className="overview-note">换电单数待接入换电数据源后显示。</p>
+          <p className="overview-note">
+            换电单数 <span className="source-unconnected">未接入</span>
+          </p>
         </section>
       </div>
     </div>
@@ -387,12 +392,12 @@ export function StationSummary() {
             ["充电站（个）", count(types("charging"))],
             ["充电桩总功率（kW）", kw(report?.charging_equipment_power_kw)],
             ["换电站（个）", count(types("swapping"))],
-            ["电池柜（个）", "—"],
-            ["电池包（个）", "—"],
+            ["电池柜（个）", null],
+            ["电池包（个）", null],
           ].map(([name, value]) => (
             <article key={name}>
               <span>{name}</span>
-              <strong>{value}</strong>
+              {value === null ? <span className="source-unconnected">未接入</span> : <strong>{value}</strong>}
             </article>
           ))}
         </div>

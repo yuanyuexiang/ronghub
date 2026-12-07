@@ -12,6 +12,7 @@ import "./patterns.css";
 import "./operator-registration.css";
 import "./operator-workbench.css";
 import "./pages.css";
+import "./auth-layout.css";
 import { DialogFocus } from "../components/ui/dialog-focus";
 export const metadata: Metadata = { title: "福州市充电监管平台" };
 export default function Layout({

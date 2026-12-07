@@ -1,5 +1,6 @@
 "use client";
 import { Pager, QueryBar, Stars } from "./list-kit";
+import { RatingStationField, type RatingStationFilter } from "./rating-station-filter";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -56,10 +57,12 @@ export function RatingPublications({
   layout?: "cards" | "table";
   testIdPrefix?: string;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState<RatingStationFilter>({ q: "" });
   const [state, setState] = useState("");
   const [stars, setStars] = useState("");
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<{
+    q: string; result_state: string; stars: string; station_type: string; station_id?: number;
+  }>({
     q: "",
     result_state: "",
     stars: "",
@@ -119,10 +122,16 @@ export function RatingPublications({
         searchLabel="查询公示"
         onSearch={() => {
           setPage(1);
-          setFilters({ ...filters, q: query, result_state: state, stars });
+          setFilters({
+            ...filters,
+            q: query.stationId ? "" : query.q.trim(),
+            station_id: query.stationId,
+            result_state: state,
+            stars,
+          });
         }}
         onReset={() => {
-          setQuery("");
+          setQuery({ q: "" });
           setState("");
           setStars("");
           setPage(1);
@@ -159,16 +168,12 @@ export function RatingPublications({
           </>
         }
       >
-        <label>
-          场站名称
-          <input
-            aria-label="公示场站企业"
-            placeholder="输入联想"
-            value={query}
-            maxLength={100}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        <RatingStationField
+          ariaLabel="公示场站企业"
+          view="publications"
+          value={query}
+          onChange={setQuery}
+        />
         <label>
           评星状态
           <select aria-label="公示结果状态" value={state} onChange={(e) => setState(e.target.value)}>

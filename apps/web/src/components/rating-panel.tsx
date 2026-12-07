@@ -1023,6 +1023,7 @@ export function RatingPanel({
         </div>
         {view === "results" && role !== "operator" && (
           <RatingStationResults
+            initialStation={initialStation}
             role={role}
             revision={publicationRevision}
             onOpen={open}

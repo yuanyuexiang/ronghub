@@ -67,7 +67,7 @@ def publications(
             RatingApplication,
             user,
         )
-        .where(RatingApplication.status.in_(["published", "delisted", "submitted", "reviewed"]))
+        .where(RatingApplication.status.in_(rating_results.PUBLICATION_STATUSES))
         .subquery()
     )
     a = aliased(RatingApplication)

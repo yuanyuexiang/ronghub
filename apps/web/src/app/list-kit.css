@@ -555,6 +555,21 @@
     white-space: nowrap;
   }
 
+  .source-unconnected,
+  .regulator-overview .overview-tiles article > .source-unconnected {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+
   /* 运营总览 (components/regulator-overview.tsx) */
   .regulator-overview {
     display: grid;
@@ -669,6 +684,9 @@
     margin: 6px 0 0;
     color: var(--color-ink-500);
     font-size: var(--text-caption);
+  }
+  .regulator-overview .overview-swap-source {
+    margin: 0 0 var(--space-3);
   }
   :where(.workspace main.content) .regulator-overview .overview-filters {
     padding: 0;
@@ -817,10 +835,76 @@
   :where(.workspace main.content) .rating-process-table {
     margin: 0 var(--panel-content-inset, 24px);
   }
-  :where(.workspace main.content) .rating-process-station > th[scope="rowgroup"] {
-    padding-block: 8px;
-    border-top: 1px solid var(--civic-border, var(--color-border));
-    background: var(--color-surface-subtle);
+  .rating-station-field {
+    position: relative;
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .query-fields > .rating-station-field {
+    flex: 1 1 240px;
+    max-width: 340px;
+  }
+  .rating-station-field > label {
+    color: var(--color-ink-600);
+    font-size: var(--text-dense);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-dense);
+  }
+  .rating-station-field > input {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  .rating-station-suggestions {
+    position: absolute;
+    inset: calc(100% + var(--space-1)) 0 auto;
+    z-index: 10;
+    overflow: auto;
+    max-height: 320px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-2);
+  }
+  .rating-station-suggestions > ul {
+    list-style: none;
+    margin: 0;
+    padding: var(--space-1);
+  }
+  .rating-station-suggestions > ul:empty {
+    padding: 0;
+  }
+  .rating-station-suggestions li {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .rating-station-suggestions li:is(:hover, [aria-selected="true"]) {
+    background: var(--color-primary-50);
+  }
+  .rating-station-suggestions :is(p, small) {
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+  }
+  .rating-station-suggestions p {
+    margin: 0;
+    padding: var(--space-3);
+  }
+  .rating-process-context {
+    margin: 0 var(--panel-content-inset, 24px) var(--space-3);
+    font-size: var(--text-body);
+  }
+  .rating-process-table .rating-process-time {
+    font-variant-numeric: tabular-nums;
+  }
+  .rating-process-table .record-list-key {
+    min-width: 152px;
+    max-width: 240px;
+    white-space: normal;
   }
   :where(.workspace main.content) .rating-loading {
     margin: 16px var(--panel-content-inset, 24px);

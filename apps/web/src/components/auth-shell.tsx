@@ -125,17 +125,19 @@ export function AuthIntro({
           <small>{content.subtitle}</small>
         </span>
       </Link>
-      <Title className="intro-title">
-        {content.title[0]}
-        <br />
-        {content.title[1]}
-      </Title>
-      <p className="intro-description">{content.description}</p>
-      <ul className="intro-tags" aria-label="业务范围">
-        {content.tags.map((tag) => (
-          <li key={tag}>{tag}</li>
-        ))}
-      </ul>
+      <div className="intro-copy">
+        <Title className="intro-title">
+          {content.title[0]}
+          <br />
+          {content.title[1]}
+        </Title>
+        <p className="intro-description">{content.description}</p>
+        <ul className="intro-tags" aria-label="业务范围">
+          {content.tags.map((tag) => (
+            <li key={tag}>{tag}</li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

@@ -8,6 +8,8 @@ from sqlalchemy.orm import load_only
 
 from app.models import Operator, RatingAction, RatingApplication, Station, User, now
 
+PUBLICATION_STATUSES = ("published", "delisted", "submitted", "reviewed")
+
 
 def local_day(at: datetime | None = None):
     return (at or now()).astimezone(ZoneInfo("Asia/Shanghai")).date()
