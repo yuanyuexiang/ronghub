@@ -33,6 +33,7 @@ def initialize(path, project="ronghub-stack", port=3080):
         "HTTP_PORT": str(port),
         "PUBLIC_ORIGIN": f"http://127.0.0.1:{port}",
         "DEMO_MODE": "true",
+        "LOGIN_THROTTLE_WINDOW_SECONDS": "30",
         "SMS_MODE": "demo",
         "OWNER_DB_PASSWORD": secrets.token_urlsafe(32),
         "APP_DB_PASSWORD": secrets.token_urlsafe(32),

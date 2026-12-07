@@ -1,9 +1,13 @@
 import secrets
+from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.config import settings
+from app import security
+from app.config import Settings, settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import User
@@ -38,12 +42,68 @@ def test_login_limit_origin_and_disabled_session(accounts):
                 == 401
             )
         r = c.post("/api/v1/auth/login", json={"username": names[0], "password": password})
-        assert r.status_code == 429 and r.headers["Retry-After"] == "900"
+        assert r.status_code == 429
+        assert 0 < int(r.headers["Retry-After"]) <= 900
     with client() as c:
         login(c, names[1], password)
         with SessionLocal.begin() as db:
             db.scalar(select(User).where(User.username == names[1])).enabled = False
         assert c.get("/api/v1/auth/me").status_code == 401
+
+
+def test_local_login_window_replaces_previous_lock_and_reports_remaining_time(
+    accounts, monkeypatch
+):
+    names, password, _ = accounts
+    username = names[0]
+    stamp = security.now()
+    monkeypatch.setattr(security, "now", lambda: stamp)
+    monkeypatch.setattr(settings, "login_throttle_window_seconds", 900)
+
+    local = Settings(
+        database_url="postgresql://unused",
+        demo_mode=True,
+        login_throttle_window_seconds=30,
+        allowed_origins=["http://127.0.0.1:3080"],
+        _env_file=None,
+    )
+    with client() as c:
+
+        def attempt(candidate):
+            return c.post("/api/v1/auth/login", json={"username": username, "password": candidate})
+
+        for _ in range(5):
+            assert attempt("wrong").status_code == 401
+        assert attempt(password).headers["Retry-After"] == "900"
+
+        monkeypatch.setattr(
+            settings, "login_throttle_window_seconds", local.login_throttle_window_seconds
+        )
+        for _ in range(5):
+            assert attempt("wrong").status_code == 401
+        response = attempt(password)
+        assert response.status_code == 429
+        assert response.headers["Retry-After"] == "30"
+        assert "30秒" in response.json()["detail"]
+        stamp += timedelta(seconds=12)
+        assert attempt(password).headers["Retry-After"] == "18"
+        stamp += timedelta(seconds=18)
+        assert attempt(password).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("demo_mode", "allowed_origins"),
+    [(False, ["http://127.0.0.1:3080"]), (True, ["https://example.com"])],
+)
+def test_short_login_window_is_only_available_to_loopback_demos(demo_mode, allowed_origins):
+    with pytest.raises(ValidationError, match="loopback-only demo"):
+        Settings(
+            database_url="postgresql://unused",
+            demo_mode=demo_mode,
+            login_throttle_window_seconds=30,
+            allowed_origins=allowed_origins,
+            _env_file=None,
+        )
 
 
 def test_material_upload_access_and_frozen_submission(accounts, tmp_path, monkeypatch):
