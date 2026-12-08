@@ -36,18 +36,19 @@ export function SyncPanel({ csrf }: { csrf: string }) {
     [oid, setOid] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const customerSources = options?.customer_sources ?? {};
   const customerSource = options?.customer_source;
+  const customerInterface = options?.customer_interface;
   const source =
-    (preferredSource && preferredSource === customerSource) ||
+    (preferredSource && preferredSource in customerSources) ||
     (preferredSource === "demo" && options?.demo_enabled)
       ? preferredSource
-      : options?.demo_enabled
-        ? "demo"
-        : customerSource;
+      : (customerSource ?? (options?.demo_enabled ? "demo" : null));
   const operators =
-    options?.items.filter(
-      (operator) =>
-        source === "demo" || operator.id === options.customer_operator_id,
+    options?.items.filter((operator) =>
+      source === "demo"
+        ? !options.demo_excluded_operator_ids.includes(operator.id)
+        : source !== null && operator.id === customerSources[source],
     ) ?? [];
   const selectedOperator =
     operators.find((operator) => String(operator.id) === oid)?.id ??
@@ -199,15 +200,29 @@ export function SyncPanel({ csrf }: { csrf: string }) {
         <div className="search">
           {canWrite && (source || pending) && (
             <>
-              {options?.demo_enabled && customerSource && (
+              {Object.keys(customerSources).length +
+                Number(options?.demo_enabled ?? false) >
+                1 && (
                 <select
                   aria-label="同步数据源"
                   disabled={busy || !!pending}
                   value={source ?? ""}
                   onChange={(e) => setPreferredSource(e.target.value)}
                 >
-                  <option value="demo">模拟数据</option>
-                  <option value={customerSource}>客户接口</option>
+                  {options?.demo_enabled && (
+                    <option value="demo">模拟数据</option>
+                  )}
+                  {Object.entries(customerSources).map(
+                    ([sourceId, operatorId]) => (
+                      <option key={sourceId} value={sourceId}>
+                        {Object.keys(customerSources).length === 1
+                          ? "客户接口"
+                          : (options?.items.find(
+                              (operator) => operator.id === operatorId,
+                            )?.name ?? "客户接口")}
+                      </option>
+                    ),
+                  )}
                 </select>
               )}
               <select
@@ -239,6 +254,39 @@ export function SyncPanel({ csrf }: { csrf: string }) {
           <button onClick={load}>刷新</button>
         </div>
       </div>
+      {customerInterface && (
+        <section
+          className="sync-request-receipt sync-interface"
+          aria-labelledby="sync-interface-title"
+        >
+          <h3 id="sync-interface-title">客户接口配置</h3>
+          <dl>
+            <div>
+              <dt>本平台运营商</dt>
+              <dd>{customerInterface.operator_name}</dd>
+            </div>
+            <div>
+              <dt>调用方编号</dt>
+              <dd>{customerInterface.client_operator_id}</dd>
+            </div>
+            <div>
+              <dt>上游数据归属编号</dt>
+              <dd>{customerInterface.upstream_operator_id}</dd>
+            </div>
+            <div>
+              <dt>服务地址（主机）</dt>
+              <dd>{customerInterface.service_origin}</dd>
+            </div>
+            <div>
+              <dt>同步区县</dt>
+              <dd>{customerInterface.authorized_districts.join("、")}</dd>
+            </div>
+          </dl>
+          <p className="muted">
+            此处展示现有试点的绑定信息。新申请请在「接口接入审核」办理。
+          </p>
+        </section>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}

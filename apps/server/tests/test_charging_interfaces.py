@@ -1,0 +1,179 @@
+import secrets
+from contextlib import ExitStack
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import delete, select
+
+from app.config import ChargingEndpoint, settings
+from app.customer_charging import StationPull
+from app.db import SessionLocal
+from app.main import app
+from app.models import ChargingInterface, Station, SyncTask
+from app.sync import claim, execute
+
+
+def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch):
+    names, password, station_ids = accounts
+    staff_names, _ = staff
+    tag = secrets.token_hex(5)
+    address = "https://charging.example.test/private-path"
+    monkeypatch.setattr(settings, "charging_integration", None)
+    monkeypatch.setattr(
+        settings, "charging_interface_key", SecretStr(Fernet.generate_key().decode())
+    )
+    monkeypatch.setattr(
+        settings,
+        "charging_interface_endpoints",
+        {tag: ChargingEndpoint(base_url=address, area_codes={"350102": "鼓楼区"})},
+    )
+    with SessionLocal() as db:
+        operator_id, other_id = [db.get(Station, sid).operator_id for sid in station_ids]
+
+    source = f"customer-{tag}-UPSTRM001"
+    external_id = tag + "-station"
+    record = {
+        "external_id": external_id,
+        "name": "对接测试场站",
+        "district": "鼓楼区",
+        "address": "联调样本",
+        "power_kw": "120",
+        "equipment": [],
+    }
+    batch = StationPull([record], excluded=0, invalid=0)
+    monkeypatch.setattr("app.sync.pull_stations", lambda *_args: batch)
+    endpoint = "/api/v1/charging-interfaces"
+    own = endpoint + "/me"
+    submission = {
+        "version": 0,
+        "base_url": address,
+        "client_operator_id": "CLIENT001",
+        "upstream_operator_id": "UPSTRM001",
+        "contact_name": "联调人员",
+        "contact_phone": "0591-00000000",
+        "operator_secret": "example-test-secret",
+        "sig_secret": "example-signature-secret",
+        "data_secret": "0123456789ABCDEF",
+        "data_iv": "FEDCBA9876543210",
+    }
+
+    def run_sync(purpose):
+        with SessionLocal() as db:
+            task_id = db.scalar(
+                select(SyncTask.id)
+                .where(SyncTask.source == source, SyncTask.purpose == purpose)
+                .order_by(SyncTask.id.desc())
+                .limit(1)
+            )
+        assert task_id is not None
+        assert execute(claim(task_id))
+
+    def inbox(client, kind):
+        response = client.get("/api/v1/inbox", params={"kind": kind})
+        assert response.status_code == 200, response.text
+        return [item for item in response.json()["items"] if item["target"] == "charging_interface"]
+
+    try:
+        with ExitStack() as stack:
+            clients = []
+            for index, username in enumerate([*names, *staff_names]):
+                client = stack.enter_context(
+                    TestClient(app, client=(f"interface-{tag}-{index}", 1))
+                )
+                login = client.post(
+                    "/api/v1/auth/login", json={"username": username, "password": password}
+                )
+                assert login.status_code == 200, login.text
+                client.headers["x-csrf-token"] = login.json()["csrf_token"]
+                clients.append(client)
+            operator, other, regulator, association = clients
+            company = operator.get(own).json()
+            assert company["submission_enabled"] and company["interface"] is None
+            assert company["operator_name"] == operator.get(
+                f"/api/v1/stations/{station_ids[0]}"
+            ).json()["operator_name"]
+            assert other.get(own).json()["operator_name"] != company["operator_name"]
+
+            def review(action, version, note="", target=operator_id):
+                return regulator.post(
+                    f"{endpoint}/{target}/review",
+                    json={"action": action, "version": version, "note": note},
+                )
+
+            invalid = operator.post(own, json={**submission, "data_iv": "invalid-private-iv"})
+            assert invalid.status_code == 422
+            assert "invalid-private-iv" not in invalid.text
+            response = operator.post(own, json={**submission, "base_url": address + "-other"})
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == "pending"
+            assert review("verify", 1).status_code == 409
+            assert review("reject", 1, "请核对服务地址").json()["version"] == 2
+
+            response = operator.post(own, json={**submission, "version": 2})
+            assert response.status_code == 200, response.text
+            assert response.json()["destination_ready"]
+            assert (
+                "example-test-secret" not in response.text and "private-path" not in response.text
+            )
+            with SessionLocal() as db:
+                sealed = db.get(ChargingInterface, operator_id).sealed_config
+                assert all(
+                    value not in sealed for value in (address, submission["operator_secret"])
+                )
+            assert other.get(own).json()["interface"] is None
+            assert (
+                operator.get(endpoint).status_code == association.get(endpoint).status_code == 403
+            )
+            assert (
+                operator.post(
+                    f"{endpoint}/{operator_id}/review", json={"action": "verify", "version": 3}
+                ).status_code
+                == 403
+            )
+            assert any(item["record_id"] == operator_id for item in inbox(regulator, "tasks"))
+            assert review("approve", 3).status_code == 409
+
+            assert review("verify", 3).status_code == 200
+            run_sync("verify")
+            with SessionLocal() as db:
+                assert db.scalar(select(Station.id).where(Station.source == source)) is None
+            result = regulator.get(endpoint)
+            assert result.status_code == 200, result.text
+            row = next(
+                item for item in result.json()["items"] if item["operator_id"] == operator_id
+            )
+            assert row["review_ready"] and row["verified_stations"] == 1
+
+            approved = review("approve", 3)
+            assert approved.status_code == 200, approved.text
+            assert approved.json()["status"] == "approved"
+            assert all(item["record_id"] != operator_id for item in inbox(regulator, "tasks"))
+            assert any(item["title"] == "接口接入已启用" for item in inbox(operator, "messages"))
+            assert not inbox(other, "messages")
+            run_sync("inventory")
+            with SessionLocal() as db:
+                station = db.scalar(select(Station).where(Station.source == source))
+                assert station.operator_id == operator_id and station.status == "pending"
+            overview = operator.get("/api/v1/dashboard/operator-overview").json()
+            assert overview["customer_inventory"]["stations"] == 1
+
+            assert other.post(own, json=submission).status_code == 200
+            response = review("verify", 1, target=other_id)
+            assert response.status_code == 409 and "归属" in response.text
+            assert review("pause", 3, "暂停测试").status_code == 409
+            assert review("pause", 4, "暂停测试").json()["status"] == "paused"
+            response = regulator.post(
+                "/api/v1/sync/tasks",
+                json={"operator_id": operator_id, "source": source, "request_key": tag},
+            )
+            assert response.status_code == 409
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(Station).where(Station.source == source))
+            db.execute(delete(SyncTask).where(SyncTask.source == source))
+            db.execute(
+                delete(ChargingInterface).where(
+                    ChargingInterface.operator_id.in_([operator_id, other_id])
+                )
+            )

@@ -7,8 +7,9 @@ from hmac import digest
 import httpx
 import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from pydantic import ValidationError
 
-from app.config import ChargingIntegration
+from app.config import ChargingIntegration, Settings
 from app.customer_charging import ChargingClient, ChargingSyncError, pull_stations
 
 KEY = b"0123456789ABCDEF"
@@ -29,6 +30,38 @@ def configuration():
         data_iv=IV.decode(),
         page_size=2,
     )
+
+
+def test_customer_http_requires_explicit_opt_in():
+    config = configuration().model_dump()
+    config["base_url"] = "http://charging.example.test/api"
+    with pytest.raises(ValidationError, match="requires an HTTPS base URL"):
+        ChargingIntegration.model_validate(config)
+
+
+@pytest.mark.parametrize(
+    ("demo_mode", "allowed_origins", "allowed"),
+    [
+        (True, ["http://127.0.0.1:3080"], True),
+        (False, ["http://127.0.0.1:3080"], False),
+        (True, ["https://ronghub.example.test"], False),
+    ],
+)
+def test_customer_http_opt_in_is_loopback_demo_only(demo_mode, allowed_origins, allowed):
+    config = configuration().model_dump()
+    config.update(base_url="http://charging.example.test/api", allow_http_for_local_demo=True)
+    values = {
+        "database_url": "postgresql+psycopg://localhost/test",
+        "demo_mode": demo_mode,
+        "sms_mode": "disabled",
+        "allowed_origins": allowed_origins,
+        "charging_integration": config,
+    }
+    if allowed:
+        assert Settings(_env_file=None, **values).charging_integration.base_url == config["base_url"]
+    else:
+        with pytest.raises(ValidationError, match="requires a loopback-only demo"):
+            Settings(_env_file=None, **values)
 
 
 def signature(message):
@@ -102,7 +135,7 @@ def test_customer_signed_requests_refresh_token_and_filter_by_binding():
         payload = json.loads(plaintext[: -plaintext[-1]])
         method = request.url.path.split("/")[-1]
         calls.append(method)
-        if method == "query_token_info":
+        if method == "query_token":
             assert "authorization" not in request.headers
             assert payload == {"OperatorID": "CLIENT001", "OperatorSecret": "registration-test"}
             return response(
@@ -132,9 +165,9 @@ def test_customer_signed_requests_refresh_token_and_filter_by_binding():
             config, ChargingClient(config, http), datetime(2026, 12, 8, tzinfo=UTC)
         )
     assert calls == [
-        "query_token_info",
+        "query_token",
         "query_stations_info",
-        "query_token_info",
+        "query_token",
         "query_stations_info",
         "query_stations_info",
     ]
@@ -144,6 +177,25 @@ def test_customer_signed_requests_refresh_token_and_filter_by_binding():
     assert normalized["site_state"] == "normal"
     assert "parking_spaces" not in normalized
     assert normalized["equipment"][0]["connectors"][0]["status"] == "unknown"
+
+
+def test_customer_station_query_reports_company_authorization_failure():
+    class UnauthorizedStationQuery:
+        def query(self, endpoint, payload):
+            assert endpoint == "query_stations_info"
+            return {
+                "SuccStat": 1,
+                "FailReason": 0,
+                "FailReasonMsg": "企业未授权",
+                "PageNo": 0,
+                "PageCount": 0,
+                "ItemSize": 0,
+            }
+
+    with pytest.raises(ChargingSyncError, match="企业未授权") as raised:
+        pull_stations(configuration(), UnauthorizedStationQuery(), None)
+    assert raised.value.code == "station_access"
+    assert not raised.value.retryable
 
 
 @pytest.mark.parametrize("duplicate", [True, False])

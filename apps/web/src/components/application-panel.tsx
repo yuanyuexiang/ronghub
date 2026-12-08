@@ -5,8 +5,10 @@ import { useBusinessView, useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
   ApplicationEvidencePanel,
+  sourceLabel,
   type ApplicationReviewState,
 } from "./application-evidence-panel";
+import { stationTypes } from "./station-map-types";
 import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
@@ -105,26 +107,48 @@ const actions: Record<string, string> = {
   approve: "审核通过",
   reject: "审核驳回",
 };
+const emptyDraftFields = { contactName: "", contactPhone: "", note: "", address: "" };
+
+function ApplicationFacts({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="application-form-facts">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value || "未提供"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function ApplicationPanel({
   role,
+  username,
   csrf,
   registerLeaveGuard,
   initialStation,
   onBackToAccess,
   onOpenStation,
+  onOpenInterface,
 }: {
   role: string;
+  username: string;
   csrf: string;
   registerLeaveGuard?: (guard: (() => boolean) | null) => void;
   initialStation?: StationEntry;
   onBackToAccess: () => void;
   onOpenStation: (id: number, opener: HTMLButtonElement) => void;
+  onOpenInterface?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [focusedStationName, setFocusedStationName] = useState(
     initialStation?.name ?? "",
   );
   const [draftStation, setDraftStation] = useState<StationEntry>();
+  const [draftFields, setDraftFields] = useState(emptyDraftFields);
+  const [stationProfile, setStationProfile] = useState<ApiSchemas["StationDetail"] | null>(null);
+  const [stationProfileError, setStationProfileError] = useState("");
   const [focusMaterial, setFocusMaterial] = useState(false);
   // The list's 提交审核 opens the detail at its submission check (prototype VX2WaA7Ljjn).
   const [focusSubmit, setFocusSubmit] = useState(false);
@@ -169,7 +193,25 @@ export function ApplicationPanel({
     [comment, setComment] = useState("");
   const [editorDirty, setEditorDirty] = useState(false);
   const [leaveRequested, setLeaveRequested] = useState(false);
-  const hasUnsaved = editorDirty || !!comment.trim();
+  const createDirty = creating && Object.values(draftFields).some((value) => value.trim());
+  const hasUnsaved = editorDirty || !!comment.trim() || createDirty;
+  useEffect(() => {
+    if (!creating || !sid || !canSource) return;
+    const controller = new AbortController();
+    setStationProfileError("");
+    typedApi.GET("/api/v1/stations/{station_id}", {
+      cache: "no-store",
+      signal: controller.signal,
+      params: { path: { station_id: Number(sid) } },
+    }).then(({ data, error }) => {
+      if (controller.signal.aborted) return;
+      if (data) setStationProfile(data);
+      else setStationProfileError(apiError(error, "场站资料读取失败"));
+    }).catch(() => {
+      if (!controller.signal.aborted) setStationProfileError("场站资料读取失败");
+    });
+    return () => controller.abort();
+  }, [creating, sid, canSource]);
   useEffect(() => {
     if (!hasUnsaved) setLeaveRequested(false);
   }, [hasUnsaved]);
@@ -289,7 +331,7 @@ export function ApplicationPanel({
             ["draft", "submitted", "rejected"].includes(row.status),
           );
           if (active) void open(active.id);
-          else startDraft(initialStation);
+          else if (canCreate) startDraft(initialStation);
         }
       }
     } catch (error) {
@@ -318,13 +360,23 @@ export function ApplicationPanel({
   }
   function startDraft(station?: StationEntry) {
     setDraftStation(station);
+    setDraftFields(emptyDraftFields);
+    setStationProfile(null);
+    setStationProfileError("");
     setSid(station ? String(station.id) : "");
     setKind(station?.kind || query.kind || "access");
     setError("");
     setCreating(true);
   }
-  async function create() {
+  async function create(uploadMaterials = false) {
     if (busy || materialBusy || editorBusy || !sid) return;
+    const { contactName, contactPhone, address, note } = draftFields;
+    const name = contactName.trim();
+    const phone = contactPhone.trim();
+    if (Boolean(name) !== Boolean(phone)) {
+      setError("申请联系人和联系方式需同时填写");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -333,14 +385,18 @@ export function ApplicationPanel({
         body: {
           station_id: Number(sid),
           kind,
-          payload: {},
+          payload: {
+            ...(name && phone ? { contact: { name, phone } } : {}),
+            ...(note.trim() ? { note: note.trim() } : {}),
+            ...(kind === "change" && address.trim() ? { address: address.trim() } : {}),
+          },
         },
       });
       if (!data) throw new Error(apiError(error, "创建申请失败"));
       setDraft(initialQuery);
       setQuery({ ...initialQuery });
       setSid("");
-      const opened = await open(data.id);
+      const opened = await open(data.id, uploadMaterials);
       setCreating(false);
       if (!opened) {
         setError(
@@ -424,6 +480,17 @@ export function ApplicationPanel({
     }
   }
   const renderedDetailSequence = detailSequence.current;
+  const canSubmitDetail =
+    operatorIntake && canSubmit && (detail?.status === "draft" || detail?.status === "rejected");
+  const canWithdrawDetail =
+    operatorIntake && canWithdraw &&
+    (detail?.status === "draft" || detail?.status === "submitted" || detail?.status === "rejected");
+  const history = detail?.history?.slice().reverse() ?? [];
+  const applicationNote = text(detail?.payload.note, "无申请说明");
+  const proposedName = detail?.kind === "change" ? text(detail.payload.name, "") : "";
+  const proposedAddress = detail?.kind === "change" ? text(detail.payload.address, "") : "";
+  const sourceStation = stationProfile && String(stationProfile.id) === sid ? stationProfile : null;
+  const facilities = sourceStation?.facilities;
   useEffect(
     () => () => {
       ++detailSequence.current;
@@ -475,55 +542,148 @@ export function ApplicationPanel({
                     ? "新增竣工验收申请"
                     : "新增接入申请"}
               </h2>
-              <button
-                type="button"
-                className="outline"
-                disabled={busy}
-                onClick={() => {
-                  setCreating(false);
-                  setError("");
-                }}
-              >
-                返回申请列表
-              </button>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    if (createDirty && !window.confirm("申请表尚未保存，是否返回列表？")) return;
+                    setCreating(false);
+                    setError("");
+                  }}
+                >
+                  返回申请列表
+                </button>
+                <button type="submit" form="station-application-form" className="primary" disabled={busy || !sid}>
+                  {busy ? "保存中…" : "暂存草稿"}
+                </button>
+              </div>
             </div>
             <form
-              className="business-form"
+              id="station-application-form"
+              className="station-application-form"
               onSubmit={(event) => {
                 event.preventDefault();
                 void create();
               }}
             >
-              <StationPicker
-                label="申请场站"
-                value={sid}
-                onChange={setSid}
-                initialOption={draftStation}
-              />
-              <label>
-                申请类型
-                <select
-                  aria-label="申请类型"
-                  value={kind}
-                  onChange={(event) => setKind(event.target.value)}
-                  disabled={busy}
-                >
-                  {Object.entries(kinds).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="primary" disabled={busy || !sid}>
-                新建草稿
-              </button>
+              <section className="application-form-section">
+                <h3>申请信息</h3>
+                <label className="application-form-control">
+                  申请类型
+                  <select
+                    value={kind}
+                    onChange={(event) => setKind(event.target.value)}
+                    disabled={busy}
+                  >
+                    {Object.entries(kinds).map(([key, label]) => (
+                      <option key={key} value={key}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                <ApplicationFacts rows={[
+                  ["提交人", username],
+                  ["提交时间", "待提交"],
+                  ["审核状态", "未提交"],
+                ]} />
+              </section>
+              <section className="application-form-section">
+                <h3>场站信息</h3>
+                <div className="application-form-control">
+                  <StationPicker
+                    label="申请场站"
+                    value={sid}
+                    onChange={setSid}
+                    initialOption={draftStation}
+                    hideSearchWhenAllLoaded
+                  />
+                </div>
+                {stationProfileError && <p role="status" className="muted">{stationProfileError}</p>}
+                {sid && !sourceStation && !stationProfileError && canSource && <p role="status" className="muted">正在读取场站资料…</p>}
+                <ApplicationFacts rows={[
+                  ["场站名称", sourceStation?.name ?? ""],
+                  ["场站地址", sourceStation?.address ?? ""],
+                  ["运营商名称", sourceStation?.operator_name ?? ""],
+                  ["场站种类", sourceStation ? stationTypes[sourceStation.station_type] ?? sourceStation.station_type : ""],
+                  ["场站类型", sourceLabel(sourceStation?.usage_type)],
+                  ["建设场所", sourceLabel(sourceStation?.construction_site)],
+                  ["车位数量", facilities?.parking_spaces == null ? "" : String(facilities.parking_spaces)],
+                ]} />
+                {kind === "change" && (
+                  <label className="application-form-control">
+                    拟变更地址
+                    <input
+                      maxLength={255}
+                      value={draftFields.address}
+                      disabled={busy}
+                      onChange={(event) => setDraftFields({ ...draftFields, address: event.target.value })}
+                    />
+                  </label>
+                )}
+              </section>
+              <section className="application-form-section">
+                <h3>联系信息</h3>
+                <div className="application-form-fields">
+                  <label>
+                    联系人
+                    <input
+                      value={draftFields.contactName}
+                      maxLength={100}
+                      disabled={busy}
+                      onChange={(event) => setDraftFields({ ...draftFields, contactName: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    联系方式
+                    <input
+                      type="tel"
+                      value={draftFields.contactPhone}
+                      maxLength={80}
+                      disabled={busy}
+                      onChange={(event) => setDraftFields({ ...draftFields, contactPhone: event.target.value })}
+                    />
+                  </label>
+                  <label className="application-form-wide">
+                    申请说明（选填）
+                    <textarea
+                      value={draftFields.note}
+                      maxLength={2000}
+                      rows={2}
+                      disabled={busy}
+                      onChange={(event) => setDraftFields({ ...draftFields, note: event.target.value })}
+                    />
+                  </label>
+                </div>
+              </section>
+              <section className="application-form-section">
+                <h3>供电信息</h3>
+                <ApplicationFacts rows={[
+                  ["是否独立报装", facilities?.independent_connection == null ? "" : facilities.independent_connection ? "是" : "否"],
+                  ["报装电源容量", facilities?.supply_capacity == null ? "" : `${facilities.supply_capacity} ${facilities.supply_capacity_unit === "unknown" ? "（单位未提供）" : facilities.supply_capacity_unit}`],
+                  ["站点额定总功率", sourceStation ? `${sourceStation.power_kw} kW` : ""],
+                  ["供电类型", sourceLabel(facilities?.supply_type)],
+                  ["电费类型", sourceLabel(facilities?.electricity_tariff)],
+                ]} />
+              </section>
+              <section className="application-form-section">
+                <h3>申请材料</h3>
+                <p className="muted">暂存草稿后可分类上传材料，核对后提交审核。</p>
+                {canMaterials && (
+                  <div>
+                    <button
+                      type="button"
+                      className="outline"
+                      disabled={busy || !sid}
+                      onClick={() => void create(true)}
+                    >
+                      暂存并上传材料
+                    </button>
+                  </div>
+                )}
+              </section>
+              {error && <p className="error" role="alert">{error}</p>}
             </form>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
           </div>
         )}
         {progressOnly && !detail && !creating && (
@@ -817,6 +977,11 @@ export function ApplicationPanel({
                   新增接入申请
                 </button>
               )}
+              {onOpenInterface && (
+                <button type="button" className="outline" onClick={onOpenInterface}>
+                  接口配置
+                </button>
+              )}
               {canExport && !listLoading && !error && (
                 <a className="primary export-link" href={applicationExportUrl(query)}>
                   导出申请清单
@@ -1102,7 +1267,7 @@ export function ApplicationPanel({
         )}
         {detail && role === "operator" && (
           <div
-            className="application-detail record-detail"
+            className="record-detail operator-application-detail"
             role="region"
             aria-label="申请详情工作区"
           >
@@ -1127,7 +1292,14 @@ export function ApplicationPanel({
                 </button>
               </div>
             )}
-            <div className="record-backline">
+            <div className="panel-title application-detail-heading">
+              <div className="application-detail-identity">
+                <h2>APP-{detail.id} · {kinds[detail.kind]}</h2>
+                <em className={detail.status === "approved" ? "green" : detail.status === "rejected" ? "red" : detail.status === "withdrawn" ? "muted" : "amber"}>
+                  {operatorStatuses[detail.status]}
+                </em>
+                <span className="muted">记录版本 {detail.version}</span>
+              </div>
               <button
                 className="outline"
                 disabled={busy || materialBusy || editorBusy}
@@ -1135,38 +1307,7 @@ export function ApplicationPanel({
               >
                 ← 返回申请列表
               </button>
-              <span>场站申请 / 申请详情</span>
             </div>
-            <div className="panel-title">
-              <div>
-                <h2>
-                  APP-{detail.id} · {kinds[detail.kind]}
-                </h2>
-                <p>
-                  {statuses[detail.status]} · 记录版本 {detail.version}
-                </p>
-              </div>
-              <button
-                className="outline"
-                disabled={busy || materialBusy || editorBusy}
-                onClick={requestClose}
-              >
-                关闭详情
-              </button>
-            </div>
-            {progressOnly && (
-              <div className="progress-readonly-note">
-                <p>
-                  当前为进度查看，可核对申请资料和审核记录。需要补充或修改材料时，进入办理视图。
-                </p>
-                <button
-                  className="outline"
-                  onClick={() => setApplicationView("all")}
-                >
-                  前往接入申请办理
-                </button>
-              </div>
-            )}
             <dl className="record-summary-grid">
               <div>
                 <dt>申请场站</dt>
@@ -1181,10 +1322,70 @@ export function ApplicationPanel({
                 <dd>{submissionLabel(detail.last_submitted_at)}</dd>
               </div>
             </dl>
-            <div className="detail-grid application-review-layout">
+            <div className="application-review-layout">
+              {(canSubmitDetail || canWithdrawDetail || progressOnly) && (
+                <section className="application-review-card application-review-actions">
+                  <h3>当前操作</h3>
+                  {progressOnly ? (
+                    <button className="outline" onClick={() => setApplicationView("all")}>
+                      前往接入申请办理
+                    </button>
+                  ) : (
+                    <>
+                      <label className="application-review-comment">
+                        处理意见（选填）
+                        <textarea
+                          aria-label="处理意见"
+                          value={comment}
+                          onChange={(e) => setComment(e.target.value)}
+                          rows={2}
+                          maxLength={2000}
+                          placeholder={canSubmitDetail ? "填写本次办理说明" : "填写撤回原因"}
+                        />
+                      </label>
+                      {canSubmitDetail && editorDirty && (
+                        <p className="muted">请先保存申请信息，再提交审核。</p>
+                      )}
+                      <div className="action-row">
+                        {canSubmitDetail && (
+                          <button
+                            disabled={
+                              busy ||
+                              materialBusy ||
+                              editorBusy ||
+                              editorDirty ||
+                              (canSource &&
+                                (!review ||
+                                  review.applicationId !== detail.id ||
+                                  review.version !== detail.version ||
+                                  review.revision !== materialRevision ||
+                                  review.busy ||
+                                  !review.token))
+                            }
+                            id="application-submit"
+                            className="primary"
+                            onClick={() => act("submit")}
+                          >
+                            提交审核
+                          </button>
+                        )}
+                        {canWithdrawDetail && (
+                          <button
+                            disabled={busy || materialBusy || editorBusy}
+                            className="outline"
+                            onClick={() => act("withdraw")}
+                          >
+                            撤回申请
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </section>
+              )}
               <div className="application-review-content">
-                <h3 className="record-section-title">场站与送审资料</h3>
-                <div className="application-evidence-container">
+                <section className="application-review-card">
+                  <h3>场站与送审资料</h3>
                   <ApplicationEvidencePanel
                     key={`evidence-${detail.id}`}
                     applicationId={detail.id}
@@ -1193,7 +1394,7 @@ export function ApplicationPanel({
                     revision={materialRevision}
                     onReview={setReview}
                   />
-                </div>
+                </section>
                 {canEdit &&
                   !progressOnly &&
                   role === "operator" &&
@@ -1243,100 +1444,43 @@ export function ApplicationPanel({
                     applicationVersion={detail.version}
                   />
                 </div>
-                <section className="materials">
-                  <h3>提交内容</h3>
-                  <p>{text(detail.payload.note, "无申请说明")}</p>
-                  {detail.kind === "change" && (
-                    <p>
-                      {detail.payload.name ? (
-                        <>
-                          历史拟变更名称：{text(detail.payload.name, "未填写")}
-                          <br />
-                        </>
-                      ) : null}
-                      拟变更地址：{text(detail.payload.address, "未填写")}
-                    </p>
+                <section className="application-review-card application-note">
+                  <h3>本次申请说明</h3>
+                  <p>{applicationNote}</p>
+                  {(proposedName || proposedAddress) && (
+                    <dl className="application-form-facts">
+                      {proposedName && (
+                        <div>
+                          <dt>拟变更名称</dt>
+                          <dd>{proposedName}</dd>
+                        </div>
+                      )}
+                      {proposedAddress && (
+                        <div>
+                          <dt>拟变更地址</dt>
+                          <dd>{proposedAddress}</dd>
+                        </div>
+                      )}
+                    </dl>
                   )}
                 </section>
               </div>
-              <div className="application-review-actions" hidden={progressOnly}>
-                <h3>当前操作</h3>
-                <p className="muted">
-                  操作受角色、所属企业和记录状态共同约束。
-                </p>
-                {(canSubmit && ["draft", "rejected"].includes(detail.status)) ||
-                (canWithdraw &&
-                  ["draft", "submitted", "rejected"].includes(detail.status)) ? (
-                  <label>
-                    处理意见
-                    <textarea
-                      aria-label="处理意见"
-                      value={comment}
-                      onChange={(e) => setComment(e.target.value)}
-                      maxLength={2000}
-                      placeholder="可填写提交或撤回说明"
-                    />
-                  </label>
-                ) : (
-                  <p className="muted">
-                    当前记录无可执行操作，可查看材料和处理历史。
-                  </p>
-                )}
-                {editorDirty && (
-                  <p className="muted">
-                    申请信息有未保存修改，请先保存后提交。
-                  </p>
-                )}
-                <div className="action-row">
-                  {canSubmit &&
-                    role === "operator" &&
-                    ["draft", "rejected"].includes(detail.status) && (
-                      <button
-                        disabled={
-                          busy ||
-                          materialBusy ||
-                          editorBusy ||
-                          editorDirty ||
-                          (canSource &&
-                            (!review ||
-                              review.applicationId !== detail.id ||
-                              review.version !== detail.version ||
-                              review.revision !== materialRevision ||
-                              review.busy ||
-                              !review.token))
-                        }
-                        id="application-submit"
-                        className="outline"
-                        onClick={() => act("submit")}
-                      >
-                        提交审核
-                      </button>
-                    )}
-                  {canWithdraw &&
-                    role === "operator" &&
-                    ["draft", "submitted", "rejected"].includes(
-                      detail.status,
-                    ) && (
-                      <button
-                        disabled={busy || materialBusy || editorBusy}
-                        className="outline"
-                        onClick={() => act("withdraw")}
-                      >
-                        撤回申请
-                      </button>
-                    )}
-                </div>
+              <section className="application-review-card application-review-history">
                 <h3>处理记录</h3>
-                {detail.history?.map((h, i) => (
-                  <article className="timeline" key={i}>
-                    <b>{actions[h.action] || h.action}</b>
-                    <p>{h.comment || "无补充意见"}</p>
-                    <small>
-                      {new Date(h.created_at).toLocaleString("zh-CN")}
-                    </small>
-                  </article>
-                ))}
-              </div>
+                {history.length ? (
+                  <ol>
+                    {history.map((h, i) => (
+                      <li key={i}>
+                        <strong>{actions[h.action] || h.action}</strong>
+                        <time dateTime={h.created_at}>{submissionLabel(h.created_at)}</time>
+                        {h.comment && <p>{h.comment}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="muted">暂无处理记录</p>
+                )}
+              </section>
             </div>
           </div>
         )}

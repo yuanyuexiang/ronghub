@@ -293,14 +293,14 @@
 @layer patterns {
   /* 5.8 Fact lists ("字段：值") on detail and review pages: quiet labels, readable values. */
   :where(.prototype-workspace, .modal)
-    :is(.station-facts, .review-facts, .progress-facts, .reply-facts, .account-review-facts, .record-summary-grid)
+    :is(.station-facts, .review-facts, .reply-facts, .account-review-facts, .record-summary-grid)
     dt {
     color: var(--color-ink-500);
     font-size: var(--text-dense);
     font-weight: var(--weight-regular);
   }
   :where(.prototype-workspace, .modal)
-    :is(.station-facts, .review-facts, .progress-facts, .reply-facts, .account-review-facts, .record-summary-grid)
+    :is(.station-facts, .review-facts, .reply-facts, .account-review-facts, .record-summary-grid)
     dd {
     color: var(--color-ink-900);
     font-size: var(--text-body);

@@ -65,6 +65,7 @@ export function AuthorizationPanel({
   username,
   currentProfileId,
   permissions,
+  passwordMinLength,
   onOpenPendingAccounts,
   registerLeaveGuard,
 }: {
@@ -72,6 +73,7 @@ export function AuthorizationPanel({
   username: string;
   currentProfileId: number | null;
   permissions: string[];
+  passwordMinLength: number;
   onOpenPendingAccounts?: () => void;
   registerLeaveGuard?: LeaveGuardRegistrar;
 }) {
@@ -911,13 +913,13 @@ export function AuthorizationPanel({
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  minLength={12}
+                  minLength={passwordMinLength}
                   maxLength={200}
                   required
                   autoComplete="new-password"
                 />
                 <small className="muted">
-                  至少12个字符。新账号首次登录必须修改临时密码，改密后重新登录。
+                  至少{passwordMinLength}个字符。新账号首次登录必须修改临时密码，改密后重新登录。
                 </small>
               </label>
               <label>
@@ -1211,6 +1213,7 @@ export function AuthorizationPanel({
               account={resetAccount}
               adminUsername={username}
               csrf={csrf}
+              minLength={passwordMinLength}
               onClose={() => setResetAccount(null)}
               onChanged={async () => {
                 setResetAccount(null);

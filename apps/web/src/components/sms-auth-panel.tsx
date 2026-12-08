@@ -236,7 +236,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
                         autoComplete="new-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        minLength={12}
+                        minLength={options?.password_min_length ?? 12}
                         maxLength={200}
                         required
                         disabled={busy}
@@ -250,7 +250,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
                         autoComplete="new-password"
                         value={confirmation}
                         onChange={(e) => setConfirmation(e.target.value)}
-                        minLength={12}
+                        minLength={options?.password_min_length ?? 12}
                         maxLength={200}
                         required
                         disabled={busy}

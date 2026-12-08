@@ -462,5 +462,11 @@ def request_capability(request):
         raise HTTPException(403, "告警接口未配置动作权限")
     if head == "sync":
         return head + (".read" if read else ".write")
+    if parts == ["charging-interfaces", "me"]:
+        return "applications.read" if read else "applications.submit"
+    if parts == ["charging-interfaces"] and read:
+        return "sync.read"
+    if head == "charging-interfaces" and len(parts) == 3 and parts[-1] == "review":
+        return "sync.write"
     # New endpoints require an explicit capability mapping before becoming accessible.
     raise HTTPException(403, "该接口尚未配置授权规则")

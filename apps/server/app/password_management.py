@@ -1,15 +1,30 @@
 """Authenticated password updates and scoped administrator recovery; no external delivery."""
 
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import HTTPException
+from pydantic import AfterValidator, Field
 from sqlalchemy import case, delete, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import settings
 from app.dependencies import passwords, token_hash
 from app.models import Audit, LoginSession, LoginThrottle, Operator, now
 from app.security import clear_account
 from app.sessions import revoke_users
+
+
+def validate_password_length(password: str) -> str:
+    minimum = settings.password_min_length
+    if len(password) < minimum:
+        raise ValueError(f"密码至少{minimum}个字符")
+    return password
+
+
+NewPassword = Annotated[
+    str, Field(min_length=8, max_length=200, repr=False), AfterValidator(validate_password_length)
+]
 
 
 def attempt(db, actor_id, purpose):

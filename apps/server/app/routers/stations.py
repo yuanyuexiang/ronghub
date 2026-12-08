@@ -122,6 +122,7 @@ def station(
         if s.source_first_connected_at
         else None,
         "operator_id": s.operator_id,
+        "operator_name": db.scalar(select(Operator.name).where(Operator.id == s.operator_id)),
         "station_type": s.station_type,
         "longitude": str(s.longitude) if s.longitude is not None else None,
         "latitude": str(s.latitude) if s.latitude is not None else None,

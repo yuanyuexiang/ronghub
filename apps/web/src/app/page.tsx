@@ -62,6 +62,7 @@ import { RatingPanel } from "../components/rating-panel";
 import { StationDirectory } from "../components/station-directory";
 import { StationDetail } from "../components/station-detail";
 import { SyncPanel } from "../components/sync-panel";
+import { ChargingInterfacePanel } from "../components/charging-interface-panel";
 import { ApplicationPanel } from "../components/application-panel";
 import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
 import {
@@ -406,6 +407,7 @@ export default function Home() {
       <main className="content">
         <PasswordPanel
           csrf={me.csrf_token}
+          minLength={me.password_min_length ?? 12}
           required
           onChanged={passwordChanged}
         />
@@ -488,6 +490,9 @@ export default function Home() {
   );
   if (me.role === "regulator" && geographicScope === null && has("audits.read"))
     menu.push("操作日志");
+  if (me.role === "operator" && has("applications.read")) menu.push("接口接入");
+  if (me.role === "regulator" && geographicScope === null && has("sync.read"))
+    menu.push("接口接入审核");
   if (has("accounts.manage") || has("roles.manage")) menu.push("权限与账号");
   allowedModules.current = menu;
   const navigation = workspaceNavigation(menu, me.role, me.permissions);
@@ -640,6 +645,9 @@ export default function Home() {
     const routes: Record<InboxItem["target"], NavigationItem> = {
       staff: { tab: "人员账号申请", label: "人员账号待审", view: "pending" },
       registration: { tab: "企业台账", label: "场站运营商管理" },
+      charging_interface: operator
+        ? { tab: "接口接入", label: "接口配置" }
+        : { tab: "接口接入审核", label: "接口接入审核" },
       application: {
         tab: "场站申请", label: "场站申请",
         view: !operator && ["commission", "decommission"].includes(notification.application_kind || "")
@@ -908,6 +916,7 @@ export default function Home() {
                     />
                     <PasswordPanel
                       csrf={me.csrf_token}
+                      minLength={me.password_min_length ?? 12}
                       required={false}
                       onChanged={passwordChanged}
                     />
@@ -955,6 +964,7 @@ export default function Home() {
                     username={me.username}
                     currentProfileId={me.role_profile_id}
                     permissions={me.permissions}
+                    passwordMinLength={me.password_min_length ?? 12}
                     onOpenPendingAccounts={
                       menu.includes("人员账号申请")
                         ? () => {
@@ -1072,6 +1082,11 @@ export default function Home() {
                   />
                 ) : tab === "数据同步" ? (
                   <SyncPanel csrf={me.csrf_token} />
+                ) : tab === "接口接入" || tab === "接口接入审核" ? (
+                  <ChargingInterfacePanel
+                    csrf={me.csrf_token}
+                    review={tab === "接口接入审核"}
+                  />
                 ) : tab === "场站申请" ? (
                   <ApplicationPanel
                     initialStation={
@@ -1080,9 +1095,15 @@ export default function Home() {
                         : undefined
                     }
                     role={me.role}
+                    username={me.username}
                     csrf={me.csrf_token}
                     registerLeaveGuard={registerLeaveGuard}
                     onOpenStation={openStationDetail}
+                    onOpenInterface={
+                      me.role === "operator" && menu.includes("接口接入")
+                        ? () => navigateWorkspace({ tab: "接口接入", label: "接口配置" })
+                        : undefined
+                    }
                     onBackToAccess={() =>
                       navigateWorkspace({ tab: "场站申请", label: "接入管理", view: "all" })
                     }

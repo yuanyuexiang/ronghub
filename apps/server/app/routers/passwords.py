@@ -13,12 +13,12 @@ router = APIRouter(tags=["passwords"])
 
 class ChangeInput(BaseModel):
     current_password: str = Field(min_length=1, max_length=200, repr=False)
-    new_password: str = Field(min_length=12, max_length=200, repr=False)
+    new_password: management.NewPassword
 
 
 class ResetInput(BaseModel):
     admin_password: str = Field(min_length=1, max_length=200, repr=False)
-    temporary_password: str = Field(min_length=12, max_length=200, repr=False)
+    temporary_password: management.NewPassword
     version: int = Field(ge=1)
     reason: str = Field(min_length=1, max_length=1000)
 

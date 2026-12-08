@@ -75,7 +75,7 @@ test("station ledger and application picker reach records beyond the first page"
       (r) =>
         r.url().endsWith("/applications") && r.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "新建草稿", exact: true }).click();
+    await page.getByRole("button", { name: "暂存草稿", exact: true }).click();
     const response = await created;
     expect(response.status()).toBe(201);
     expect((await response.json()).station_id).toBe(target.station_id);

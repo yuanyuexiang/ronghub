@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -36,6 +37,24 @@ class Operator(Base):
     contacts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     enabled: Mapped[bool] = mapped_column(default=True, server_default="true")
     version: Mapped[int] = mapped_column(default=1, server_default="1")
+
+
+class ChargingInterface(Base):
+    __tablename__ = "charging_interfaces"
+    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    version: Mapped[int]
+    service_origin: Mapped[str] = mapped_column(String(280))
+    client_operator_id: Mapped[str] = mapped_column(String(9))
+    upstream_operator_id: Mapped[str] = mapped_column(String(9))
+    contact_name: Mapped[str] = mapped_column(String(80))
+    contact_phone: Mapped[str] = mapped_column(String(80))
+    sealed_config: Mapped[str] = mapped_column(Text)
+    approved_source: Mapped[str | None] = mapped_column(String(50), unique=True)
+    policy_hash: Mapped[str | None] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(String(300))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RoleProfile(Base):
@@ -251,6 +270,8 @@ class SyncTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_cursor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purpose: Mapped[str] = mapped_column(String(12), default="inventory", server_default="inventory")
+    config_version: Mapped[int | None]
     error: Mapped[str | None] = mapped_column(String(300))
     result: Mapped[dict] = mapped_column(JSON, default=dict)
 

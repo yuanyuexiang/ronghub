@@ -369,7 +369,7 @@ test("operator station rows open the correct intake paths and preserve station s
         r.url().endsWith("/api/v1/applications") &&
         r.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "新建草稿", exact: true }).click();
+    await page.getByRole("button", { name: "暂存草稿", exact: true }).click();
     const record = await (await created).json();
     await expect(
       page.getByRole("heading", { name: `APP-${record.id} · 场站接入` }),

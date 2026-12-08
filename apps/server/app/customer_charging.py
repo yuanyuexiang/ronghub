@@ -47,10 +47,12 @@ ERRORS = {
     "connection": "客户接口连接失败，请核对测试地址、证书和访问白名单",
     "busy": "客户接口暂不可用，请稍后重试",
     "auth": "客户接口鉴权失败，请核对调用方编号及凭据",
+    "station_access": "客户接口返回企业未授权，请供数方开通该渠道的场站查询权限",
     "signature": "客户接口响应签名校验失败，请核对签名口径",
     "payload": "客户接口响应格式不符合约定",
     "pagination": "客户接口分页结果不完整或编号重复",
     "binding": "客户数据源与运营商绑定不一致或企业已停用",
+    "demo_binding": "该运营商已绑定客户接口，请使用客户接口同步",
     "disabled": "客户接口数据源未启用或配置已变更",
     "active": "该客户数据源已有同步任务在执行，请等待完成",
     "identity": "来源设备或充电接口的归属发生变化，请核对后重新同步",
@@ -164,7 +166,7 @@ class ChargingClient:
 
     def _authenticate(self) -> None:
         reply = self._post(
-            "query_token_info",
+            "query_token",
             {
                 "OperatorID": self.config.client_operator_id,
                 "OperatorSecret": self.config.operator_secret.get_secret_value(),
@@ -330,6 +332,15 @@ def pull_stations(
         if since is not None:
             payload["LastQueryTime"] = since.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
         data = client.query("query_stations_info", payload)
+        if "SuccStat" in data:
+            status = data["SuccStat"]
+            if type(status) is not int:
+                raise ChargingSyncError("payload")
+            if status != 0:
+                code = (
+                    "station_access" if data.get("FailReasonMsg") == "企业未授权" else "payload"
+                )
+                raise ChargingSyncError(code)
         number, pages, total = (data.get(key) for key in ("PageNo", "PageCount", "ItemSize"))
         rows = data.get("StationInfos")
         if any(type(value) is not int for value in (number, pages, total)) or not isinstance(

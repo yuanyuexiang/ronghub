@@ -1,0 +1,462 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
+import { useInboxTarget } from "./business-view-context";
+import { usePageRefresh } from "./page-refresh";
+import { useCapability } from "./permissions";
+
+type Interface = ApiSchemas["InterfaceStatus"];
+type ReviewAction = ApiSchemas["InterfaceReview"]["action"];
+const labels: Record<Interface["status"], string> = {
+  pilot: "已启用试点接口",
+  pending: "待审核",
+  rejected: "已退回",
+  approved: "已启用",
+  paused: "已暂停",
+};
+const verificationLabels: Record<string, string> = {
+  pending: "待校验",
+  running: "校验中",
+  retry: "等待重试",
+  succeeded: "校验完成",
+  failed: "校验失败",
+};
+
+function InterfaceDetails({ item }: { item: Interface }) {
+  return (
+    <div className="sync-request-receipt sync-interface">
+      <h3>{item.operator_name}</h3>
+      <dl>
+        <div>
+          <dt>接入状态</dt>
+          <dd>{labels[item.status]}</dd>
+        </div>
+        <div>
+          <dt>服务主机</dt>
+          <dd>{item.service_origin}</dd>
+        </div>
+        <div>
+          <dt>调用方编号</dt>
+          <dd>{item.client_operator_id}</dd>
+        </div>
+        <div>
+          <dt>上游运营商编号</dt>
+          <dd>{item.upstream_operator_id}</dd>
+        </div>
+        {item.contact_name && (
+          <div>
+            <dt>对接人</dt>
+            <dd>{item.contact_name}</dd>
+          </div>
+        )}
+        {item.contact_phone && (
+          <div>
+            <dt>联系电话</dt>
+            <dd>{item.contact_phone}</dd>
+          </div>
+        )}
+        {item.authorized_districts.length > 0 && (
+          <div>
+            <dt>同步区县</dt>
+            <dd>{item.authorized_districts.join("、")}</dd>
+          </div>
+        )}
+      </dl>
+      {item.verification_status && (
+        <p>
+          {verificationLabels[item.verification_status] ??
+            item.verification_status}
+          {item.verified_stations != null &&
+            ` · 范围内 ${item.verified_stations} 座场站`}
+          {item.verification_note && ` · ${item.verification_note}`}
+        </p>
+      )}
+      {item.note && <p>监管意见 · {item.note}</p>}
+    </div>
+  );
+}
+
+const connectionFields = [
+  { key: "base_url", label: "互联互通接口地址", type: "url", max: 1000 },
+  { key: "client_operator_id", label: "调用方运营商编号", type: "text", max: 9 },
+  {
+    key: "upstream_operator_id",
+    label: "上游运营商编号",
+    type: "text",
+    max: 9,
+  },
+] as const;
+const credentialFields = [
+  { key: "operator_secret", label: "运营商密钥", type: "password", max: 256 },
+  { key: "sig_secret", label: "签名密钥", type: "password", max: 256 },
+  { key: "data_secret", label: "数据加密密钥", type: "password", max: 16 },
+  { key: "data_iv", label: "初始化向量", type: "password", max: 16 },
+] as const;
+const contactFields = [
+  { key: "contact_name", label: "对接人", type: "text", max: 80 },
+  { key: "contact_phone", label: "联系电话", type: "tel", max: 80 },
+] as const;
+type InterfaceField = (typeof connectionFields | typeof credentialFields | typeof contactFields)[number];
+
+export function ChargingInterfacePanel({
+  csrf,
+  review,
+}: {
+  csrf: string;
+  review: boolean;
+}) {
+  const revision = usePageRefresh();
+  const canSubmit = useCapability("applications.submit");
+  const canReviewSync = useCapability("sync.write");
+  const canReviewApplication = useCapability("applications.review");
+  const [own, setOwn] = useState<ApiSchemas["OwnInterface"] | null>(null);
+  const [items, setItems] = useState<Interface[] | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  useInboxTarget("charging_interface", (id) => {
+    if (review) setSelected(id);
+  });
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const current = items?.find((item) => item.operator_id === selected);
+  const ownItem = own?.interface;
+  const waiting = review
+    ? items?.some((item) =>
+        ["pending", "running", "retry"].includes(
+          item.verification_status ?? "",
+        ),
+      )
+    : ownItem?.status === "pending";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const options = {
+          cache: "no-store" as const,
+          signal: controller.signal,
+        };
+        if (review) {
+          const result = await typedApi.GET(
+            "/api/v1/charging-interfaces",
+            options,
+          );
+          if (!result.data)
+            throw Error(apiError(result.error, "接口申请读取失败"));
+          if (!controller.signal.aborted) setItems(result.data.items);
+        } else {
+          const result = await typedApi.GET(
+            "/api/v1/charging-interfaces/me",
+            options,
+          );
+          if (!result.data)
+            throw Error(apiError(result.error, "接口接入状态读取失败"));
+          if (!controller.signal.aborted) setOwn(result.data);
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted)
+          setError(reason instanceof Error ? reason.message : "读取失败");
+      }
+    }
+    if (!busy) void load();
+    const timer = waiting && !busy ? window.setInterval(load, 5000) : undefined;
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [review, revision, waiting, busy]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form)) as Record<
+      InterfaceField["key"],
+      string
+    >;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await typedApi.POST("/api/v1/charging-interfaces/me", {
+        headers: { "x-csrf-token": csrf },
+        body: { ...values, version: ownItem?.version ?? 0 },
+      });
+      if (!result.data) throw Error(apiError(result.error, "提交接口申请失败"));
+      setOwn({ operator_name: result.data.operator_name, submission_enabled: true, interface: result.data });
+      form.reset();
+      setMessage("接口资料已提交，等待监管审核。");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "提交失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decide(action: ReviewAction) {
+    if (!current || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await typedApi.POST(
+        "/api/v1/charging-interfaces/{operator_id}/review",
+        {
+          params: { path: { operator_id: current.operator_id } },
+          headers: { "x-csrf-token": csrf },
+          body: { version: current.version, action, note },
+        },
+      );
+      if (!result.data) throw Error(apiError(result.error, "接口审核操作失败"));
+      setItems(
+        (previous) =>
+          previous?.map((item) =>
+            item.operator_id === result.data.operator_id ? result.data : item,
+          ) ?? [],
+      );
+      setNote("");
+      setMessage(
+        {
+          verify: "接口校验已提交，结果会自动更新。",
+          approve: "接口已启用，已安排首次台账同步。",
+          reject: "申请已退回运营商。",
+          pause: "接口已暂停。",
+        }[action],
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "操作失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const formAvailable =
+    own?.submission_enabled &&
+    canSubmit &&
+    (!ownItem || ["pilot", "rejected", "paused"].includes(ownItem.status));
+  const loading = review ? items === null : own === null;
+
+  function renderField({ key, label, type, max }: InterfaceField) {
+    return (
+      <label key={key} data-interface-field={key}>
+        {label}
+        <input
+          name={key}
+          type={type}
+          maxLength={max}
+          required
+          disabled={busy}
+          autoComplete={type === "password" ? "new-password" : "off"}
+          pattern={key.endsWith("_id") ? "[A-Z0-9]{9}" : undefined}
+          defaultValue={
+            key === "client_operator_id" ||
+            key === "upstream_operator_id" ||
+            key === "contact_name" ||
+            key === "contact_phone"
+              ? (ownItem?.[key] ?? "")
+              : ""
+          }
+        />
+      </label>
+    );
+  }
+
+  return (
+    <section
+      className="panel charging-interface-panel"
+      aria-label={review ? "接口接入审核" : "接口配置"}
+    >
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="sync-request-receipt" role="status">
+          {message}
+        </p>
+      )}
+      {loading && !error && <p className="empty">正在读取接口接入资料…</p>}
+      {!review && own && (
+        <>
+          {ownItem && <InterfaceDetails item={ownItem} />}
+          {!formAvailable && !ownItem && (
+            <p className="empty">本企业暂无接口接入申请。</p>
+          )}
+          {ownItem?.status === "pending" && (
+            <p className="sync-request-receipt">
+              等待监管核验。接入后可在「接入汇总」查看同步台账。
+            </p>
+          )}
+          {!own.submission_enabled && canSubmit && (
+            <p className="sync-request-receipt">
+              当前账号或环境未开通接口资料提交。
+            </p>
+          )}
+          {ownItem?.status === "pilot" && !canSubmit && (
+            <p className="sync-request-receipt">
+              当前账号可查看试点资料。提交申请需本企业的接入申报权限。
+            </p>
+          )}
+          {formAvailable && (
+            <form
+              className="charging-interface-form"
+              onSubmit={submit}
+              autoComplete="off"
+            >
+              <h3>接口接入申请表</h3>
+              <p className="muted">
+                填写供数方发放的接入资料，提交后由监管端核验。
+              </p>
+              <fieldset>
+                <legend>接入信息</legend>
+                <div className="charging-interface-fields">
+                  <label data-interface-field="company">
+                    企业名称
+                    <input value={own.operator_name} readOnly />
+                  </label>
+                  {connectionFields.map(renderField)}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>接口凭据</legend>
+                <div className="charging-interface-fields">
+                  {credentialFields.map(renderField)}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>对接人信息</legend>
+                <div className="charging-interface-fields">
+                  {contactFields.map(renderField)}
+                </div>
+              </fieldset>
+              <div className="action-row">
+                <button type="submit" className="primary" disabled={busy}>
+                  提交审核
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+      {review && items && (
+        <>
+          <div className="table-wrap">
+            <table aria-label="接口接入申请">
+              <thead>
+                <tr>
+                  <th>运营商</th>
+                  <th>调用方编号</th>
+                  <th>上游运营商编号</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.operator_id}>
+                    <td>
+                      <strong>{item.operator_name}</strong>
+                    </td>
+                    <td>{item.client_operator_id}</td>
+                    <td>{item.upstream_operator_id}</td>
+                    <td>{labels[item.status]}</td>
+                    <td>
+                      <div className="row-links">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-expanded={selected === item.operator_id}
+                          onClick={() => {
+                            setSelected(
+                              selected === item.operator_id
+                                ? null
+                                : item.operator_id,
+                            );
+                            setNote("");
+                            setError("");
+                            setMessage("");
+                          }}
+                        >
+                          查看
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!items.length && <p className="empty">暂无接口接入申请。</p>}
+          </div>
+          {current && <InterfaceDetails item={current} />}
+          {current &&
+            canReviewSync &&
+            canReviewApplication &&
+            ["pending", "approved"].includes(current.status) && (
+              <div className="charging-interface-form">
+                {current.status === "pending" && !current.destination_ready && (
+                  <p>该地址尚未获部署授权。请核对供数地址后安排联调。</p>
+                )}
+                <label>
+                  处理意见（退回、暂停时必填）
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </label>
+                <div className="action-row">
+                  {current.status === "pending" ? (
+                    <>
+                      <button
+                        type="button"
+                        className="outline"
+                        disabled={
+                          busy ||
+                          !current.destination_ready ||
+                          ["pending", "running", "retry"].includes(
+                            current.verification_status ?? "",
+                          )
+                        }
+                        onClick={() => decide("verify")}
+                      >
+                        校验接口
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy || !current.review_ready}
+                        onClick={() => decide("approve")}
+                      >
+                        通过并启用
+                      </button>
+                      <button
+                        type="button"
+                        className="outline"
+                        disabled={busy || !note.trim()}
+                        onClick={() => decide("reject")}
+                      >
+                        退回
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="outline"
+                      disabled={busy || !note.trim()}
+                      onClick={() => decide("pause")}
+                    >
+                      暂停同步
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+        </>
+      )}
+    </section>
+  );
+}

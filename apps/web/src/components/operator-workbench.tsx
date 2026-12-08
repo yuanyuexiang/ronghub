@@ -6,6 +6,7 @@ import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { StationRanking } from "./prototype-read-views";
 import { StationMapPanel } from "./station-map-panel";
+import { businessStates } from "./station-map-types";
 import type { NavigationItem } from "./workspace-navigation";
 
 // Prototype a5f7lKByn (接入汇总): three figure cards, map with a station card,
@@ -17,6 +18,11 @@ const number = (value: string | number | null | undefined) =>
     : typeof value === "number"
       ? value.toLocaleString("zh-CN")
       : Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+const syncTime = new Intl.DateTimeFormat("zh-CN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Shanghai",
+});
 
 function Figure({
   label,
@@ -43,12 +49,14 @@ export function OperatorWorkbench({
   onOpenStation: (id: number, opener: HTMLButtonElement) => void;
 }) {
   const canStations = useCapability("stations.read"),
-    canStats = useCapability("statistics.read");
+    canStats = useCapability("statistics.read"),
+    canReadApplications = useCapability("applications.read");
   const revision = usePageRefresh();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [stationId, setStationId] = useState<number | null>(null);
+  const inventory = data?.customer_inventory;
   useEffect(() => {
     const controller = new AbortController();
     typedApi
@@ -154,6 +162,100 @@ export function OperatorWorkbench({
           </div>
         </section>
       </div>
+      {inventory && (
+        <section
+          className="panel workbench-card workbench-inventory"
+          aria-labelledby="customer-inventory-title"
+        >
+          <header>
+            <h3 id="customer-inventory-title">接口同步台账</h3>
+            <span>
+              {inventory.last_success_at ? (
+                <>
+                  最近同步成功{" "}
+                  <time dateTime={inventory.last_success_at}>
+                    {syncTime.format(new Date(inventory.last_success_at))}
+                  </time>
+                </>
+              ) : (
+                "暂无成功同步记录"
+              )}
+            </span>
+            {canReadApplications && (
+              <button
+                type="button"
+                className="outline"
+                onClick={() => onNavigate({ tab: "接口接入", label: "接口配置" })}
+              >
+                接口配置
+              </button>
+            )}
+          </header>
+          <div className="workbench-inventory-figures">
+            <Figure label="同步场站（座）" value={number(inventory.stations)} />
+            <Figure
+              label="待接入（座）"
+              value={number(inventory.pending_stations)}
+            />
+            <Figure
+              label="同步设备（台）"
+              value={number(inventory.equipment)}
+            />
+            <Figure
+              label="充电接口（个）"
+              value={number(inventory.connectors)}
+            />
+          </div>
+          {inventory.pending_stations > 0 && (
+            <p className="muted">
+              待接入场站在审核通过后计入上方「已接入场站」。
+            </p>
+          )}
+          {inventory.recent_stations.length > 0 && (
+            <>
+              {inventory.stations > inventory.recent_stations.length && (
+                <p className="muted">显示最近同步的 10 座场站。</p>
+              )}
+              <div className="table-wrap">
+                <table aria-label="已同步场站">
+                  <thead>
+                    <tr>
+                      <th scope="col">场站名称</th>
+                      <th scope="col">区域</th>
+                      <th scope="col">业务状态</th>
+                      <th scope="col">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inventory.recent_stations.map((station) => (
+                      <tr key={station.id}>
+                        <td>
+                          <strong>{station.name}</strong>
+                        </td>
+                        <td>{station.district}</td>
+                        <td>{businessStates[station.status] ?? "待核对"}</td>
+                        <td>
+                          <div className="row-links">
+                            <button
+                              type="button"
+                              aria-label={`查看${station.name}详情`}
+                              onClick={(event) =>
+                                onOpenStation(station.id, event.currentTarget)
+                              }
+                            >
+                              详情
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      )}
       <div className="workbench-main">
         {canStations && (
           <section className="panel workbench-map" aria-label="场站分布地图">
@@ -471,7 +573,11 @@ function StationCard({
           )}
         </div>
         <div className="station-card-actions">
-          <button className="outline" onClick={(event) => onMore(event.currentTarget)} disabled={!station}>
+          <button
+            className="outline"
+            onClick={(event) => onMore(event.currentTarget)}
+            disabled={!station}
+          >
             更多详情
           </button>
         </div>

@@ -12,7 +12,7 @@ from app import staff_applications as staff
 from app.contracts import StaffApplicationDetail, StaffApplicationPage, StaffRoleOptions
 from app.dependencies import DB, Actor, SnapshotActor, passwords
 from app.models import Audit, RoleProfile, StaffApplication, StaffApplicationAction, User, now
-from app.password_management import session_active
+from app.password_management import NewPassword, session_active
 from app.reporting import SnapshotDB
 from app.routers.accounts import (
     DistrictInput,
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/v1/staff-applications", tags=["staff-application
 
 class ProvisionInput(DistrictInput):
     model_config = ConfigDict(extra="forbid")
-    temporary_password: str = Field(min_length=12, max_length=200, repr=False)
+    temporary_password: NewPassword
     role_profile_id: Annotated[int, Field(strict=True, gt=0)]
     role_profile_version: Annotated[int, Field(strict=True, ge=1)]
     allowed_districts: list[str] | None

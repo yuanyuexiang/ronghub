@@ -139,6 +139,7 @@ export function workspaceNavigation(
           ...item("场站申请", "接入管理", "all"),
           matchViews: ["access", "acceptance", "change"],
         },
+        item("接口接入审核", "接口接入审核"),
         {
           ...item("场站申请", "投运与核销管理", "commission"),
           matchViews: ["decommission"],
@@ -257,6 +258,7 @@ export function workspaceNavigation(
         },
         item("场站申请", "场站接入进展查看", "progress"),
         item("场站台账", "信息推送"),
+        item("接口接入", "接口配置"),
       ]),
       group("补贴申报", [
         item("补贴申报", "补贴申请管理", "claims"),

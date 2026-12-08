@@ -1,14 +1,13 @@
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from types import SimpleNamespace
 
 import pytest
 from alert_notification_samples import remove_for_events
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 
-from app.config import settings
+from app.config import ChargingIntegration, settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import (
@@ -153,8 +152,17 @@ def test_enqueue_projection_failure_has_no_task_or_audit(case, monkeypatch):
 
 def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch):
     regulator, _, operator = case["clients"]
-    customer = SimpleNamespace(
-        source="customer-api-test-UPSTRM001", local_operator_id=case["opids"][0]
+    customer = ChargingIntegration(
+        channel="api-test",
+        base_url="https://charging.example.test:8443/private-path",
+        client_operator_id="CLIENT001",
+        upstream_operator_id="UPSTRM001",
+        local_operator_id=case["opids"][0],
+        area_codes={"350102": "鼓楼区"},
+        operator_secret="registration-test",
+        sig_secret="sign-test",
+        data_secret="0123456789ABCDEF",
+        data_iv="FEDCBA9876543210",
     )
     monkeypatch.setattr(settings, "demo_mode", False)
     monkeypatch.setattr(settings, "charging_integration", customer)
@@ -162,6 +170,16 @@ def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch
     assert options["customer_source"] == customer.source
     assert options["customer_operator_id"] == customer.local_operator_id
     assert options["demo_enabled"] is False
+    assert options["customer_interface"] == {
+        "operator_name": next(
+            item["name"] for item in options["items"] if item["id"] == customer.local_operator_id
+        ),
+        "client_operator_id": "CLIENT001",
+        "upstream_operator_id": "UPSTRM001",
+        "service_origin": "https://charging.example.test:8443",
+        "authorized_districts": ["鼓楼区"],
+    }
+    assert operator.get("/api/v1/sync/operators").status_code == 403
 
     def post(client, header_index, source, operator_id, key):
         return client.post(
@@ -175,6 +193,11 @@ def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch
     assert post(regulator, 0, "demo", customer.local_operator_id, key).status_code == 409
     assert post(regulator, 0, customer.source, case["opids"][1], key).status_code == 409
     assert post(regulator, 0, "wrong-source", customer.local_operator_id, key).status_code == 409
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert post(regulator, 0, "demo", customer.local_operator_id, key).json() == {
+        "detail": "该运营商已绑定客户接口，请使用客户接口同步"
+    }
+    assert post(regulator, 0, "demo", case["opids"][1], key).status_code == 202
     accepted = post(regulator, 0, customer.source, customer.local_operator_id, key)
     assert accepted.status_code == 202
     retry = post(regulator, 0, customer.source, customer.local_operator_id, key)

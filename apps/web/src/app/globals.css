@@ -2665,6 +2665,79 @@
   .sync-request-receipt code {
     overflow-wrap: anywhere;
   }
+  .sync-interface h3,
+  .sync-interface p {
+    margin: 0;
+  }
+  .sync-interface h3 {
+    font-size: var(--text-title-sm);
+  }
+  .sync-interface dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 12px 20px;
+    margin: 10px 0;
+  }
+  .sync-interface dt,
+  .sync-interface p {
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+  }
+  .sync-interface dd {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+  }
+  .charging-interface-panel > .table-wrap,
+  .charging-interface-form {
+    margin: 16px 22px;
+  }
+  .charging-interface-form {
+    display: grid;
+    gap: 12px;
+  }
+  .charging-interface-form h3,
+  .charging-interface-form p {
+    margin: 0;
+  }
+  .charging-interface-form fieldset {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 12px 16px 16px;
+  }
+  .charging-interface-form legend {
+    padding-inline: 6px;
+    font-weight: 600;
+  }
+  .charging-interface-form > .action-row {
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+  .charging-interface-form > .action-row button {
+    width: auto;
+  }
+  .charging-interface-fields {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  }
+  .charging-interface-fields input,
+  .charging-interface-form textarea {
+    width: 100%;
+  }
+  .charging-interface-form label {
+    display: grid;
+    gap: 4px;
+  }
+  @media (min-width: 1100px) {
+    .charging-interface-fields {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .charging-interface-fields label:not(:has(input[type="password"])) {
+      grid-column: span 2;
+    }
+  }
   .sync-result {
     min-width: 220px;
     max-width: 320px;
@@ -3440,20 +3513,6 @@
   @media (max-width: 599px) {
     .application-evidence {
       padding: 12px;
-    }
-  }
-
-  .application-evidence-container {
-    padding: 0 24px 24px;
-    min-width: 0;
-  }
-  .application-evidence-container .application-evidence {
-    margin: 0;
-    background: white;
-  }
-  @media (max-width: 599px) {
-    .application-evidence-container {
-      padding: 0 12px 16px;
     }
   }
 
@@ -5267,6 +5326,56 @@
     background: var(--color-surface);
     scroll-margin-top: 85px;
   }
+  .station-application-form {
+    display: grid;
+    gap: 18px;
+    padding: 0 22px 22px;
+  }
+  .application-form-section {
+    min-width: 0;
+    display: grid;
+    gap: 12px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 14px;
+  }
+  .application-form-section h3,
+  .application-form-section p,
+  .application-form-facts,
+  .application-form-facts dd {
+    margin: 0;
+  }
+  .application-form-facts,
+  .application-form-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px 18px;
+  }
+  .application-form-fields {
+    width: min(100%, 680px);
+  }
+  .application-form-facts dt {
+    color: var(--color-ink-500);
+    font-size: var(--text-caption);
+  }
+  .application-form-facts dd {
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+  }
+  .application-form-fields label,
+  label.application-form-control {
+    display: grid;
+    gap: 5px;
+  }
+  .application-form-control {
+    width: min(100%, 430px);
+  }
+  .application-form-control .station-picker {
+    min-width: 0;
+    max-width: none;
+  }
+  .application-form-wide {
+    grid-column: 1 / -1;
+  }
   .record-backline {
     display: flex;
     align-items: center;
@@ -5313,45 +5422,173 @@
     color: var(--color-ink-700);
     overflow-wrap: anywhere;
   }
-  .prototype-workspace .application-review-layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+@layer pages {
+  .operator-application-detail {
+    --application-inset: var(--space-6);
+    --application-card-inset: var(--space-4);
+    min-width: 0;
+    padding: var(--space-4) var(--application-inset) var(--application-inset);
+  }
+  .operator-application-detail > .panel-title {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding: 0;
+    margin: 0 0 var(--space-4);
+  }
+  .application-detail-identity {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    font-size: var(--text-caption);
+  }
+  .operator-application-detail .application-detail-identity h2 {
+    font-size: var(--text-title);
+  }
+  .operator-application-detail > .record-summary-grid {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--application-card-inset);
+    border-radius: var(--radius-md);
+  }
+  .application-review-layout {
+    display: grid;
+    grid-template: "content actions" auto "content history" 1fr / minmax(0, 1fr) minmax(250px, 28%);
     align-items: start;
-    padding-top: 0;
-    gap: 24px;
+    gap: var(--space-4);
+  }
+  .application-review-layout:not(:has(.application-review-actions)) {
+    grid-template: "content history" auto / minmax(0, 1fr) minmax(250px, 28%);
   }
   .application-review-content {
+    grid-area: content;
+    display: grid;
+    gap: var(--space-4);
     min-width: 0;
   }
-  .application-review-content .application-evidence-container {
+  .application-review-card {
+    min-width: 0;
+    padding: var(--application-card-inset);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .application-review-card > h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-title-sm);
+    line-height: var(--leading-title);
+  }
+  .application-review-content .application-evidence {
+    margin: 0;
     padding: 0;
     border: 0;
   }
-  .application-review-actions {
-    padding: 16px;
-    border: 1px solid var(--color-border-subtle);
-    background: var(--color-surface-subtle);
+  .application-review-content .evidence-tabs {
+    border-bottom: 1px solid var(--color-border-subtle);
+    row-gap: var(--space-1);
+  }
+  .application-review-content .evidence-tabs > .evidence-refresh {
+    align-self: center;
+    min-height: var(--control-height-sm);
+    margin: 0 0 var(--space-1) auto;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
-    min-width: 0;
   }
-  .application-review-actions > h3:first-child {
-    margin-top: 0;
+  .application-review-content .evidence-tabs > .evidence-refresh:not(:disabled):hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-subtle);
   }
-  .application-review-actions textarea {
+  .application-review-content .application-source-profile {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+    gap: 0 var(--space-5);
+  }
+  .application-review-content .application-source-profile > div {
+    padding-block: var(--space-2);
+  }
+  .application-review-content > [aria-label="申请材料办理"] > .materials {
+    margin: 0;
+    padding: var(--application-card-inset);
+  }
+  .application-review-actions {
+    grid-area: actions;
+    background: var(--color-surface-subtle);
+  }
+  .application-review-comment {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-dense);
+  }
+  .application-review-actions .application-review-comment textarea {
     width: 100%;
     min-width: 0;
+    min-height: 64px;
+    padding: var(--space-2) var(--space-3);
+    resize: vertical;
   }
-  .application-review-actions .timeline {
-    background: var(--color-surface);
-    padding: 12px;
-    border-left: 2px solid var(--color-primary-200);
+  .application-review-actions .action-row {
+    margin-top: var(--space-3);
   }
-  .application-review-actions .timeline small {
+  .application-review-history {
+    grid-area: history;
+  }
+  .application-review-history ol {
+    display: grid;
+    gap: var(--space-4);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .application-review-history li {
+    display: grid;
+    gap: var(--space-1);
+    border-inline-start: 2px solid var(--color-primary-200);
+    padding-inline-start: var(--space-3);
+    overflow-wrap: anywhere;
+  }
+  .application-review-history time {
+    color: var(--color-ink-500);
     font-size: var(--text-caption);
+    font-variant-numeric: tabular-nums;
   }
-  .record-section-title {
-    margin: 0 0 12px;
-    font-size: var(--text-title-sm);
+  .application-review-history p,
+  .application-note p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
+  @media (max-width: 1050px) {
+    .application-review-layout {
+      grid-template: "actions" "content" "history" / minmax(0, 1fr);
+    }
+    .application-review-layout:not(:has(.application-review-actions)) {
+      grid-template: "content" "history" / minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 599px) {
+    .operator-application-detail {
+      --application-inset: var(--space-3);
+      --application-card-inset: var(--space-3);
+    }
+    .operator-application-detail > .record-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-2) var(--space-3);
+    }
+    .operator-application-detail > .record-summary-grid > :last-child {
+      grid-column: 1 / -1;
+    }
+    .application-review-content .application-source-profile {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+      gap: 0 var(--space-3);
+    }
+    .application-review-content .evidence-tabs > button {
+      padding-inline: var(--space-2);
+    }
+  }
+}
+
+@layer legacy {
   .company-workspace > .record-pane > .panel-title {
     flex-wrap: wrap;
   }
@@ -5449,12 +5686,6 @@
   @media (max-width: 1023px) {
     .directory-filters {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .prototype-workspace .application-review-layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .application-review-actions {
-      width: 100%;
     }
   }
   @media (max-width: 599px) {
@@ -5818,7 +6049,6 @@
   }
 
   .progress-readonly-note { padding: 14px 18px; margin: 12px 0; background: var(--color-canvas); border-left: 3px solid var(--color-series-1); }
-  .application-review-actions[hidden] { display: none !important; }
   @media (max-width: 599px) {
    .prototype-workspace .auxiliary-navigation > button { white-space: nowrap; flex-shrink: 0; }
    .prototype-workspace .workspace-breadcrumb { min-width: 0; }

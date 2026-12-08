@@ -31,6 +31,7 @@ from app.models import (
     User,
     VerifiedPhone,
 )
+from app.password_management import NewPassword
 from app.reporting import SnapshotDB
 from app.routers.statistics import csv_cell, csv_response
 from app.scopes import accounts_scope, company_scope, districts, require_global, validate_delegation
@@ -76,10 +77,7 @@ class AccountEdit(DistrictInput):
 
 class AccountInput(DistrictInput):
     username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
-    password: str = Field(
-        min_length=12,
-        max_length=200,
-        repr=False,
+    password: NewPassword = Field(
         description="管理员设置的临时密码；新账号首次登录必须修改",
     )
 

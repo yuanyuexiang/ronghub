@@ -173,13 +173,22 @@ test("operator material submission and regulator approval across browser context
       op.getByRole("button", { name: "查询申请", exact: true }),
     ).toBeHidden();
     await pickStation(op, "申请场站", fixture);
+    const applicationForm = op.locator("#station-application-form");
+    await expect(applicationForm.getByRole("heading", { name: "供电信息" })).toBeVisible();
+    await expect(applicationForm.locator("dd").getByText(fixture.name, { exact: true })).toBeVisible();
+    await applicationForm.getByLabel("联系人", { exact: true }).fill("初次填表联系人");
+    await applicationForm.getByLabel("联系方式", { exact: true }).fill("13800000002");
     const created = op.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/applications") &&
         r.request().method() === "POST",
     );
-    await op.getByRole("button", { name: "新建草稿" }).click();
+    await op.getByRole("button", { name: "暂存草稿" }).click();
     const application = await (await created).json();
+    expect(application.payload.contact).toEqual({
+      name: "初次填表联系人",
+      phone: "13800000002",
+    });
     await op
       .getByLabel("申请说明", { exact: true })
       .fill("浏览器验收：补充场站资质说明");
@@ -224,9 +233,6 @@ test("operator material submission and regulator approval across browser context
       ).toBeDisabled();
       await expect(
         op.getByRole("button", { name: "保存申请信息", exact: true }),
-      ).toBeDisabled();
-      await expect(
-        op.getByRole("button", { name: "关闭详情", exact: true }),
       ).toBeDisabled();
       await expect(op.getByLabel("检索申请编号", { exact: true })).toBeHidden();
       await expect(

@@ -4,10 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { typedApi, apiError } from "../lib/typed-api";
 export function PasswordPanel({
   csrf,
+  minLength,
   required,
   onChanged,
 }: {
   csrf: string;
+  minLength: number;
   required: boolean;
   onChanged: () => void;
 }) {
@@ -21,7 +23,7 @@ export function PasswordPanel({
       <div className="panel-title">
         <div>
           <h2>{required ? "首次登录请修改临时密码" : "修改本人密码"}</h2>
-          <p>至少12个字符；成功后退出全部设备，并需重新登录。</p>
+          <p>至少{minLength}个字符。修改后请重新登录。</p>
         </div>
       </div>
       <form
@@ -77,7 +79,7 @@ export function PasswordPanel({
             type="password"
             autoComplete="new-password"
             required
-            minLength={12}
+            minLength={minLength}
             maxLength={200}
             disabled={busy}
             value={next}
@@ -91,7 +93,7 @@ export function PasswordPanel({
             type="password"
             autoComplete="new-password"
             required
-            minLength={12}
+            minLength={minLength}
             maxLength={200}
             disabled={busy}
             value={confirm}
@@ -114,12 +116,14 @@ export function AdminPasswordReset({
   account,
   adminUsername,
   csrf,
+  minLength,
   onClose,
   onChanged,
 }: {
   account: { id: number; username: string; version: number };
   adminUsername: string;
   csrf: string;
+  minLength: number;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -255,7 +259,7 @@ export function AdminPasswordReset({
                 aria-label="账号临时密码"
                 autoComplete="new-password"
                 required
-                minLength={12}
+                minLength={minLength}
                 maxLength={200}
                 disabled={busy}
                 value={temporary}
@@ -269,7 +273,7 @@ export function AdminPasswordReset({
                 aria-label="确认账号临时密码"
                 autoComplete="new-password"
                 required
-                minLength={12}
+                minLength={minLength}
                 maxLength={200}
                 disabled={busy}
                 value={confirm}

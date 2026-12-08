@@ -47,6 +47,31 @@
     grid-column: 1 / -1;
     text-align: center;
   }
+  .workbench-inventory {
+    display: grid;
+    gap: 12px;
+  }
+  .workbench-inventory > header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .workbench-inventory > header h3,
+  .workbench-inventory > p {
+    margin: 0;
+  }
+  .workbench-inventory > header span,
+  .workbench-inventory > p {
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+  }
+  .workbench-inventory-figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
   .workbench-main {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 380px;
@@ -299,6 +324,9 @@
     font-size: var(--text-caption);
   }
   @media (max-width: 599px) {
+    .workbench-inventory-figures {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     :where(.workspace main.content) .map-quick-filter input,
     :where(.workspace main.content) .map-quick-filter select,
     .map-quick-filter input,

@@ -4,7 +4,7 @@ Every figure is limited to the caller's station scope and to the modules the cal
 a figure the caller may not read is None rather than zero.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from pydantic import BaseModel
@@ -12,17 +12,20 @@ from sqlalchemy import distinct, func, select, tuple_
 
 from app import content, rating_results
 from app.authorization import permissions
+from app.charging_interfaces import configured_source
 from app.models import (
     ApprovalAction,
     Article,
     ArticleReply,
     ChargingOrder,
+    Connector,
     Equipment,
     HazardCase,
     InspectionTask,
     Station,
     StationApplication,
     SubsidyClaim,
+    SyncTask,
     now,
 )
 from app.scopes import station_scope
@@ -64,16 +67,77 @@ class NoticeBadges(BaseModel):
     hazards: int | None
 
 
+class SyncedStation(BaseModel):
+    id: int
+    name: str
+    district: str
+    status: str
+
+
+class CustomerInventory(BaseModel):
+    stations: int
+    pending_stations: int
+    equipment: int
+    connectors: int
+    last_success_at: datetime | None
+    recent_stations: list[SyncedStation]
+
+
 class OperatorOverview(BaseModel):
     stations: StationFigures
     piles: PileFigures
     totals: Totals
     access: AccessFigures | None
     notices: NoticeBadges
+    customer_inventory: CustomerInventory | None = None
 
 
 def plain(value, places="0.01"):
     return str(Decimal(value).quantize(Decimal(places), rounding=ROUND_HALF_UP))
+
+
+def customer_inventory(db, user) -> CustomerInventory | None:
+    if user.role != "operator" or user.operator_id is None:
+        return None
+    source = configured_source(db, user.operator_id)
+    if not source:
+        return None
+
+    scoped = station_scope(
+        select(Station.id, Station.name, Station.district, Station.status, Station.synced_at)
+        .where(Station.source == source),
+        user,
+    ).subquery()
+    stations, pending = db.execute(
+        select(func.count(), func.count().filter(scoped.c.status == "pending")).select_from(scoped)
+    ).one()
+    equipment, connectors = db.execute(
+        select(func.count(distinct(Equipment.id)), func.count(Connector.id))
+        .select_from(Equipment)
+        .outerjoin(Connector, Connector.equipment_id == Equipment.id)
+        .where(Equipment.station_id.in_(select(scoped.c.id)))
+    ).one()
+    last_success_at = db.scalar(
+        select(func.max(SyncTask.completed_at)).where(
+            SyncTask.operator_id == user.operator_id,
+            SyncTask.source == source,
+            SyncTask.purpose == "inventory",
+            SyncTask.status == "succeeded",
+        )
+    )
+    recent = db.execute(
+        select(scoped.c.id, scoped.c.name, scoped.c.district, scoped.c.status)
+        .order_by(scoped.c.synced_at.desc().nulls_last(), scoped.c.id)
+        .limit(10)
+    ).mappings()
+    return CustomerInventory(
+        stations=stations,
+        pending_stations=pending,
+        equipment=equipment,
+        connectors=connectors,
+        last_success_at=last_success_at,
+        recent_stations=[SyncedStation.model_validate(row) for row in recent],
+    )
 
 
 def report(db, user):
@@ -211,4 +275,5 @@ def report(db, user):
         totals={**totals, "subsidy_yuan": subsidy},
         access=access,
         notices=notices,
+        customer_inventory=customer_inventory(db, user) if "stations.read" in granted else None,
     )

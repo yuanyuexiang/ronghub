@@ -34,6 +34,7 @@ class CurrentUser(LoginResponse):
     role_profile_id: int | None
     allowed_districts: list[str] | None
     demo_mode: bool
+    password_min_length: int = Field(ge=8, le=12)
     must_change_password: bool
     permissions: list[str]
 
@@ -95,6 +96,7 @@ class StationDetail(BaseModel):
     source_sync_state: str
     source_first_connected_at: str | None
     operator_id: int
+    operator_name: str
     station_type: str
     longitude: str | None
     latitude: str | None
@@ -905,6 +907,7 @@ class PhoneBound(BaseModel):
 class SmsAuthOptions(BaseModel):
     sms_mode: Literal["disabled", "demo"]
     demo_mode: bool
+    password_min_length: int = Field(ge=8, le=12)
 
 
 class PasswordRecovered(BaseModel):

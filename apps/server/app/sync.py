@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app import device_metadata, station_metadata
 from app.alert_period_demo import records as demo_period_records
 from app.alert_period_worker import process_one
+from app.charging_interfaces import configured_source, sync_config
 from app.config import settings
 from app.customer_charging import ChargingClient, ChargingSyncError, StationPull, pull_stations
 from app.db import SessionLocal
@@ -215,18 +216,35 @@ class DemoAdapter:
         ]
 
 
-def enqueue_once(db, operator_id: int, request_key: str, *, source: str = "demo"):
+def require_demo_operator(db, operator_id: int) -> None:
+    if configured_source(db, operator_id):
+        raise ChargingSyncError("demo_binding")
+
+
+def lock_sync_source(db, source: str):
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:source, 0))"),
+        {"source": source},
+    )
+
+
+def enqueue_once(
+    db, operator_id: int, request_key: str, *, source: str = "demo",
+    purpose: str = "inventory", config_version: int | None = None,
+):
     same_request = select(SyncTask).where(
         SyncTask.source == source, SyncTask.request_key == request_key
     )
-    if source != "demo":
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:source, 0))"),
-            {"source": source},
-        )
+    if source == "demo":
+        require_demo_operator(db, operator_id)
+    else:
+        lock_sync_source(db, source)
         if db.scalar(
             select(SyncTask.id)
-            .where(SyncTask.source == source, SyncTask.operator_id != operator_id)
+            .where(
+                SyncTask.source == source, SyncTask.operator_id != operator_id,
+                SyncTask.purpose == "inventory",
+            )
             .limit(1)
         ):
             raise ChargingSyncError("binding")
@@ -241,7 +259,8 @@ def enqueue_once(db, operator_id: int, request_key: str, *, source: str = "demo"
             raise ChargingSyncError("active")
     task_id = db.scalar(
         insert(SyncTask)
-        .values(source=source, operator_id=operator_id, request_key=request_key)
+        .values(source=source, operator_id=operator_id, request_key=request_key,
+                purpose=purpose, config_version=config_version)
         .on_conflict_do_nothing(index_elements=["source", "request_key"])
         .returning(SyncTask.id)
     )
@@ -545,21 +564,21 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
     }
 
 
-def fetch_customer_inventory(source: str, operator_id: int) -> tuple[StationPull, datetime]:
-    config = settings.charging_integration
-    if config is None or source != config.source:
-        raise ChargingSyncError("disabled")
+def fetch_customer_inventory(
+    source: str, operator_id: int, purpose: str, config_version: int | None
+) -> tuple[StationPull, datetime]:
     with SessionLocal() as db:
-        operator = db.get(Operator, operator_id)
-        if operator_id != config.local_operator_id or not operator or not operator.enabled:
+        config = sync_config(db, operator_id, source, purpose, config_version)
+        if config is None:
             raise ChargingSyncError("binding")
         last_cursor = db.scalar(
             select(func.max(SyncTask.source_cursor)).where(
                 SyncTask.source == source,
                 SyncTask.operator_id == operator_id,
+                SyncTask.purpose == "inventory",
                 SyncTask.status == "succeeded",
             )
-        )
+        ) if purpose == "inventory" else None
     anchor = now()
     since = last_cursor - timedelta(minutes=5) if last_cursor else None
     with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
@@ -572,10 +591,15 @@ def execute(claimed, adapter: Adapter | None = None):
     try:
         pulled = None
         with lease_heartbeat(task_id, token) as lease_lost:
+            with SessionLocal() as db:
+                task = db.get(SyncTask, task_id)
+                purpose, config_version = task.purpose, task.config_version
+                if source == "demo":
+                    require_demo_operator(db, operator_id)
             if source == "demo":
                 records = (adapter or DemoAdapter()).fetch(operator_id)
             else:
-                pulled, anchor = fetch_customer_inventory(source, operator_id)
+                pulled, anchor = fetch_customer_inventory(source, operator_id, purpose, config_version)
                 records = pulled.records
         if lease_lost.is_set():
             return False
@@ -583,12 +607,16 @@ def execute(claimed, adapter: Adapter | None = None):
             task = db.scalar(select(SyncTask).where(SyncTask.id == task_id).with_for_update())
             if task.status != "running" or task.lease_owner != token or task.lease_until <= now():
                 return False
-            if pulled is not None and not db.scalar(
-                select(Operator.enabled).where(Operator.id == operator_id).with_for_update()
-            ):
+            db.get(Operator, operator_id, with_for_update=True)
+            if pulled is None:
+                require_demo_operator(db, operator_id)
+                result = ingest(db, source, operator_id, records)
+            elif not sync_config(db, operator_id, source, purpose, config_version):
                 raise ChargingSyncError("binding")
-            result = ingest(db, source, operator_id, records, inventory_only=pulled is not None)
-            if pulled is not None:
+            elif purpose == "verify":
+                result = {"stations": len(records), "excluded": pulled.excluded, "invalid": pulled.invalid}
+            else:
+                result = ingest(db, source, operator_id, records, inventory_only=True)
                 result = {key: result[key] for key in ("stations", "equipment", "connectors")}
                 result.update(excluded=pulled.excluded, invalid=pulled.invalid)
                 if records and not pulled.invalid:

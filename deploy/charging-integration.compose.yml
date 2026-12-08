@@ -2,10 +2,14 @@
 services:
   api:
     environment:
-      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:?Set CHARGING_INTEGRATION in the private environment file}
+      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:-null}
+      CHARGING_INTERFACE_KEY: ${CHARGING_INTERFACE_KEY:-}
+      CHARGING_INTERFACE_ENDPOINTS: ${CHARGING_INTERFACE_ENDPOINTS:-null}
   worker:
     environment:
-      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:?Set CHARGING_INTEGRATION in the private environment file}
+      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:-null}
+      CHARGING_INTERFACE_KEY: ${CHARGING_INTERFACE_KEY:-}
+      CHARGING_INTERFACE_ENDPOINTS: ${CHARGING_INTERFACE_ENDPOINTS:-null}
     networks: [backend, charging_egress]
 networks:
   charging_egress:

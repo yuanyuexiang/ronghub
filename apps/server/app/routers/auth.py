@@ -100,6 +100,7 @@ def me(request: Request, user: Actor, db: DB, response: Response):
         "role_profile_id": user.role_profile_id,
         "allowed_districts": user.allowed_districts,
         "demo_mode": settings.demo_mode,
+        "password_min_length": settings.password_min_length,
         "must_change_password": user.must_change_password,
         "permissions": sorted(permissions(db, user)),
     }

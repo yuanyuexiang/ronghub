@@ -41,7 +41,21 @@ for (const role of ["regulator", "association", "operator"] as const)
         }),
       );
     });
-    expect(actual).toEqual(baseline[role]);
+    const expected = structuredClone(baseline[role]);
+    const accessGroup = {
+      regulator: { label: "场站信息管理", index: 4, item: "接口接入审核" },
+      operator: { label: "接入申请", index: 3, item: "接口配置" },
+      association: null,
+    }[role];
+    if (accessGroup) {
+      const group = expected.find(({ label }) => label === accessGroup.label);
+      expect(group).toBeDefined();
+      group!.children.splice(accessGroup.index, 0, {
+        label: accessGroup.item,
+        children: [],
+      });
+    }
+    expect(actual).toEqual(expected);
     await expect(
       nav.locator('.navigation-group-toggle[aria-expanded="true"]'),
     ).toHaveCount(0);

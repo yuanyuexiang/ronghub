@@ -129,18 +129,10 @@ export function AccessProgress({
     ["submit", "approve", "reject", "withdraw"].includes(h.action),
   );
   return (
-    <section className="panel access-progress" aria-label="场站接入进度查看">
-      <div className="panel-title">
-        <h2>场站接入进度查看</h2>
-        {detail && (
-          <div className="action-row view-heading-actions">
-            <button type="button" className="outline" onClick={() => onHandle(detail.id)}>
-              前往接入申请办理
-            </button>
-          </div>
-        )}
-      </div>
+    <section className="record-pane access-progress" aria-label="场站接入进度查看">
+      <h2 className="sr-only">场站接入进度查看</h2>
       <QueryBar
+        rememberFold={false}
         busy={busy}
         searchLabel="查询接入进展"
         resetLabel="重置接入进展"
@@ -172,9 +164,9 @@ export function AccessProgress({
       {detail && (
         <div className="access-progress-body">
           <div className="access-progress-main">
-            <section aria-label="场站信息">
+            <section className="review-block" aria-label="场站信息">
               <h3>场站信息</h3>
-              <dl className="progress-facts">
+              <dl className="review-facts">
                 <div>
                   <dt>运营商名称</dt>
                   <dd>{detail.operator_name}</dd>
@@ -209,9 +201,9 @@ export function AccessProgress({
                 </div>
               </dl>
             </section>
-            <section aria-label="联系信息">
+            <section className="review-block" aria-label="联系信息">
               <h3>联系信息</h3>
-              <dl className="progress-facts">
+              <dl className="review-facts">
                 <div>
                   <dt>联系人</dt>
                   <dd>{contact?.name || "未填写"}</dd>
@@ -222,9 +214,9 @@ export function AccessProgress({
                 </div>
               </dl>
             </section>
-            <section aria-label="供电信息">
+            <section className="review-block" aria-label="供电信息">
               <h3>供电信息</h3>
-              <dl className="progress-facts">
+              <dl className="review-facts">
                 <div>
                   <dt>是否独立报装</dt>
                   <dd>
@@ -259,68 +251,75 @@ export function AccessProgress({
                 </div>
               </dl>
             </section>
+            <section className="review-block" aria-label="申请材料">
+              <h3>申请材料</h3>
+              {materials.length ? (
+                <div className="access-progress-materials">
+                  <ul className="progress-materials">
+                    {materials.map((item) => (
+                      <li key={item.id}>
+                        <span>{(item.category && categories[item.category]) || "其他材料"}</span>
+                        <a href={`/api/v1/attachments/${item.id}/download`}>{item.filename}</a>
+                      </li>
+                    ))}
+                  </ul>
+                  <a
+                    className="outline export-link"
+                    href={`/api/v1/applications/${detail.id}/attachments/archive`}
+                  >
+                    下载全部材料
+                  </a>
+                </div>
+              ) : (
+                <p className="muted">尚未上传申请材料</p>
+              )}
+            </section>
           </div>
           <div className="access-progress-side" role="complementary" aria-label="申请信息">
-            <h3>申请信息</h3>
-            <dl className="progress-facts single">
-              <div>
-                <dt>申请类型</dt>
-                <dd>{kinds[detail.kind] ?? detail.kind}</dd>
+            <section className="review-block">
+              <h3>申请信息</h3>
+              <dl className="review-facts">
+                <div>
+                  <dt>申请类型</dt>
+                  <dd>{kinds[detail.kind] ?? detail.kind}</dd>
+                </div>
+                <div>
+                  <dt>提交人</dt>
+                  <dd>{submitted?.actor_name || "—"}</dd>
+                </div>
+                <div>
+                  <dt>提交时间</dt>
+                  <dd>{time(detail.last_submitted_at)}</dd>
+                </div>
+                <div>
+                  <dt>审核状态</dt>
+                  <dd>
+                    <em className={detail.status === "approved" ? "green" : detail.status === "rejected" ? "red" : "amber"}>
+                      {statuses[detail.status] ?? detail.status}
+                    </em>
+                  </dd>
+                </div>
+              </dl>
+              <div className="action-row access-progress-actions">
+                <button type="button" className="outline" onClick={() => onHandle(detail.id)}>
+                  前往接入申请办理
+                </button>
               </div>
-              <div>
-                <dt>提交人</dt>
-                <dd>{submitted?.actor_name || "—"}</dd>
-              </div>
-              <div>
-                <dt>提交时间</dt>
-                <dd>{time(detail.last_submitted_at)}</dd>
-              </div>
-              <div>
-                <dt>审核状态</dt>
-                <dd>
-                  <em className={detail.status === "approved" ? "green" : detail.status === "rejected" ? "red" : "amber"}>
-                    {statuses[detail.status] ?? detail.status}
-                  </em>
-                </dd>
-              </div>
-            </dl>
-            <h4>审核进度</h4>
-            <ol className="progress-timeline">
-              {reviews.map((item, index) => (
-                <li key={index} className={`step-${item.action}`}>
-                  <b>{item.action === "submit" ? "审核中" : steps[item.action]}</b>
-                  <small>{time(item.created_at)}</small>
-                  {item.action === "reject" && item.comment && <p>驳回原因：{item.comment}</p>}
-                </li>
-              ))}
-              {!reviews.length && <li className="muted">尚未提交审核</li>}
-            </ol>
-          </div>
-          <section className="access-progress-materials" aria-label="申请材料">
-            <div className="progress-materials-head">
-              <h3>申请材料</h3>
-              {materials.length > 0 && (
-                <a
-                  className="outline export-link"
-                  href={`/api/v1/applications/${detail.id}/attachments/archive`}
-                >
-                  下载全部材料
-                </a>
-              )}
-            </div>
-            {materials.length ? (
-              <ul className="progress-materials">
-                {materials.map((item) => (
-                  <li key={item.id}>
-                    <span>{(item.category && categories[item.category]) || "其他材料"}</span>
-                    <a href={`/api/v1/attachments/${item.id}/download`}>{item.filename}</a>
+            </section>
+            <section className="review-block">
+              <h3>审核进度</h3>
+              <ol className="progress-timeline">
+                {reviews.map((item, index) => (
+                  <li key={index} className={`step-${item.action}`}>
+                    <b>{item.action === "submit" ? "审核中" : steps[item.action]}</b>
+                    <small>{time(item.created_at)}</small>
+                    {item.action === "reject" && item.comment && <p>驳回原因：{item.comment}</p>}
                   </li>
                 ))}
-              </ul>
-            ) : (
-              <p className="muted">尚未上传申请材料</p>
-            )}
-          </section>
+                {!reviews.length && <li className="muted">尚未提交审核</li>}
+              </ol>
+            </section>
+          </div>
         </div>
       )}
     </section>

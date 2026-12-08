@@ -12,6 +12,7 @@ export function StationPicker({
   onSource,
   allowAll = false,
   compact = false,
+  hideSearchWhenAllLoaded = false,
   initialOption,
 }: {
   label: string;
@@ -22,6 +23,7 @@ export function StationPicker({
   onSource?: (source: string) => void;
   allowAll?: boolean;
   compact?: boolean;
+  hideSearchWhenAllLoaded?: boolean;
   initialOption?: Option;
 }) {
   const [items, setItems] = useState<Option[]>([]),
@@ -174,7 +176,7 @@ export function StationPicker({
           ))}
         </select>
       </label>
-      {compact ? (
+      {hideSearchWhenAllLoaded && !query && total <= 20 ? null : compact ? (
         <details className="station-search-options">
           <summary>搜索或翻页</summary>
           {search}

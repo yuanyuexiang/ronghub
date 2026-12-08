@@ -36,6 +36,12 @@ export async function pickStation(
   const picker = page
     .locator(".station-picker")
     .filter({ has: page.getByLabel(label, { exact: true }) });
+  await field.locator("option").nth(1).waitFor({ state: "attached" });
+  if (await field.locator(`option[value="${fixture.station_id}"]`).count()) {
+    await field.selectOption(String(fixture.station_id));
+    await openAssessment(page);
+    return;
+  }
   const searchOptions = picker.locator("details.station-search-options");
   const summary = searchOptions.locator("summary");
   if (

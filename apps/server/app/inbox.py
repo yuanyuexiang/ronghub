@@ -13,6 +13,8 @@ from app.models import (
     ApprovalAction,
     Article,
     ArticleReply,
+    Audit,
+    ChargingInterface,
     HazardAction,
     HazardCase,
     InboxRead,
@@ -104,6 +106,16 @@ def results(user, record, action, foreign_key, target, titles):
 
 def regulation(user, has):
     if scopes.districts(user) is None:
+        if has("sync.read", "sync.write", "applications.review"):
+            yield (
+                entry(
+                    "charging_interface", ChargingInterface.operator_id, "接口接入待审核",
+                    Operator.name, ChargingInterface.submitted_at, task=True,
+                )
+                .select_from(ChargingInterface)
+                .join(Operator, Operator.id == ChargingInterface.operator_id)
+                .where(ChargingInterface.status == "pending")
+            )
         if has("accounts.manage"):
             yield entry(
                 "staff",
@@ -203,6 +215,24 @@ def association(user, has):
 
 def operator(user, has):
     if has("applications.read"):
+        interface_results = {
+            "charging_interface.approve": "接口接入已启用",
+            "charging_interface.reject": "接口接入申请已退回",
+            "charging_interface.pause": "接口接入已暂停",
+        }
+        yield (
+            entry(
+                "charging_interface", Operator.id, case(interface_results, value=Audit.action),
+                Operator.name, Audit.created_at, event=Audit.id,
+            )
+            .select_from(Audit)
+            .join(Operator, Operator.id == Audit.object_id)
+            .where(
+                Audit.action.in_(interface_results),
+                Audit.created_at >= user.inbox_since,
+                Operator.id == user.operator_id,
+            )
+        )
         yield results(
             user,
             StationApplication,

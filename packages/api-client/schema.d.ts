@@ -1067,6 +1067,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/charging-interfaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Applications */
+        get: operations["applications_api_v1_charging_interfaces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charging-interfaces/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own Interface */
+        get: operations["own_interface_api_v1_charging_interfaces_me_get"];
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_charging_interfaces_me_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charging-interfaces/{operator_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review */
+        post: operations["review_api_v1_charging_interfaces__operator_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies": {
         parameters: {
             query?: never;
@@ -5175,6 +5227,8 @@ export interface components {
             must_change_password: boolean;
             /** Operator Id */
             operator_id: number | null;
+            /** Password Min Length */
+            password_min_length: number;
             /** Permissions */
             permissions: string[];
             /**
@@ -5186,6 +5240,34 @@ export interface components {
             role_profile_id: number | null;
             /** Username */
             username: string;
+        };
+        /** CustomerInterfaceConfig */
+        CustomerInterfaceConfig: {
+            /** Authorized Districts */
+            authorized_districts: string[];
+            /** Client Operator Id */
+            client_operator_id: string;
+            /** Operator Name */
+            operator_name: string;
+            /** Service Origin */
+            service_origin: string;
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
+        };
+        /** CustomerInventory */
+        CustomerInventory: {
+            /** Connectors */
+            connectors: number;
+            /** Equipment */
+            equipment: number;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Pending Stations */
+            pending_stations: number;
+            /** Recent Stations */
+            recent_stations: components["schemas"]["SyncedStation"][];
+            /** Stations */
+            stations: number;
         };
         /** DailyEnergyPage */
         DailyEnergyPage: {
@@ -6429,7 +6511,7 @@ export interface components {
              * Target
              * @enum {string}
              */
-            target: "staff" | "registration" | "application" | "subsidy" | "rating" | "inspection" | "hazard" | "alert" | "notice" | "staff_account" | "enterprise_account";
+            target: "staff" | "registration" | "application" | "charging_interface" | "subsidy" | "rating" | "inspection" | "hazard" | "alert" | "notice" | "staff_account" | "enterprise_account";
             /** Task */
             task: boolean;
             /** Title */
@@ -6809,6 +6891,107 @@ export interface components {
             status: string;
             /** Title */
             title: string;
+            /** Version */
+            version: number;
+        };
+        /** InterfaceList */
+        InterfaceList: {
+            /** Items */
+            items: components["schemas"]["InterfaceStatus"][];
+        };
+        /** InterfaceReview */
+        InterfaceReview: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "verify" | "approve" | "reject" | "pause";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Version */
+            version: number;
+        };
+        /** InterfaceStatus */
+        InterfaceStatus: {
+            /** Authorized Districts */
+            authorized_districts: string[];
+            /** Client Operator Id */
+            client_operator_id: string;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
+            /**
+             * Destination Ready
+             * @default false
+             */
+            destination_ready: boolean;
+            /** Note */
+            note?: string | null;
+            /** Operator Id */
+            operator_id: number;
+            /** Operator Name */
+            operator_name: string;
+            /**
+             * Review Ready
+             * @default false
+             */
+            review_ready: boolean;
+            /** Service Origin */
+            service_origin: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pilot" | "pending" | "rejected" | "approved" | "paused";
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
+            /** Verification Note */
+            verification_note?: string | null;
+            /** Verification Status */
+            verification_status?: string | null;
+            /** Verified Stations */
+            verified_stations?: number | null;
+            /** Version */
+            version: number;
+        };
+        /** InterfaceSubmission */
+        InterfaceSubmission: {
+            /** Base Url */
+            base_url: string;
+            /** Client Operator Id */
+            client_operator_id: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
+            /**
+             * Data Iv
+             * Format: password
+             */
+            data_iv: string;
+            /**
+             * Data Secret
+             * Format: password
+             */
+            data_secret: string;
+            /**
+             * Operator Secret
+             * Format: password
+             */
+            operator_secret: string;
+            /**
+             * Sig Secret
+             * Format: password
+             */
+            sig_secret: string;
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
             /** Version */
             version: number;
         };
@@ -7846,6 +8029,7 @@ export interface components {
         /** OperatorOverview */
         OperatorOverview: {
             access: components["schemas"]["AccessFigures"] | null;
+            customer_inventory?: components["schemas"]["CustomerInventory"] | null;
             notices: components["schemas"]["NoticeBadges"];
             piles: components["schemas"]["PileFigures"];
             stations: components["schemas"]["StationFigures"];
@@ -8080,6 +8264,14 @@ export interface components {
             observed_order_starts: number;
             /** Slots */
             slots: components["schemas"]["OrderTimeSlotPoint"][];
+        };
+        /** OwnInterface */
+        OwnInterface: {
+            interface: components["schemas"]["InterfaceStatus"] | null;
+            /** Operator Name */
+            operator_name: string;
+            /** Submission Enabled */
+            submission_enabled: boolean;
         };
         /** PasswordChanged */
         PasswordChanged: {
@@ -10055,6 +10247,8 @@ export interface components {
         SmsAuthOptions: {
             /** Demo Mode */
             demo_mode: boolean;
+            /** Password Min Length */
+            password_min_length: number;
             /**
              * Sms Mode
              * @enum {string}
@@ -10608,6 +10802,8 @@ export interface components {
             name: string;
             /** Operator Id */
             operator_id: number;
+            /** Operator Name */
+            operator_name: string;
             /** Operator Service Phone */
             operator_service_phone?: string | null;
             /** Power Kw */
@@ -11565,12 +11761,19 @@ export interface components {
         };
         /** SyncOperatorChoices */
         SyncOperatorChoices: {
+            customer_interface?: components["schemas"]["CustomerInterfaceConfig"] | null;
             /** Customer Operator Id */
             customer_operator_id: number | null;
             /** Customer Source */
             customer_source: string | null;
+            /** Customer Sources */
+            customer_sources: {
+                [key: string]: number;
+            };
             /** Demo Enabled */
             demo_enabled: boolean;
+            /** Demo Excluded Operator Ids */
+            demo_excluded_operator_ids: number[];
             /** Items */
             items: components["schemas"]["OperatorItem"][];
         };
@@ -11603,6 +11806,17 @@ export interface components {
         SyncTaskList: {
             /** Items */
             items: components["schemas"]["SyncTaskItem"][];
+        };
+        /** SyncedStation */
+        SyncedStation: {
+            /** District */
+            district: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
         };
         /** TaskInput */
         TaskInput: {
@@ -17629,6 +17843,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffEnrollmentOptions"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    applications_api_v1_charging_interfaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceList"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    own_interface_api_v1_charging_interfaces_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnInterface"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_api_v1_charging_interfaces_me_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterfaceSubmission"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceStatus"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    review_api_v1_charging_interfaces__operator_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterfaceReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceStatus"];
                 };
             };
             /** @description Login required or invalid credentials */

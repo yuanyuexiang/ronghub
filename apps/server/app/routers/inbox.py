@@ -18,6 +18,7 @@ class InboxItem(BaseModel):
         "staff",
         "registration",
         "application",
+        "charging_interface",
         "subsidy",
         "rating",
         "inspection",

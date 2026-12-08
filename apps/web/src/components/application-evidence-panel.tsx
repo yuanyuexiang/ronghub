@@ -377,7 +377,7 @@ export function ApplicationEvidencePanel({
         </button>
         <button
           type="button"
-          className="outline"
+          className="outline evidence-refresh"
           disabled={busy}
           onClick={() => setNonce((n) => n + 1)}
         >
@@ -395,7 +395,7 @@ export function ApplicationEvidencePanel({
           {context && (
             <>
               <p className="muted">
-                当前来源资料 · 此处数据随来源更新，每次提交另行留存。
+                来源资料随同步更新，提交时的资料在「历次送审版本」中留存。
               </p>
               {context.application_version !== version && (
                 <p role="alert" className="error">

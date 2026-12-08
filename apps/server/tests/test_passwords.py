@@ -4,8 +4,10 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 
+from app.config import Settings, settings
 from app.db import SessionLocal
 from app.dependencies import token_hash
 from app.main import app
@@ -16,6 +18,22 @@ def login(client, name, password):
     response = client.post("/api/v1/auth/login", json={"username": name, "password": password})
     assert response.status_code == 200
     return {"x-csrf-token": response.json()["csrf_token"]}
+
+
+@pytest.mark.parametrize(
+    ("demo_mode", "origins"),
+    [(False, ["http://127.0.0.1:3080"]), (True, ["https://example.test"])],
+)
+def test_short_password_minimum_requires_loopback_demo(demo_mode, origins):
+    with pytest.raises(ValidationError, match="requires a loopback-only demo"):
+        Settings(
+            _env_file=None,
+            database_url="postgresql+psycopg://127.0.0.1/test",
+            demo_mode=demo_mode,
+            allowed_origins=origins,
+            sms_mode="disabled",
+            password_min_length=8,
+        )
 
 
 @pytest.fixture()
@@ -115,12 +133,13 @@ def test_self_password_change_revokes_sessions_and_never_echoes_secrets(accounts
 
 
 def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
-    accounts, staff, linked_registration
+    accounts, staff, linked_registration, monkeypatch
 ):
+    monkeypatch.setattr(settings, "password_min_length", 8)
     names, password, _ = accounts
     staffnames, _ = staff
-    temporary = secrets.token_urlsafe(24)
-    permanent = secrets.token_urlsafe(24)
+    temporary = secrets.token_urlsafe(6)
+    permanent = secrets.token_urlsafe(6)
     with (
         TestClient(app, client=("reset-admin-" + secrets.token_hex(4), 1)) as admin,
         TestClient(app, client=("reset-op-" + secrets.token_hex(4), 1)) as owner,
@@ -178,8 +197,16 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
             == 401
         )
         temporary_headers = login(owner, names[0], temporary)
-        assert owner.get("/api/v1/auth/me").json()["must_change_password"] is True
+        identity = owner.get("/api/v1/auth/me").json()
+        assert identity["must_change_password"] is True
+        assert identity["password_min_length"] == 8
         assert owner.get("/api/v1/stations").status_code == 403
+        too_short = owner.post(
+            "/api/v1/auth/password",
+            headers=temporary_headers,
+            json={"current_password": temporary, "new_password": permanent[:7]},
+        )
+        assert too_short.status_code == 422
         changed = owner.post(
             "/api/v1/auth/password",
             headers=temporary_headers,

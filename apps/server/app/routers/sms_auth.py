@@ -47,7 +47,7 @@ class ConfirmInput(BaseModel):
 
 
 class RecoverInput(ConfirmInput):
-    new_password: str = Field(min_length=12, max_length=200, repr=False)
+    new_password: password_management.NewPassword
 
     @model_validator(mode="after")
     def nonblank_password(self):
@@ -61,6 +61,7 @@ def options():
     return {
         "sms_mode": settings.sms_mode if settings.demo_mode else "disabled",
         "demo_mode": settings.demo_mode,
+        "password_min_length": settings.password_min_length,
     }
 
 
