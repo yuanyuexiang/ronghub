@@ -1,0 +1,11 @@
+# Optional network access for the customer integration worker.
+services:
+  api:
+    environment:
+      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:?Set CHARGING_INTEGRATION in the private environment file}
+  worker:
+    environment:
+      CHARGING_INTEGRATION: ${CHARGING_INTEGRATION:?Set CHARGING_INTEGRATION in the private environment file}
+    networks: [backend, charging_egress]
+networks:
+  charging_egress:

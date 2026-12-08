@@ -11557,11 +11557,29 @@ export interface components {
             operator_id: number;
             /** Request Key */
             request_key: string;
+            /**
+             * Source
+             * @default demo
+             */
+            source: string;
+        };
+        /** SyncOperatorChoices */
+        SyncOperatorChoices: {
+            /** Customer Operator Id */
+            customer_operator_id: number | null;
+            /** Customer Source */
+            customer_source: string | null;
+            /** Demo Enabled */
+            demo_enabled: boolean;
+            /** Items */
+            items: components["schemas"]["OperatorItem"][];
         };
         /** SyncTaskItem */
         SyncTaskItem: {
             /** Attempts */
             attempts: number;
+            /** Completed At */
+            completed_at: string | null;
             /** Created At */
             created_at: string;
             /** Error */
@@ -32706,7 +32724,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OperatorList"];
+                    "application/json": components["schemas"]["SyncOperatorChoices"];
                 };
             };
             /** @description Login required or invalid credentials */

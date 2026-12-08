@@ -1,23 +1,25 @@
-"""Durable worker; mock adapter only, no undocumented customer endpoint calls."""
+"""Durable worker for mock data and the configured customer station inventory."""
 
 import argparse
 import secrets
 import threading
 import time
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
 
-from sqlalchemy import and_, or_, select, text, update
+import httpx
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app import device_metadata, station_metadata
 from app.alert_period_demo import records as demo_period_records
 from app.alert_period_worker import process_one
 from app.config import settings
+from app.customer_charging import ChargingClient, ChargingSyncError, StationPull, pull_stations
 from app.db import SessionLocal
-from app.models import Connector, Equipment, Station, SyncTask, now
+from app.models import Connector, Equipment, Operator, Station, SyncTask, now
 
 
 class Adapter(Protocol):
@@ -213,18 +215,39 @@ class DemoAdapter:
         ]
 
 
-def enqueue_once(db, operator_id: int, request_key: str):
+def enqueue_once(db, operator_id: int, request_key: str, *, source: str = "demo"):
+    same_request = select(SyncTask).where(
+        SyncTask.source == source, SyncTask.request_key == request_key
+    )
+    if source != "demo":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:source, 0))"),
+            {"source": source},
+        )
+        if db.scalar(
+            select(SyncTask.id)
+            .where(SyncTask.source == source, SyncTask.operator_id != operator_id)
+            .limit(1)
+        ):
+            raise ChargingSyncError("binding")
+        task = db.scalar(same_request)
+        if task:
+            return task, False
+        if db.scalar(
+            select(SyncTask.id)
+            .where(SyncTask.source == source, SyncTask.status.in_(["pending", "running", "retry"]))
+            .limit(1)
+        ):
+            raise ChargingSyncError("active")
     task_id = db.scalar(
         insert(SyncTask)
-        .values(source="demo", operator_id=operator_id, request_key=request_key)
+        .values(source=source, operator_id=operator_id, request_key=request_key)
         .on_conflict_do_nothing(index_elements=["source", "request_key"])
         .returning(SyncTask.id)
     )
     if task_id:
         return db.get(SyncTask, task_id), True
-    task = db.scalar(
-        select(SyncTask).where(SyncTask.source == "demo", SyncTask.request_key == request_key)
-    )
+    task = db.scalar(same_request)
     if task.operator_id != operator_id:
         raise ValueError("Idempotency key belongs to another operator")
     return task, False
@@ -320,7 +343,7 @@ def lease_heartbeat(task_id: int, token: str, interval: float = 30):
             lost.set()
 
 
-def ingest(db, source, operator_id, records):
+def ingest(db, source, operator_id, records, *, inventory_only=False):
     from app import (
         alert_period_facts,
         faults,
@@ -371,6 +394,17 @@ def ingest(db, source, operator_id, records):
         if sid is None:
             raise ValueError("Station ownership mismatch")
         for equipment in record["equipment"]:
+            if inventory_only and db.scalar(
+                select(Equipment.id)
+                .join(Station)
+                .where(
+                    Station.source == source,
+                    Equipment.external_id == equipment["external_id"],
+                    Equipment.station_id != sid,
+                )
+                .limit(1)
+            ):
+                raise ChargingSyncError("identity")
             equipment_values = {
                 "name": equipment["name"],
                 "power_kw": Decimal(equipment["power_kw"]),
@@ -392,15 +426,46 @@ def ingest(db, source, operator_id, records):
             equipment_count += 1
             for connector in equipment["connectors"]:
                 connector_values = device_metadata.connector_values(connector)
+                if inventory_only and db.scalar(
+                    select(Connector.id)
+                    .join(Equipment)
+                    .join(Station)
+                    .where(
+                        Station.source == source,
+                        Connector.external_id == connector["external_id"],
+                        Connector.equipment_id != eid,
+                    )
+                    .limit(1)
+                ):
+                    raise ChargingSyncError("identity")
+                immutable = {"external_id", "status"} if inventory_only else {"external_id"}
                 db.execute(
                     insert(Connector)
                     .values(equipment_id=eid, **connector_values)
                     .on_conflict_do_update(
                         index_elements=["equipment_id", "external_id"],
-                        set_={k: v for k, v in connector_values.items() if k != "external_id"},
+                        set_={k: v for k, v in connector_values.items() if k not in immutable},
                     )
                 )
                 connector_count += 1
+        if inventory_only:
+            # Entries omitted by the upstream feed stay on the ledger.
+            power, count = db.execute(
+                select(
+                    select(func.coalesce(func.sum(Equipment.power_kw), 0))
+                    .where(Equipment.station_id == sid)
+                    .scalar_subquery(),
+                    select(func.count(Connector.id))
+                    .join(Equipment)
+                    .where(Equipment.station_id == sid)
+                    .scalar_subquery(),
+                )
+            ).one()
+            if power > Decimal("9999999999.99"):
+                raise ChargingSyncError("payload")
+            db.execute(
+                update(Station).where(Station.id == sid).values(power_kw=power, connectors=count)
+            )
         if "subsidy_device_scopes" in record:
             subsidy_device_scopes.ingest(
                 db,
@@ -480,30 +545,73 @@ def ingest(db, source, operator_id, records):
     }
 
 
+def fetch_customer_inventory(source: str, operator_id: int) -> tuple[StationPull, datetime]:
+    config = settings.charging_integration
+    if config is None or source != config.source:
+        raise ChargingSyncError("disabled")
+    with SessionLocal() as db:
+        operator = db.get(Operator, operator_id)
+        if operator_id != config.local_operator_id or not operator or not operator.enabled:
+            raise ChargingSyncError("binding")
+        last_cursor = db.scalar(
+            select(func.max(SyncTask.source_cursor)).where(
+                SyncTask.source == source,
+                SyncTask.operator_id == operator_id,
+                SyncTask.status == "succeeded",
+            )
+        )
+    anchor = now()
+    since = last_cursor - timedelta(minutes=5) if last_cursor else None
+    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
+        result = pull_stations(config, ChargingClient(config, http), since)
+    return result, anchor
+
+
 def execute(claimed, adapter: Adapter | None = None):
     task_id, token, operator_id, source = claimed
     try:
-        if source != "demo":
-            raise ValueError("Source adapter not configured")
+        pulled = None
         with lease_heartbeat(task_id, token) as lease_lost:
-            records = (adapter or DemoAdapter()).fetch(operator_id)
+            if source == "demo":
+                records = (adapter or DemoAdapter()).fetch(operator_id)
+            else:
+                pulled, anchor = fetch_customer_inventory(source, operator_id)
+                records = pulled.records
         if lease_lost.is_set():
             return False
         with SessionLocal.begin() as db:
             task = db.scalar(select(SyncTask).where(SyncTask.id == task_id).with_for_update())
             if task.status != "running" or task.lease_owner != token or task.lease_until <= now():
                 return False
-            task.result = ingest(db, source, operator_id, records)
+            if pulled is not None and not db.scalar(
+                select(Operator.enabled).where(Operator.id == operator_id).with_for_update()
+            ):
+                raise ChargingSyncError("binding")
+            result = ingest(db, source, operator_id, records, inventory_only=pulled is not None)
+            if pulled is not None:
+                result = {key: result[key] for key in ("stations", "equipment", "connectors")}
+                result.update(excluded=pulled.excluded, invalid=pulled.invalid)
+                if records and not pulled.invalid:
+                    task.source_cursor = anchor
+            task.result = result
             task.status, task.completed_at, task.error = "succeeded", now(), None
             task.lease_owner, task.lease_until = None, None
         return True
-    except Exception:  # noqa: BLE001 - worker boundary persists a sanitized failure for recovery
+    except Exception as error:  # noqa: BLE001 - persist sanitized failures at the worker boundary
         # Do not persist upstream payloads or exception strings that may contain credentials.
         with SessionLocal.begin() as db:
             task = db.scalar(select(SyncTask).where(SyncTask.id == task_id).with_for_update())
             if task and task.lease_owner == token:
-                task.status = "retry" if task.attempts < task.max_attempts else "failed"
-                task.error = "同步失败，请检查适配器及输入数据；可在任务记录查看尝试次数"
+                upstream = error if isinstance(error, ChargingSyncError) else None
+                can_retry = upstream is None or upstream.retryable
+                task.status = (
+                    "retry" if can_retry and task.attempts < task.max_attempts else "failed"
+                )
+                task.error = (
+                    str(upstream)
+                    if upstream
+                    else "同步失败，请检查适配器及输入数据；可在任务记录查看尝试次数"
+                )
                 task.available_at = now() + timedelta(seconds=30 * task.attempts)
                 task.lease_owner, task.lease_until = None, None
         return False

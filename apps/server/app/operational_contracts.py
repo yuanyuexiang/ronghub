@@ -22,6 +22,7 @@ class SyncTaskItem(SyncAccepted):
     error: str | None
     result: dict[str, Count] | None
     created_at: str
+    completed_at: str | None
 
 
 class SyncTaskList(BaseModel):

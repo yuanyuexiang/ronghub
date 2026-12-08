@@ -1,12 +1,14 @@
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from alert_notification_samples import remove_for_events
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 
+from app.config import settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import (
@@ -147,6 +149,42 @@ def test_enqueue_projection_failure_has_no_task_or_audit(case, monkeypatch):
             db.scalar(select(Audit.id).where(Audit.user_id == uid, Audit.action == "sync.enqueue"))
             is None
         )
+
+
+def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch):
+    regulator, _, operator = case["clients"]
+    customer = SimpleNamespace(
+        source="customer-api-test-UPSTRM001", local_operator_id=case["opids"][0]
+    )
+    monkeypatch.setattr(settings, "demo_mode", False)
+    monkeypatch.setattr(settings, "charging_integration", customer)
+    options = regulator.get("/api/v1/sync/operators").json()
+    assert options["customer_source"] == customer.source
+    assert options["customer_operator_id"] == customer.local_operator_id
+    assert options["demo_enabled"] is False
+
+    def post(client, header_index, source, operator_id, key):
+        return client.post(
+            "/api/v1/sync/tasks",
+            headers=case["headers"][header_index],
+            json={"source": source, "operator_id": operator_id, "request_key": key},
+        )
+
+    key = secrets.token_hex(8)
+    assert post(operator, 2, customer.source, customer.local_operator_id, key).status_code == 403
+    assert post(regulator, 0, "demo", customer.local_operator_id, key).status_code == 409
+    assert post(regulator, 0, customer.source, case["opids"][1], key).status_code == 409
+    assert post(regulator, 0, "wrong-source", customer.local_operator_id, key).status_code == 409
+    accepted = post(regulator, 0, customer.source, customer.local_operator_id, key)
+    assert accepted.status_code == 202
+    retry = post(regulator, 0, customer.source, customer.local_operator_id, key)
+    assert retry.json()["id"] == accepted.json()["id"]
+    assert (
+        post(
+            regulator, 0, customer.source, customer.local_operator_id, secrets.token_hex(8)
+        ).status_code
+        == 409
+    )
 
 
 def test_concurrent_identical_enqueue_creates_one_task_one_audit_and_lookup(case):

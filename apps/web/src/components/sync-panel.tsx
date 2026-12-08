@@ -22,17 +22,36 @@ const countLabels: Record<string, string> = {
   faults: "故障记录",
   runtime_intervals: "运行时段",
   subsidy_device_days: "设备日数据",
+  excluded: "授权范围外",
+  invalid: "格式待核对",
 };
 export function SyncPanel({ csrf }: { csrf: string }) {
   const canWrite = useCapability("sync.write");
   const [ending, setEnding] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]),
-    [operators, setOperators] = useState<ApiSchemas["OperatorList"]["items"]>(
-      [],
+    [options, setOptions] = useState<ApiSchemas["SyncOperatorChoices"] | null>(
+      null,
     ),
+    [preferredSource, setPreferredSource] = useState<string | null>(null),
     [oid, setOid] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const customerSource = options?.customer_source;
+  const source =
+    (preferredSource && preferredSource === customerSource) ||
+    (preferredSource === "demo" && options?.demo_enabled)
+      ? preferredSource
+      : options?.demo_enabled
+        ? "demo"
+        : customerSource;
+  const operators =
+    options?.items.filter(
+      (operator) =>
+        source === "demo" || operator.id === options.customer_operator_id,
+    ) ?? [];
+  const selectedOperator =
+    operators.find((operator) => String(operator.id) === oid)?.id ??
+    operators[0]?.id;
   const loadSequence = useRef(0);
   const [pending, setPending] = useState<ApiSchemas["SyncInput"] | null>(null);
   const pendingRef = useRef<ApiSchemas["SyncInput"] | null>(null);
@@ -63,12 +82,7 @@ export function SyncPanel({ csrf }: { csrf: string }) {
       .then((result) => {
         if (!result.data)
           throw new Error(apiError(result.error, "运营商加载失败"));
-        const data = result.data;
-        if (active) {
-          setOperators(data.items);
-          if (data.items[0])
-            setOid((current) => current || String(data.items[0].id));
-        }
+        if (active) setOptions(result.data);
       })
       .catch((e) => {
         if (active) setError(e.message);
@@ -82,7 +96,11 @@ export function SyncPanel({ csrf }: { csrf: string }) {
     };
   }, [pageRefreshRevision]);
   async function submit() {
-    if (inFlight.current) return;
+    if (
+      inFlight.current ||
+      (!pendingRef.current && (!source || !selectedOperator))
+    )
+      return;
     inFlight.current = true;
     let received = false;
     setBusy(true);
@@ -90,8 +108,9 @@ export function SyncPanel({ csrf }: { csrf: string }) {
     try {
       const retry = pendingRef.current !== null;
       const body = pendingRef.current || {
-        operator_id: Number(oid),
+        operator_id: Number(selectedOperator),
         request_key: requestKey(),
+        source: source ?? "demo",
       };
       remember(body);
       const result = await typedApi.POST("/api/v1/sync/tasks", {
@@ -138,7 +157,8 @@ export function SyncPanel({ csrf }: { csrf: string }) {
         throw new Error(apiError(result.error, "原编号查询失败"));
       const found = result.data.items.find(
         (task) =>
-          task.source === "demo" && task.operator_id === request.operator_id,
+          task.source === (request.source ?? "demo") &&
+          task.operator_id === request.operator_id,
       );
       if (!found)
         throw new Error(
@@ -170,15 +190,30 @@ export function SyncPanel({ csrf }: { csrf: string }) {
       <div className="panel-title">
         <div>
           <h2>数据同步任务</h2>
-          <p>模拟数据源 · 任务持久保存，由后台执行；每5秒更新任务状态</p>
+          <p>
+            {options && !source
+              ? "当前环境尚未配置可用数据源"
+              : "后台执行，每 5 秒更新任务状态"}
+          </p>
         </div>
         <div className="search">
-          {canWrite && (
+          {canWrite && (source || pending) && (
             <>
+              {options?.demo_enabled && customerSource && (
+                <select
+                  aria-label="同步数据源"
+                  disabled={busy || !!pending}
+                  value={source ?? ""}
+                  onChange={(e) => setPreferredSource(e.target.value)}
+                >
+                  <option value="demo">模拟数据</option>
+                  <option value={customerSource}>客户接口</option>
+                </select>
+              )}
               <select
                 aria-label="同步运营商"
                 disabled={busy || !!pending}
-                value={oid}
+                value={selectedOperator ?? ""}
                 onChange={(e) => setOid(e.target.value)}
               >
                 {operators.map((o) => (
@@ -187,12 +222,17 @@ export function SyncPanel({ csrf }: { csrf: string }) {
                   </option>
                 ))}
               </select>
-              <button disabled={busy || !oid} onClick={submit}>
+              <button
+                disabled={busy || (!pending && !selectedOperator)}
+                onClick={submit}
+              >
                 {busy
                   ? "正在提交…"
                   : pending
                     ? "按原编号重试同步"
-                    : "发起模拟同步"}
+                    : source === "demo"
+                      ? "发起模拟同步"
+                      : "同步客户场站"}
               </button>
             </>
           )}
@@ -235,7 +275,7 @@ export function SyncPanel({ csrf }: { csrf: string }) {
                 "状态",
                 "尝试次数",
                 "处理结果 / 错误",
-                "创建时间",
+                "任务时间",
               ].map((h) => (
                 <th key={h}>{h}</th>
               ))}
@@ -253,7 +293,9 @@ export function SyncPanel({ csrf }: { csrf: string }) {
                 <td>{t.operator_id}</td>
                 <td>
                   <em className={t.status === "succeeded" ? "green" : "amber"}>
-                    {statuses[t.status] || t.status}
+                    {t.status === "succeeded" && (t.result?.invalid ?? 0) > 0
+                      ? "已完成，有待核对"
+                      : statuses[t.status] || t.status}
                   </em>
                 </td>
                 <td>{t.attempts}</td>
@@ -266,7 +308,17 @@ export function SyncPanel({ csrf }: { csrf: string }) {
                       ? "等待后台处理"
                       : "结果未留存")}
                 </td>
-                <td>{new Date(t.created_at).toLocaleString("zh-CN")}</td>
+                <td>
+                  {new Date(t.created_at).toLocaleString("zh-CN")}
+                  {t.completed_at && (
+                    <>
+                      <br />
+                      <small>
+                        完成 {new Date(t.completed_at).toLocaleString("zh-CN")}
+                      </small>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

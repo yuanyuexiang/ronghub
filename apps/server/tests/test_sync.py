@@ -84,6 +84,109 @@ def test_idempotency_and_preserve_business_status(operator):
         )
 
 
+def test_customer_inventory_binding_checkpoint_and_recovery(operator, monkeypatch):
+    from app.config import ChargingIntegration, settings
+    from app.customer_charging import ChargingSyncError, StationPull
+    from app.sync import enqueue_once
+
+    config = ChargingIntegration.model_validate(
+        {
+            "channel": "test",
+            "base_url": "https://charging.example.test",
+            "client_operator_id": "CLIENT001",
+            "upstream_operator_id": "UPSTRM001",
+            "local_operator_id": operator,
+            "area_codes": {"350102": "鼓楼区"},
+            "operator_secret": "test",
+            "sig_secret": "test",
+            "data_secret": "0123456789ABCDEF",
+            "data_iv": "FEDCBA9876543210",
+        }
+    )
+    monkeypatch.setattr(settings, "charging_integration", config)
+    record = {
+        "external_id": "station-1",
+        "name": "联调场站",
+        "district": "鼓楼区",
+        "address": "联调地址",
+        "power_kw": "120",
+        "equipment": [
+            {
+                "external_id": "device-1",
+                "name": "直流桩",
+                "power_kw": "120",
+                "connectors": [{"external_id": "gun-1", "name": "充电枪", "status": "unknown"}],
+            }
+        ],
+    }
+    cursors = []
+    batch = StationPull([record], excluded=1, invalid=0)
+
+    def fetch(charging_config, client, since):
+        assert charging_config is config
+        assert client.config is config
+        cursors.append(since)
+        return batch
+
+    monkeypatch.setattr("app.sync.pull_stations", fetch)
+
+    def start():
+        with SessionLocal.begin() as db:
+            key = secrets.token_hex(8)
+            task, created = enqueue_once(db, operator, key, source=config.source)
+            assert created
+            assert enqueue_once(db, operator, key, source=config.source) == (task, False)
+            with pytest.raises(ChargingSyncError, match="已有同步任务"):
+                enqueue_once(db, operator, secrets.token_hex(8), source=config.source)
+            with pytest.raises(ChargingSyncError, match="绑定不一致"):
+                enqueue_once(db, operator + 1, secrets.token_hex(8), source=config.source)
+            return task.id
+
+    first_id = start()
+    assert execute(claim(first_id))
+    with SessionLocal.begin() as db:
+        first = db.get(SyncTask, first_id)
+        cursor = first.source_cursor
+        assert first.result == {
+            "stations": 1,
+            "equipment": 1,
+            "connectors": 1,
+            "excluded": 1,
+            "invalid": 0,
+        }
+        station = db.scalar(select(Station).where(Station.source == config.source))
+        station_id = station.id
+        station.status = "operating"
+        connector = db.scalar(
+            select(Connector).join(Equipment).where(Equipment.station_id == station_id)
+        )
+        connector.status = "charging"
+        connector_id = connector.id
+    batch.invalid = 1
+    next_id = start()
+    assert execute(claim(next_id))
+    with SessionLocal() as db:
+        assert db.get(SyncTask, next_id).source_cursor is None
+        assert db.get(Station, station_id).status == "operating"
+        assert db.get(Station, station_id).connectors == 1
+        assert db.get(Connector, connector_id).status == "charging"
+        assert db.scalar(select(func.count(Station.id)).where(Station.source == config.source)) == 1
+    assert cursors == [None, cursor - timedelta(minutes=5)]
+
+    def bad_signature(*args):
+        raise ChargingSyncError("signature")
+
+    monkeypatch.setattr("app.sync.pull_stations", bad_signature)
+    failure_id = start()
+    assert not execute(claim(failure_id))
+    with SessionLocal() as db:
+        failure = db.get(SyncTask, failure_id)
+        assert failure.status == "failed"
+        assert failure.attempts == 1
+        assert "签名校验失败" in failure.error
+        assert failure.source_cursor is None
+
+
 def test_retry_and_expired_lease_recovery(operator):
     class Broken:
         def fetch(self, operator_id):
