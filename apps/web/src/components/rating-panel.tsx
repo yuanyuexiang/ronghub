@@ -1073,15 +1073,10 @@ export function RatingPanel({
             label="星级"
             statuses={statuses}
             kinds={kinds}
-            suggestStation={role !== "operator" && canStations}
+            suggestStation={canStations}
             submittedLabel={role === "operator" ? "提交时间" : "申报时间"}
             statusLabel={role === "operator" ? "申请状态" : "评星状态"}
             moreLabel={role === "association" ? "更多筛选" : undefined}
-            stationSelection={
-              role === "operator" && view === "applications" && canStations
-                ? "评定进度场站"
-                : undefined
-            }
             busy={busy || materialBusy}
             onSearch={() => setDetail(null)}
           />

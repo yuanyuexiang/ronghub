@@ -652,7 +652,6 @@ export function SubsidyPanel({
                   : undefined
                 : "设备所属场站"
             }
-            stationDropdown
             applicationYear={role === "operator"}
             moreLabel="更多筛选"
             period

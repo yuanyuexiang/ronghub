@@ -547,7 +547,10 @@ test("operator submits the material form directly and finds the same application
       .getByRole("button", { name: "关闭评价详情", exact: true })
       .click();
     await navigateWorkspace(page, "评定进度查询");
-    await pickStation(page, "评定进度场站", fixture);
+    await expect(page.getByText("搜索或翻页", { exact: true })).toBeHidden();
+    const stationFilter = page.getByRole("combobox", { name: "星级检索名称" });
+    await stationFilter.fill(fixture.name);
+    await page.getByRole("option", { name: new RegExp(fixture.name) }).click();
     await page
       .getByRole("button", { name: "查询星级记录", exact: true })
       .click();

@@ -1,6 +1,5 @@
 "use client";
 import { RatingStationField } from "./rating-station-filter";
-import { StationPicker } from "./station-picker";
 import { StationSelect } from "./station-select";
 import { Pager, QueryBar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
@@ -281,7 +280,6 @@ export function QueueFilters({
   onSearch,
   period = false,
   stationSelection,
-  stationDropdown = false,
   suggestStation = false,
   applicationYear = false,
   fields = stationSelection ? ["status", "submitted", "station"] : ["name", "submitted", "status"],
@@ -298,7 +296,6 @@ export function QueueFilters({
   onSearch: () => void;
   period?: boolean;
   stationSelection?: string;
-  stationDropdown?: boolean;
   suggestStation?: boolean;
   applicationYear?: boolean;
   /** The prototype's own conditions, in its order; the rest fold under 展开. */
@@ -313,7 +310,6 @@ export function QueueFilters({
     (value: string) => setDraft((draft) => ({ ...draft, station_id: value })),
     [setDraft],
   );
-  const StationField = stationDropdown ? StationSelect : StationPicker;
   const parts: Record<QueueField, ReactNode> = {
     name: suggestStation ? (
       <RatingStationField
@@ -377,11 +373,10 @@ export function QueueFilters({
       </label>
     ),
     station: stationSelection ? (
-      <StationField
+      <StationSelect
         key="station"
         label={stationSelection}
         allowAll
-        {...(!stationDropdown && { compact: true })}
         value={queue.draft.station_id || ""}
         onChange={selectStation}
       />
