@@ -292,6 +292,9 @@ export function workspaceNavigation(
       group("信息发布", [
         item("公告与通知", "新增发布资讯", "information"),
         item("公告与通知", "自定义通知发布", "notice"),
+        ...(has("content.manage")
+          ? [item("公告与通知", "监管协议维护", "protocol")]
+          : []),
       ]),
       standalone(item("操作日志", "操作日志")),
       standalone(item("监管协议", "监管协议开发")),

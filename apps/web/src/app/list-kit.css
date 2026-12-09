@@ -1124,11 +1124,28 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
   }
+  .prototype-cards .publication-card.is-certified {
+    position: relative;
+    isolation: isolate;
+  }
+  .prototype-cards .publication-card.is-certified::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url("./assets/association-review-seal.png") right 18px center / min(36%, 136px) auto no-repeat;
+    opacity: 0.22;
+    pointer-events: none;
+  }
   .prototype-cards .publication-card header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
   .prototype-cards .publication-card h3 {
     margin: 0;
@@ -1145,7 +1162,7 @@
   .prototype-cards .publication-body {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 12px;
   }
   .prototype-cards .star-badge {
@@ -1159,33 +1176,6 @@
   .prototype-cards .star-badge.muted {
     background: var(--color-canvas);
     color: var(--color-ink-500);
-  }
-  .prototype-cards .association-mark {
-    display: block;
-    margin-top: 6px;
-    color: var(--color-ink-500);
-  }
-  .prototype-cards .publication-stars {
-    margin-top: var(--space-1);
-  }
-  .prototype-cards .publication-photo {
-    display: grid;
-    place-items: center;
-    width: 96px;
-    aspect-ratio: 3 / 2;
-    flex-shrink: 0;
-    margin: 0;
-    overflow: hidden;
-    border-radius: var(--radius-sm);
-    background: var(--color-surface-subtle);
-  }
-  .prototype-cards .publication-photo img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .prototype-cards .publication-photo figcaption {
-    font-size: var(--text-caption);
   }
   .prototype-cards dl {
     display: grid;
@@ -1213,6 +1203,11 @@
   @media (max-width: 1023px) {
     :where(.workspace main.content) .prototype-cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    :where(.workspace main.content) .prototype-cards {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -1456,35 +1451,6 @@
       gap: var(--space-1);
     }
   }
-  /* Prototype wIT7X--gv: the protocol body first, other versions below. */
-  .protocol-reader .protocol-detail {
-    padding: 8px 24px 24px;
-  }
-  .protocol-reader .protocol-empty {
-    padding: 32px 24px;
-  }
-  .protocol-versions .panel-title h3 {
-    margin: 0;
-    font-size: var(--text-title-sm);
-  }
-  .protocol-card.current {
-    border-color: var(--color-info-border);
-    background: var(--color-surface-subtle);
-  }
-  :where(.workspace main.content) .protocol-versions .protocol-search,
-  :where(.workspace main.content) .protocol-versions .protocol-list,
-  :where(.workspace main.content) .protocol-versions .protocol-pagination,
-  :where(.workspace main.content) .protocol-versions > .muted,
-  :where(.workspace main.content) .protocol-versions > .error {
-    margin-inline: 24px;
-  }
-  :where(.workspace main.content) .protocol-versions .protocol-pagination {
-    margin-bottom: 20px;
-  }
-  :where(.workspace main.content) .protocol-reader .protocol-empty {
-    margin: 0 24px 24px;
-  }
-
   /* Regulator application review (prototype ODCdMnxE-) and the 竣工验收 dialog (Vs68hP1nx). */
   :where(.workspace main.content) .access-review {
     display: grid;

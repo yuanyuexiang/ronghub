@@ -48,6 +48,11 @@ for (const role of ["regulator", "association", "operator"] as const)
       expect(group).toBeDefined();
       group!.children.push({ label: "接口配置", children: [] });
     }
+    if (role === "regulator") {
+      const group = expected.find(({ label }) => label === "信息发布");
+      expect(group).toBeDefined();
+      group!.children.push({ label: "监管协议维护", children: [] });
+    }
     expect(actual).toEqual(expected);
     await expect(
       nav.locator('.navigation-group-toggle[aria-expanded="true"]'),

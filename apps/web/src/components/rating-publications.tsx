@@ -1,8 +1,6 @@
 "use client";
 import { Pager, QueryBar, Stars } from "./list-kit";
 import { RatingStationField, type RatingStationFilter } from "./rating-station-filter";
-import { useCapability } from "./permissions";
-import { StationPhoto } from "./station-photo";
 import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -59,7 +57,6 @@ export function RatingPublications({
   layout?: "cards" | "table";
   testIdPrefix?: string;
 }) {
-  const canReadStations = useCapability("stations.read");
   const [query, setQuery] = useState<RatingStationFilter>({ q: "" });
   const [state, setState] = useState("");
   const [stars, setStars] = useState("");
@@ -252,7 +249,11 @@ export function RatingPublications({
                   ? `${"一二三四五"[validStars - 1]}星`
                   : resultStates[a.result_state] ?? a.result_state;
                 return (
-                  <article className="publication-card" key={a.id} data-testid={`${testIdPrefix}-${a.id}`}>
+                  <article
+                    className={a.show_association_mark ? "publication-card is-certified" : "publication-card"}
+                    key={a.id}
+                    data-testid={`${testIdPrefix}-${a.id}`}
+                  >
                     <header>
                       <h3>{a.station_name}</h3>
                       <span className="type-chip">
@@ -260,21 +261,16 @@ export function RatingPublications({
                       </span>
                     </header>
                     <div className="publication-body">
-                      <div>
-                        <span className={validStars ? "star-badge" : "star-badge muted"}>{badge}</span>
-                        {validStars && (
-                          <div className="publication-stars"><Stars value={validStars} /></div>
-                        )}
-                        {a.show_association_mark && <small className="association-mark">协会认证</small>}
-                        {a.is_demo && validStars && (
-                          <small className="sr-only">演示评定 {validStars} 星</small>
-                        )}
-                        {a.effective_stars === 0 && (
-                          <small className="sr-only">当前有效星级 0</small>
-                        )}
-                      </div>
-                      {canReadStations && (
-                        <StationPhoto id={a.station_id} name={a.station_name} className="publication-photo" />
+                      <span className={validStars ? "star-badge" : "star-badge muted"}>{badge}</span>
+                      {validStars && (
+                        <span className="publication-stars"><Stars value={validStars} /></span>
+                      )}
+                      {a.show_association_mark && <small className="sr-only">协会认证</small>}
+                      {a.is_demo && validStars && (
+                        <small className="sr-only">演示评定 {validStars} 星</small>
+                      )}
+                      {a.effective_stars === 0 && (
+                        <small className="sr-only">当前有效星级 0</small>
                       )}
                     </div>
                     <dl>

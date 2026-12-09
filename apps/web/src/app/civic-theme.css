@@ -163,7 +163,6 @@
       .application-filters button,
       .directory-filter-actions button,
       .publication-pagination button,
-      .protocol-panel button,
       .hazard-panel button,
       .search button
     ) {
@@ -185,7 +184,6 @@
       .application-filters button,
       .directory-filter-actions button,
       .publication-pagination button,
-      .protocol-panel button,
       .hazard-panel button,
       .search button
     ):not(:disabled):hover {
@@ -199,7 +197,6 @@
       button.primary,
       .application-filters button[type="submit"],
       .directory-filter-actions button[type="submit"],
-      .protocol-search button[type="submit"],
       .hazard-panel button[type="submit"]
     ) {
     background: var(--civic-primary);
@@ -213,7 +210,6 @@
       button.primary,
       .application-filters button[type="submit"],
       .directory-filter-actions button[type="submit"],
-      .protocol-search button[type="submit"],
       .hazard-panel button[type="submit"]
     ):not(:disabled):hover {
     background: var(--civic-primary-hover);

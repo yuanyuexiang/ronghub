@@ -163,6 +163,7 @@ export function ContentPanel({
     role === "regulator" && canManage && manage && contentView === "notice";
   const operatorReading = role === "operator" && !manage;
   const publicationManagement = manage && contentView === "information";
+  const protocolManagement = manage && contentView === "protocol";
   const publishingList = publicationManagement || noticeManagement;
   const showDraftSelection =
     manage && (canPublish || canDelete) &&
@@ -997,11 +998,13 @@ export function ContentPanel({
               ? "自定义通知发布"
               : publicationManagement
                 ? "新增发布资讯"
-                : manage
-                  ? "发布内容台账"
-                  : "公告资讯与通知"}
+                : protocolManagement
+                  ? "监管协议维护"
+                  : manage
+                    ? "发布内容台账"
+                    : "公告资讯与通知"}
           </h2>
-          {canManage && role === "regulator" && !publicationManagement && !noticeManagement && (
+          {canManage && role === "regulator" && !publicationManagement && !noticeManagement && !protocolManagement && (
             <button
               className="outline"
               onClick={() => {

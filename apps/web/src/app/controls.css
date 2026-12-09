@@ -186,7 +186,6 @@
       button.primary,
       .application-filters button[type="submit"],
       .directory-filter-actions button[type="submit"],
-      .protocol-search button[type="submit"],
       .hazard-panel button[type="submit"],
       .rating-intake-submit button[type="submit"]
     ) {
@@ -199,7 +198,6 @@
       button.primary,
       .application-filters button[type="submit"],
       .directory-filter-actions button[type="submit"],
-      .protocol-search button[type="submit"],
       .hazard-panel button[type="submit"],
       .rating-intake-submit button[type="submit"]
     ):not(:disabled):hover {
@@ -266,7 +264,6 @@
       .picker-pages,
       .publication-pagination,
       .device-pagination,
-      .protocol-pagination,
       .alert-config-pagination
     ) {
     display: flex;
@@ -283,7 +280,6 @@
       .picker-pages,
       .publication-pagination,
       .device-pagination,
-      .protocol-pagination,
       .alert-config-pagination
     )
     button {

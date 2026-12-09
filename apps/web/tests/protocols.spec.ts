@@ -13,10 +13,8 @@ async function login(page: Page, username: string) {
     page.getByRole("button", { name: "退出登录", exact: true }),
   ).toBeVisible();
 }
-async function query(page: Page, title: string) {
-  await navigateWorkspace(page, "监管协议");
-  await page.getByLabel("监管协议检索", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "查询协议", exact: true }).click();
+function reader(page: Page) {
+  return page.getByRole("region", { name: "监管协议阅读区", exact: true });
 }
 
 test("customer protocol publishes from the shared content editor, downloads privately and disappears after withdrawal", async ({
@@ -36,17 +34,15 @@ test("customer protocol publishes from the shared content editor, downloads priv
     );
     for (const [i, page] of [reg, owner, association].entries())
       await login(page, ["regulator", "operator_a", "association"][i]);
-    await query(reg, fixture.name);
-    await expect(
-      reg.getByText("暂无已发布的监管协议", { exact: true }),
-    ).toBeVisible();
-    await reg
-      .getByRole("button", { name: "管理协议内容", exact: true })
-      .click();
+    await navigateWorkspace(reg, "监管协议");
+    await expect(reader(reg)).toHaveAttribute("aria-busy", "false");
+    await expect(reader(reg).getByText("管理协议内容", { exact: true })).toHaveCount(0);
+    await expect(reg.getByText("全部协议", { exact: true })).toHaveCount(0);
+    await navigateWorkspace(reg, "监管协议维护");
     await reg
       .getByRole("button", { name: "新建内容草稿", exact: true })
       .click();
-    await reg.getByLabel("内容类型", { exact: true }).selectOption("protocol");
+    await expect(reg.getByLabel("内容类型", { exact: true })).toHaveValue("protocol");
     await reg.getByLabel("内容标题", { exact: true }).fill(fixture.name);
     await reg
       .getByLabel("内容正文", { exact: true })
@@ -63,10 +59,9 @@ test("customer protocol publishes from the shared content editor, downloads priv
     const response = await created;
     expect(response.status()).toBe(201);
     const item = await response.json();
-    await query(owner, fixture.name);
-    await expect(
-      owner.getByText("暂无已发布的监管协议", { exact: true }),
-    ).toBeVisible();
+    await navigateWorkspace(owner, "监管协议");
+    await expect(reader(owner)).toHaveAttribute("aria-busy", "false");
+    expect((await owner.request.get(`/api/v1/protocols/${item.id}`)).status()).toBe(404);
     await reg
       .getByRole("button", { name: "编辑草稿正文", exact: true })
       .click();
@@ -98,27 +93,13 @@ test("customer protocol publishes from the shared content editor, downloads priv
       reg.getByRole("button", { name: "撤下内容", exact: true }),
     ).toBeVisible();
     await owner.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(
-      owner.getByText("协议第1页 · 共1条", { exact: true }),
-    ).toBeVisible();
-    await owner
-      .getByLabel("监管协议检索", { exact: true })
-      .fill("尚未应用的协议关键词");
-    await owner.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(owner.getByLabel("监管协议检索", { exact: true })).toHaveValue(
-      "尚未应用的协议关键词",
-    );
-    await expect(
-      owner.getByText("协议第1页 · 共1条", { exact: true }),
-    ).toBeVisible();
     await owner.setViewportSize({ width: 390, height: 844 });
     let downloadPath = "";
     for (const page of [owner, association]) {
-      if (page === association) await query(page, fixture.name);
-      await expect(
-        page.getByRole("button", { name: "管理协议内容", exact: true }),
-      ).toHaveCount(0);
-      await page.getByRole("button", { name: "查看协议", exact: true }).click();
+      if (page === association) await navigateWorkspace(page, "监管协议");
+      await expect(reader(page).getByRole("heading", { name: fixture.name, exact: true })).toBeVisible();
+      await expect(reader(page).getByText("管理协议内容", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("全部协议", { exact: true })).toHaveCount(0);
       const detail = page.getByRole("region", {
         name: "监管协议正文",
         exact: true,
@@ -128,7 +109,7 @@ test("customer protocol publishes from the shared content editor, downloads priv
       expect(
         await page.evaluate(() => Object.hasOwn(window, "protocolUnsafe")),
       ).toBe(false);
-      const link = detail.getByRole("link", { name: /监管协议原件.pdf/ });
+      const link = reader(page).getByRole("link", { name: "下载协议", exact: true });
       downloadPath = (await link.getAttribute("href"))!;
       const downloading = page.waitForEvent("download");
       await link.click();
@@ -143,6 +124,13 @@ test("customer protocol publishes from the shared content editor, downloads priv
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    const header = reader(owner).locator("header");
+    const badge = header.getByText("演示内容", { exact: true });
+    const headerBox = await header.boundingBox();
+    const badgeBox = await badge.boundingBox();
+    expect(badgeBox!.y + badgeBox!.height).toBeLessThan(
+      headerBox!.y + headerBox!.height,
+    );
     await owner.screenshot({
       path: "test-results/protocol-reader-390.png",
       fullPage: true,
@@ -154,14 +142,10 @@ test("customer protocol publishes from the shared content editor, downloads priv
     await reg.getByRole("button", { name: "撤下内容", exact: true }).click();
     await expect(reg.locator(".application-detail")).toContainText("已撤下");
     await owner.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(
-      owner
-        .getByRole("region", { name: "监管协议阅读区", exact: true })
-        .getByRole("alert"),
-    ).toContainText("协议未发布或不可访问");
-    await expect(
-      owner.getByRole("region", { name: "监管协议正文", exact: true }),
-    ).toHaveCount(0);
+    await expect(reader(owner)).toHaveAttribute("aria-busy", "false");
+    await expect(reader(owner).getByRole("heading", { name: fixture.name, exact: true })).toHaveCount(0);
+    await expect(reader(owner).getByRole("link", { name: "下载协议", exact: true })
+      .and(reader(owner).locator(`[href="${downloadPath}"]`))).toHaveCount(0);
     expect((await owner.request.get(downloadPath)).status()).toBe(404);
     expect(
       (await owner.request.get(`/api/v1/protocols/${item.id}`)).status(),

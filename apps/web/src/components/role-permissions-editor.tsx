@@ -65,6 +65,9 @@ function menuPermission(
       requires: [],
     };
   }
+  if (tab === "公告与通知" && view === "protocol") {
+    return { code: contentManage, requires: ["content.read"] };
+  }
   if (tab === "人员账号申请") return { code: "accounts.manage", requires: [] };
   if (tab === "接口接入") return { code: "applications.read", requires: [] };
   if (tab === "操作日志") return { code: "audits.read", requires: [] };

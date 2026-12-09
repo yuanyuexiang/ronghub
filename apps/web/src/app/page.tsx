@@ -917,16 +917,7 @@ export default function Home() {
                     registerLeaveGuard={registerLeaveGuard}
                   />
                 ) : tab === "监管协议" ? (
-                  <ProtocolPanel
-                    onManage={() => {
-                      setSelectedView({
-                        module: "公告与通知",
-                        view: "protocol",
-                      });
-                      setTab("公告与通知");
-                      setPageRevision((value) => value + 1);
-                    }}
-                  />
+                  <ProtocolPanel />
                 ) : tab === "统计分析" ? (
                   me.role === "regulator" &&
                   ["district", "operator", "utilization", "energy", "power"].includes(
