@@ -96,6 +96,26 @@ test("global regulator searches committed audit events while enterprise cannot a
     await expect(pagerTotal(reg, 23)).toBeVisible();
     for (const width of [1440, 390]) {
       await reg.setViewportSize({ width, height: 920 });
+      const list = reg.locator(".audit-panel");
+      const spacing = await list.evaluate((panel) => {
+        const form = panel.querySelector(".query-bar")!;
+        const table = panel.querySelector(".audit-table-wrap")!;
+        const panelBox = panel.getBoundingClientRect();
+        const tableBox = table.getBoundingClientRect();
+        const formStyle = getComputedStyle(form);
+        const panelStyle = getComputedStyle(panel);
+        return {
+          top: form.getBoundingClientRect().top - panelBox.top,
+          borderTop: parseFloat(panelStyle.borderTopWidth),
+          left: tableBox.left - panelBox.left,
+          right: panelBox.right - tableBox.right,
+          inset: parseFloat(formStyle.paddingLeft)
+            + parseFloat(panelStyle.borderLeftWidth),
+        };
+      });
+      expect(spacing.top).toBeCloseTo(spacing.borderTop);
+      expect(spacing.left).toBeCloseTo(spacing.inset);
+      expect(spacing.right).toBeCloseTo(spacing.inset);
       const filters = reg.locator(".audit-panel .query-bar");
       const actions = filters.locator(".query-actions");
       const [form, search, reset] = await Promise.all([

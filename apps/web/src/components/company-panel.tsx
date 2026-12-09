@@ -182,9 +182,11 @@ export function CompanyPanel({
           className={isRegulator ? "record-pane record-list company-list" : "record-pane"}
           hidden={!!detail || reviewing !== null}
         >
-          <div className="panel-title">
-            <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
-          </div>
+          {!isRegulator && (
+            <div className="panel-title">
+              <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
+            </div>
+          )}
           <QueryBar
             busy={busy}
             searchLabel="查询企业"

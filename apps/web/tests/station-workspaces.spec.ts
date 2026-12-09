@@ -74,6 +74,9 @@ test("station summary and directory remain distinct, export applied filters, and
     });
     await navigateWorkspace(page, "场站数据同步与场站信息查询");
     const directory = page.getByRole("region", { name: "场站信息查询", exact: true });
+    await expect(
+      directory.getByRole("heading", { name: "场站列表", exact: true }),
+    ).toHaveCount(0);
     const tableFrame = directory.getByRole("region", { name: "场站记录", exact: true });
     await expect(tableFrame).toHaveCSS("border-top-left-radius", "8px");
     await expect(directory.getByRole("button", { name: "更多筛选", exact: true })).toBeVisible();
@@ -293,6 +296,9 @@ test("company detail guards unsaved edits and preserves the operator query when 
   try {
     await login(page, "regulator");
     await navigateWorkspace(page, "场站运营商管理");
+    await expect(
+      page.getByRole("heading", { name: "运营商企业台账", exact: true }),
+    ).toHaveCount(0);
     await page.getByLabel("搜索企业名称", { exact: true }).fill(value.name);
     await page.getByRole("button", { name: "查询企业", exact: true }).click();
     await page
@@ -366,6 +372,9 @@ test("association directory applies access, rating and pagination as independent
 }) => {
   await login(page, "association");
   await navigateWorkspace(page, "多维度数据筛选");
+  await expect(
+    page.getByRole("heading", { name: "场站列表", exact: true }),
+  ).toHaveCount(0);
   for (const column of [
     "详细地址",
     "接入状态",

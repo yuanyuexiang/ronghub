@@ -138,11 +138,13 @@ test("remaining regulator primary views follow prototype business objects", asyn
   await page.getByRole("button", { name: "返回场站列表", exact: true }).click();
   await expect(page).toHaveURL(/view=all/);
   await expect(stationSearch).toBeVisible();
+  await page.evaluate(() => window.localStorage.setItem("ronghub.query.folded", "1"));
   await navigateWorkspace(page, "投运与核销管理");
-  await expect(directory.getByRole("heading", { name: "场站列表" })).toBeVisible();
+  await expect(directory.getByRole("heading", { name: "场站列表" })).toHaveCount(0);
   await expect(directory.getByRole("columnheader", { name: "星级评级" })).toBeVisible();
   const moreFilters = filters.getByRole("button", { name: "更多筛选" });
-  if ((await moreFilters.getAttribute("aria-expanded")) === "false") await moreFilters.click();
+  await expect(moreFilters).toHaveAttribute("aria-expanded", "false");
+  await moreFilters.click();
   await expect(directory.getByLabel("星级评级筛选")).toBeVisible();
   await navigateWorkspace(page, "补贴规则配置");
   await expect(

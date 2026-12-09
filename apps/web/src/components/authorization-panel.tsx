@@ -410,7 +410,6 @@ export function AuthorizationPanel({
                 </div>
                 <RolePermissionsEditor
                   key={base}
-                  catalog={catalog}
                   allowed={bases[base] ?? []}
                   baseRole={base}
                   permissions={grants}
@@ -666,7 +665,7 @@ export function AuthorizationPanel({
       )}
       {canAccounts && (
         <section
-          className={account ? "panel account-settings-panel" : showNew ? "panel" : "panel record-list"}
+          className={showNew || account ? "panel account-settings-panel" : "panel record-list"}
           hidden={view === "roles" || showRole}
         >
           {!showNew && !account && (
@@ -876,7 +875,7 @@ export function AuthorizationPanel({
           )}
           {showNew && (
             <form
-              className="business-form"
+              className="account-settings-form account-create-form"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (busy || !selectedNew) return;
@@ -898,78 +897,88 @@ export function AuthorizationPanel({
                 });
               }}
             >
-              <label>
-                账号名称
-                <input
-                  aria-label="新建账号名称"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  minLength={3}
-                  maxLength={100}
-                  required
-                  autoComplete="off"
-                />
-              </label>
-              <label>
-                初始临时密码
-                <input
-                  aria-label="新建账号密码"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  minLength={passwordMinLength}
-                  maxLength={200}
-                  required
-                  autoComplete="new-password"
-                />
-                <small className="muted">
-                  至少{passwordMinLength}个字符。新账号首次登录必须修改临时密码，改密后重新登录。
-                </small>
-              </label>
-              <label>
-                关联角色
-                <RoleSelect
-                  label="新建账号角色"
-                  options={profiles}
-                  value={newRole}
-                  groupByType
-                  disabled={busy || !profiles.length}
-                  required
-                  emptyLabel={profiles.length ? "请选择角色" : "暂无可选角色"}
-                  onChange={(value) => {
-                    setNewRole(value);
-                    setNewOperator("");
-                  }}
-                />
-                {!profiles.length && <small className="muted">请先在「角色管理」配置角色。</small>}
-              </label>
-              {selectedNew?.base_role === "operator" && (
+              <div className="account-settings-fields">
                 <label>
-                  所属企业
-                  <select
-                    aria-label="新建账号企业"
-                    value={newOperator}
+                  账号名称
+                  <input
+                    aria-label="新建账号名称"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    minLength={3}
+                    maxLength={100}
                     required
-                    onChange={(e) => setNewOperator(e.target.value)}
-                  >
-                    <option value="">请选择企业</option>
-                    {operators.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    autoComplete="off"
+                  />
                 </label>
-              )}
-              <DistrictScopeEditor
-                label="新建账号"
-                disabled={busy}
-                value={newScope}
-                onChange={setNewScope}
-              />
-              <button className="outline" disabled={busy || !selectedNew}>
-                创建账号
-              </button>
+                <label>
+                  初始临时密码
+                  <input
+                    aria-label="新建账号密码"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={passwordMinLength}
+                    maxLength={200}
+                    required
+                    autoComplete="new-password"
+                  />
+                  <small className="muted">
+                    至少{passwordMinLength}个字符。新账号首次登录必须修改临时密码，改密后重新登录。
+                  </small>
+                </label>
+                <label>
+                  关联角色
+                  <RoleSelect
+                    label="新建账号角色"
+                    options={profiles}
+                    value={newRole}
+                    groupByType
+                    disabled={busy || !profiles.length}
+                    required
+                    emptyLabel={profiles.length ? "请选择角色" : "暂无可选角色"}
+                    onChange={(value) => {
+                      setNewRole(value);
+                      setNewOperator("");
+                    }}
+                  />
+                  {!profiles.length && <small className="muted">请先在「角色管理」配置角色。</small>}
+                </label>
+                {selectedNew?.base_role === "operator" && (
+                  <label>
+                    所属企业
+                    <select
+                      aria-label="新建账号企业"
+                      value={newOperator}
+                      required
+                      onChange={(e) => setNewOperator(e.target.value)}
+                    >
+                      <option value="">请选择企业</option>
+                      {operators.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <details className="account-create-scope">
+                <summary>
+                  <span>数据范围</span>
+                  <small>{accountScopeLabel(newScope)}</small>
+                </summary>
+                <DistrictScopeEditor
+                  label="新建账号"
+                  disabled={busy}
+                  value={newScope}
+                  onChange={setNewScope}
+                />
+              </details>
+              <div className="account-settings-actions">
+                <button type="submit" className="primary" disabled={busy || !selectedNew}>
+                  创建账号
+                </button>
+              </div>
             </form>
           )}
           <div

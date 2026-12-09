@@ -44,6 +44,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
       .getByLabel("运营商角色", { exact: true })
       .check();
     const tree = reg.getByRole("region", { name: "功能选择" });
+    await expect(tree.getByText("办理、导出等权限", { exact: true })).toHaveCount(0);
     await tree.getByRole("button", { name: "展开接入申请", exact: true }).click();
     await tree.getByRole("checkbox", { name: "接入场站管理", exact: true }).check();
     await expect(tree.getByRole("checkbox", { name: "接口配置", exact: true })).toBeChecked();
@@ -101,6 +102,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
       reg.getByRole("heading", { name: "角色详情", exact: true }),
     ).toBeVisible();
     await expect(reg.getByLabel("权限角色名称")).toBeDisabled();
+    await expect(tree.getByText("办理、导出等权限", { exact: true })).toHaveCount(0);
     await reg.getByRole("button", { name: "返回角色列表", exact: true }).click();
     await navigateWorkspace(reg, "账号管理");
     await reg
@@ -209,14 +211,46 @@ test("administrator-created account rotates its temporary password before any bu
     profileId = (await profile.json()).id;
     await navigateWorkspace(root, "账号管理");
     await root.getByRole("button", { name: "新建账号", exact: true }).click();
+    const usernameField = root.getByLabel("新建账号名称", { exact: true });
+    const passwordField = root.getByLabel("新建账号密码", { exact: true });
+    const scopeSummary = root.locator(".account-create-scope > summary");
+    const allRegions = root.getByRole("checkbox", { name: "新建账号全部区域" });
+    await expect(scopeSummary).toContainText("全部区域");
+    await expect(allRegions).toBeHidden();
+    await scopeSummary.focus();
+    await scopeSummary.press("Enter");
+    await expect(allRegions).toBeChecked();
+    const regionsField = root.getByLabel("新建账号区域清单");
+    await allRegions.uncheck();
+    await regionsField.fill("鼓楼区，仓山区");
+    await scopeSummary.click();
+    await expect(scopeSummary).toContainText("鼓楼区、仓山区");
+    await expect(regionsField).toBeHidden();
+    await scopeSummary.click();
+    await expect(regionsField).toHaveValue("鼓楼区，仓山区");
+    await allRegions.check();
+    await scopeSummary.click();
+
+    const usernameBox = (await usernameField.boundingBox())!;
+    const passwordBox = (await passwordField.boundingBox())!;
+    expect(Math.abs(usernameBox.y - passwordBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(usernameBox.width - passwordBox.width)).toBeLessThanOrEqual(1);
+    const desktopViewport = root.viewportSize()!;
+    await root.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => {
+      const username = (await usernameField.boundingBox())!;
+      const password = (await passwordField.boundingBox())!;
+      return username.x === password.x && username.y + username.height < password.y;
+    }).toBe(true);
+    await root.setViewportSize(desktopViewport);
     await expect(
       root.getByText(
         "至少12个字符。新账号首次登录必须修改临时密码，改密后重新登录。",
         { exact: true },
       ),
     ).toBeVisible();
-    await root.getByLabel("新建账号名称", { exact: true }).fill(username);
-    await root.getByLabel("新建账号密码", { exact: true }).fill(temporary);
+    await usernameField.fill(username);
+    await passwordField.fill(temporary);
     await root
       .getByLabel("新建账号角色", { exact: true })
       .selectOption(String(profileId));
@@ -302,7 +336,7 @@ test("administrator-created account rotates its temporary password before any bu
 });
 
 
-test("menu tree keeps existing grants on rename and reserves exports for separate grants", async ({ page }) => {
+test("menu tree preserves existing grants and revokes operations when their menu is removed", async ({ page }) => {
   await login(page, "regulator");
   const { csrf_token: csrf } = await (await page.request.get("/api/v1/auth/me")).json();
   const headers = { "x-csrf-token": csrf };
@@ -327,8 +361,7 @@ test("menu tree keeps existing grants on rename and reserves exports for separat
     await tree.getByRole("button", { name: "展开接入申请", exact: true }).click();
     const access = tree.getByRole("checkbox", { name: "接入申请", exact: true });
     await expect(access).toBeChecked();
-    const extra = page.locator(".role-individual-permissions");
-    await expect(extra).not.toHaveAttribute("open", "");
+    await expect(tree.getByText("办理、导出等权限", { exact: true })).toHaveCount(0);
     await page.getByLabel("权限角色名称").fill(name + "-renamed");
     const saveRole = async () => {
       const saved = page.waitForResponse(
@@ -344,28 +377,12 @@ test("menu tree keeps existing grants on rename and reserves exports for separat
     expect(profile.permissions).toEqual([...original].sort());
 
     await row.getByRole("button", { name: "修改", exact: true }).click();
-    await extra.locator("summary").click();
-    const exportGrant = extra.getByLabel("场站申请清单导出", { exact: true });
-    await expect(exportGrant).toBeChecked();
-    await exportGrant.uncheck();
-    await expect(extra.getByRole("checkbox", { name: "场站申请提交", exact: true })).toBeChecked();
     const all = tree.getByRole("checkbox", { name: "全选侧边栏", exact: true });
     await all.check();
     await expect(tree.getByRole("checkbox", { name: "星级站申报", exact: true })).toBeChecked();
-    await expect(exportGrant).not.toBeChecked();
     await all.uncheck();
     await expect(tree.getByRole("checkbox", { name: "接入汇总", exact: true })).toBeChecked();
-    await expect(extra.getByRole("checkbox", { name: "场站申请提交", exact: true })).not.toBeChecked();
     await access.check();
-    for (const name of [
-      "场站申请建草稿",
-      "场站申请编辑",
-      "场站申请材料维护",
-      "场站申请提交",
-      "场站申请撤回",
-    ]) {
-      await extra.getByRole("checkbox", { name, exact: true }).check();
-    }
 
     await page.setViewportSize({ width: 390, height: 844 });
     const fits = await page.locator(".role-form-body").evaluate(
@@ -374,12 +391,7 @@ test("menu tree keeps existing grants on rename and reserves exports for separat
     expect(fits).toBe(true);
     await saveRole();
     expect(profile.permissions).toEqual([
-      "applications.create",
-      "applications.edit",
-      "applications.materials",
       "applications.read",
-      "applications.submit",
-      "applications.withdraw",
       "stations.read",
     ]);
   } finally {

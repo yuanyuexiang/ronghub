@@ -10,7 +10,6 @@ import {
 } from "./workspace-navigation";
 
 type Role = ApiSchemas["RoleProfileResponse"]["base_role"];
-type Capability = { code: string; name: string };
 
 type MenuPermission = { code: string; requires: string[] };
 type PermissionNode = {
@@ -135,14 +134,12 @@ function filterTree(nodes: PermissionNode[], query: string): PermissionNode[] {
 }
 
 export function RolePermissionsEditor({
-  catalog,
   allowed,
   baseRole,
   permissions,
   onChange,
   disabled,
 }: {
-  catalog: readonly Capability[];
   allowed: readonly string[];
   baseRole: Role;
   permissions: readonly string[];
@@ -179,10 +176,6 @@ export function RolePermissionsEditor({
       (code) => ({ code, requires: [] }),
     ),
   ];
-  const menuCodes = new Set(leaves(nodes).map(({ code }) => code));
-  const actions = catalog.filter(
-    ({ code }) => available.has(code) && !menuCodes.has(code),
-  );
   const keyword = query.trim().toLowerCase();
 
   function toggle(grants: MenuPermission[], checked: boolean) {
@@ -217,7 +210,6 @@ export function RolePermissionsEditor({
   function checkbox(
     label: string,
     grants: MenuPermission[],
-    key?: string,
     Icon?: typeof Folder,
   ) {
     const editable = grants.filter(
@@ -231,7 +223,7 @@ export function RolePermissionsEditor({
     const count = relevant.filter(isChecked).length;
     const checked = count > 0 && count === relevant.length;
     return (
-      <label key={key}>
+      <label>
         <input
           type="checkbox"
           checked={checked}
@@ -280,7 +272,6 @@ export function RolePermissionsEditor({
                 {checkbox(
                   node.label,
                   leaves([original]),
-                  undefined,
                   node.children ? Folder : FileText,
                 )}
               </div>
@@ -327,16 +318,6 @@ export function RolePermissionsEditor({
         </div>
       </div>
       <p className="muted">共用查看权限的菜单会同步勾选。</p>
-      {actions.length > 0 && (
-        <details className="role-individual-permissions">
-          <summary>办理、导出等权限</summary>
-          <div className="role-individual-options">
-            {actions.map(({ code, name }) =>
-              checkbox(name, [{ code, requires: prerequisites(code) }], code),
-            )}
-          </div>
-        </details>
-      )}
     </section>
   );
 }

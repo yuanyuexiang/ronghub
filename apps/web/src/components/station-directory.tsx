@@ -382,11 +382,6 @@ export function StationDirectory({
       className="panel station-directory record-list"
       aria-label="场站信息查询"
     >
-      {!accessMode && (
-        <div className="panel-title">
-          <h2>场站列表</h2>
-        </div>
-      )}
       <QueryBar
         busy={loading}
         resetLabel="重置场站筛选"
