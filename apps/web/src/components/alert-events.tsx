@@ -374,7 +374,7 @@ export function AlertEvents({
         <TableToolbar>
           <button
             type="button"
-            className="primary"
+            className="outline"
             aria-label="导出告警CSV"
             disabled={busy}
             onClick={() =>

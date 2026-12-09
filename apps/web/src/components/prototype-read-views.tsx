@@ -124,11 +124,7 @@ export function MonitoringWorkspace() {
       page: 1,
       pageSize: 10,
       refresh: 0,
-    }),
-    [auto, setAuto] = useState(false),
-    [exportError, setExportError] = useState(""),
-    [exporting, setExporting] = useState(false);
-  const canExport = useCapability("stations.export");
+    });
   const element =
     query.element === "electrical"
       ? "electrical"
@@ -162,30 +158,6 @@ export function MonitoringWorkspace() {
         page: Math.max(1, Math.ceil(data.total / data.page_size)),
       }));
   }, [data, query.page]);
-  useEffect(() => {
-    if (!auto) return;
-    const timer = setInterval(
-      () => setQuery((q) => ({ ...q, refresh: q.refresh + 1 })),
-      60000,
-    );
-    return () => clearInterval(timer);
-  }, [auto]);
-  async function download() {
-    setExporting(true);
-    setExportError("");
-    try {
-      const r = await typedApi.GET("/api/v1/page-views/monitoring/export", {
-        params: { query: { q: query.q, district: query.district, element } },
-        parseAs: "blob",
-      });
-      if (!r.data) throw Error(apiError(r.error, "导出失败"));
-      saveBlob(r.data, "ronghub-monitoring.csv");
-    } catch (e) {
-      setExportError(e instanceof Error ? e.message : "导出失败");
-    } finally {
-      setExporting(false);
-    }
-  }
   const reset = { q: "", district: "", element: "operating" };
   const stateLabel = (
     {
@@ -206,28 +178,18 @@ export function MonitoringWorkspace() {
     } as Record<string, string>
   );
   return (
-    <div className="business-stack">
-      <section className="panel prototype-monitor" aria-label="动态监控工作区">
-        <div className="panel-title">
+    <section className="business-stack prototype-monitor" aria-label="动态监控工作区">
+      <div className="panel monitor-summary">
+        <div className="monitor-summary-header">
           <h2>监控数据</h2>
-          <div className="action-row">
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={auto}
-                onChange={(e) => setAuto(e.target.checked)}
-              />
-              每分钟刷新
-            </label>
-            <button
-              type="button"
-              className="primary"
-              disabled={loading}
-              onClick={() => setQuery((q) => ({ ...q, refresh: q.refresh + 1 }))}
-            >
-              更新
-            </button>
-          </div>
+          <button
+            type="button"
+            className="outline"
+            disabled={loading}
+            onClick={() => setQuery((q) => ({ ...q, refresh: q.refresh + 1 }))}
+          >
+            更新
+          </button>
         </div>
         <div className="prototype-metric-row">
           {[
@@ -243,8 +205,12 @@ export function MonitoringWorkspace() {
             </article>
           ))}
         </div>
+      </div>
+      <div className="panel">
         <QueryBar
           busy={loading}
+          collapseLabel="隐藏"
+          rememberFold={false}
           searchLabel="查询监控"
           resetLabel="重置监控"
           onSearch={() => setQuery({ ...query, ...draft, page: 1 })}
@@ -286,20 +252,7 @@ export function MonitoringWorkspace() {
             />
           </label>
         </QueryBar>
-        {canExport && (
-          <TableToolbar>
-            <button
-              type="button"
-              className="primary"
-              aria-label="导出监控清单"
-              disabled={loading || exporting}
-              onClick={() => void download()}
-            >
-              导出
-            </button>
-          </TableToolbar>
-        )}
-        <Feedback error={error || exportError} loading={loading} />
+        <Feedback error={error} loading={loading} />
         <div className="table-wrap">
           <table className="fit-table">
             <thead>
@@ -346,8 +299,8 @@ export function MonitoringWorkspace() {
           onPage={(page) => setQuery({ ...query, page })}
           onPageSize={(pageSize) => setQuery({ ...query, pageSize, page: 1 })}
         />
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }
 export function DailyEnergyWorkspace() {
@@ -443,7 +396,7 @@ export function DailyEnergyWorkspace() {
           <TableToolbar>
             <button
               type="button"
-              className="primary"
+              className="outline"
               aria-label="导出日汇总"
               disabled={loading || exporting}
               onClick={() => void download()}

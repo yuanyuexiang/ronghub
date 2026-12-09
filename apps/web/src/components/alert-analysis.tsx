@@ -208,7 +208,7 @@ export function AlertAnalysis({ onOpenEvents }: { onOpenEvents: () => void }) {
       </div>
       <TableToolbar>
         <a
-          className="primary export-link"
+          className="outline export-link"
           aria-label="导出当前质量查询"
           href={
             source

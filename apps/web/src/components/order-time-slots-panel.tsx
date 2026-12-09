@@ -1,4 +1,6 @@
 "use client";
+
+import { TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -171,13 +173,101 @@ function SingleStationTimeSlotsPanel() {
     }
   }
   return (
-    <section className="panel time-slots-panel">
+    <section className="panel record-list time-slots-panel">
       <div className="panel-title">
         <div>
           <h2>订单开始分布与源报小时电量</h2>
           <p>以北京时间整点查询单站或指定源桩，分别查看订单事件与独立计量</p>
         </div>
-        {canExport && (
+      </div>
+      <form className="query-bar" aria-label="单站时段查询条件" onSubmit={apply}>
+        <div className="query-fields">
+          <StationPicker
+            label="时段分析场站"
+            value={draft.station_id}
+            onChange={(station_id) =>
+              setDraft((current) => ({ ...current, station_id, source: "" }))
+            }
+          />
+          <label>
+            数据来源
+            <input
+              aria-label="时段数据来源"
+              value={draft.source}
+              onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+              maxLength={50}
+              required
+              disabled={sourceBusy}
+            />
+          </label>
+          <label>
+            计量层级
+            <select
+              aria-label="时段计量层级"
+              value={draft.meter_scope}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  meter_scope: e.target.value as Filters["meter_scope"],
+                })
+              }
+            >
+              <option value="station">单站总表计量</option>
+              <option value="equipment">指定源桩计量</option>
+            </select>
+          </label>
+          <label>
+            源桩编码
+            <input
+              aria-label="时段源桩编码"
+              disabled={draft.meter_scope === "station"}
+              required={draft.meter_scope === "equipment"}
+              maxLength={100}
+              value={draft.equipment_external_id}
+              onChange={(e) =>
+                setDraft({ ...draft, equipment_external_id: e.target.value })
+              }
+              placeholder={
+                draft.meter_scope === "station"
+                  ? "站级不合并桩级计量"
+                  : "输入唯一源桩编码"
+              }
+            />
+          </label>
+          <label>
+            开始时间（北京时间）
+            <input
+              aria-label="时段开始时间"
+              type="datetime-local"
+              step={3600}
+              required
+              value={draft.start_at}
+              onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
+            />
+          </label>
+          <label>
+            结束时间（不含，北京时间）
+            <input
+              aria-label="时段结束时间"
+              type="datetime-local"
+              step={3600}
+              required
+              value={draft.end_at}
+              onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="query-actions">
+          <button
+            className="primary"
+            disabled={busy || sourceBusy || !draft.station_id || !draft.source}
+          >
+            查询充电时段
+          </button>
+        </div>
+      </form>
+      {canExport && (
+        <TableToolbar>
           <button
             className="outline"
             disabled={!data || busy || exporting}
@@ -185,90 +275,8 @@ function SingleStationTimeSlotsPanel() {
           >
             {exporting ? "正在导出…" : "导出当前时段查询"}
           </button>
-        )}
-      </div>
-      <form className="application-filters" onSubmit={apply}>
-        <StationPicker
-          label="时段分析场站"
-          value={draft.station_id}
-          onChange={(station_id) =>
-            setDraft((current) => ({ ...current, station_id, source: "" }))
-          }
-        />
-        <label>
-          数据来源
-          <input
-            aria-label="时段数据来源"
-            value={draft.source}
-            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-            maxLength={50}
-            required
-            disabled={sourceBusy}
-          />
-        </label>
-        <label>
-          计量层级
-          <select
-            aria-label="时段计量层级"
-            value={draft.meter_scope}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                meter_scope: e.target.value as Filters["meter_scope"],
-              })
-            }
-          >
-            <option value="station">单站总表计量</option>
-            <option value="equipment">指定源桩计量</option>
-          </select>
-        </label>
-        <label>
-          源桩编码
-          <input
-            aria-label="时段源桩编码"
-            disabled={draft.meter_scope === "station"}
-            required={draft.meter_scope === "equipment"}
-            maxLength={100}
-            value={draft.equipment_external_id}
-            onChange={(e) =>
-              setDraft({ ...draft, equipment_external_id: e.target.value })
-            }
-            placeholder={
-              draft.meter_scope === "station"
-                ? "站级不合并桩级计量"
-                : "输入唯一源桩编码"
-            }
-          />
-        </label>
-        <label>
-          开始时间（北京时间）
-          <input
-            aria-label="时段开始时间"
-            type="datetime-local"
-            step={3600}
-            required
-            value={draft.start_at}
-            onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
-          />
-        </label>
-        <label>
-          结束时间（不含，北京时间）
-          <input
-            aria-label="时段结束时间"
-            type="datetime-local"
-            step={3600}
-            required
-            value={draft.end_at}
-            onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
-          />
-        </label>
-        <button
-          className="primary"
-          disabled={busy || sourceBusy || !draft.station_id || !draft.source}
-        >
-          查询充电时段
-        </button>
-      </form>
+        </TableToolbar>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

@@ -1,4 +1,6 @@
 "use client";
+
+import { TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -222,7 +224,7 @@ export function QualityPanel({
       (stream) => stream.is_demo === focus?.demo,
     );
   return (
-    <section className="panel quality-panel">
+    <section className="panel record-list quality-panel">
       <div className="panel-title">
         <div>
           <span className="quality-section-label">告警分析</span>
@@ -249,156 +251,162 @@ export function QualityPanel({
           >
             刷新质量观测
           </button>
-          {canExport && (
-            <button
-              className="outline"
-              disabled={busy || exporting || !data}
-              onClick={download}
-            >
-              {exporting ? "正在导出…" : "导出当前质量查询"}
-            </button>
-          )}
         </div>
       </div>
-      <form className="application-filters quality-filters" onSubmit={apply}>
-        <label>
-          周期选择（北京）
-          <select
-            aria-label="质量周期方式"
-            value={period}
-            onChange={(e) => {
-              const mode = e.target.value;
-              if (mode === "custom" || mode === "month" || mode === "year") {
-                setPeriod(mode);
-                if (mode !== "custom") {
-                  setPeriodValue(
-                    draft.start_at.slice(0, mode === "year" ? 4 : 7),
-                  );
-                  const selected = periodWindow(
-                    mode,
-                    draft.start_at.slice(0, mode === "year" ? 4 : 7),
-                  );
-                  if (selected) setDraft({ ...draft, ...selected });
-                }
-              }
-            }}
-          >
-            <option value="custom">自定义时间窗</option>
-            <option value="month">按月</option>
-            <option value="year">按年</option>
-          </select>
-        </label>
-        {period !== "custom" && (
+      <form className="query-bar" aria-label="质量统计查询条件" onSubmit={apply}>
+        <div className="query-fields">
           <label>
-            {period === "month" ? "月份" : "年份"}
-            <input
-              aria-label={period === "month" ? "质量月份" : "质量年份"}
-              type={period === "month" ? "month" : "number"}
-              min={period === "month" ? "1900-01" : "1900"}
-              max={period === "month" ? "9998-12" : "9998"}
-              required
-              value={periodValue}
+            周期选择（北京）
+            <select
+              aria-label="质量周期方式"
+              value={period}
               onChange={(e) => {
-                setPeriodValue(e.target.value);
-                const selected = periodWindow(period, e.target.value);
-                if (selected) setDraft({ ...draft, ...selected });
+                const mode = e.target.value;
+                if (mode === "custom" || mode === "month" || mode === "year") {
+                  setPeriod(mode);
+                  if (mode !== "custom") {
+                    setPeriodValue(
+                      draft.start_at.slice(0, mode === "year" ? 4 : 7),
+                    );
+                    const selected = periodWindow(
+                      mode,
+                      draft.start_at.slice(0, mode === "year" ? 4 : 7),
+                    );
+                    if (selected) setDraft({ ...draft, ...selected });
+                  }
+                }
+              }}
+            >
+              <option value="custom">自定义时间窗</option>
+              <option value="month">按月</option>
+              <option value="year">按年</option>
+            </select>
+          </label>
+          {period !== "custom" && (
+            <label>
+              {period === "month" ? "月份" : "年份"}
+              <input
+                aria-label={period === "month" ? "质量月份" : "质量年份"}
+                type={period === "month" ? "month" : "number"}
+                min={period === "month" ? "1900-01" : "1900"}
+                max={period === "month" ? "9998-12" : "9998"}
+                required
+                value={periodValue}
+                onChange={(e) => {
+                  setPeriodValue(e.target.value);
+                  const selected = periodWindow(period, e.target.value);
+                  if (selected) setDraft({ ...draft, ...selected });
+                }}
+              />
+            </label>
+          )}
+          <MeterSourcePicker
+            kind="quality"
+            value={draft.source}
+            onChange={(source) => setDraft((current) => ({ ...current, source }))}
+            district={draft.district}
+            operatorId=""
+          />
+          <label>
+            分组方式
+            <select
+              aria-label="质量分组方式"
+              value={draft.group_by}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  group_by: e.target.value as Filters["group_by"],
+                })
+              }
+            >
+              {Object.entries(groups).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            运行区间层级
+            <select
+              aria-label="质量运行区间层级"
+              value={draft.asset_scope}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  asset_scope: e.target.value as Filters["asset_scope"],
+                })
+              }
+            >
+              <option value="connector">单枪源对象（不合计设备本级）</option>
+              <option value="equipment">设备本级（不合计枪级）</option>
+            </select>
+          </label>
+          <label>
+            场站或企业名称
+            <input
+              aria-label="质量站企名称筛选"
+              value={draft.q}
+              maxLength={150}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
+          <label>
+            当前区域（精确名称）
+            <input
+              aria-label="质量区域筛选"
+              value={draft.district}
+              maxLength={50}
+              placeholder="留空查询全部授权区域"
+              onChange={(e) => setDraft({ ...draft, district: e.target.value })}
+            />
+          </label>
+          <label>
+            开始时间（北京，含）
+            <input
+              aria-label="质量开始时间"
+              type="datetime-local"
+              step="1"
+              required
+              value={draft.start_at}
+              onChange={(e) => {
+                setPeriod("custom");
+                setDraft({ ...draft, start_at: e.target.value });
               }}
             />
           </label>
-        )}
-        <MeterSourcePicker
-          kind="quality"
-          value={draft.source}
-          onChange={(source) => setDraft((current) => ({ ...current, source }))}
-          district={draft.district}
-          operatorId=""
-        />
-        <label>
-          分组方式
-          <select
-            aria-label="质量分组方式"
-            value={draft.group_by}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                group_by: e.target.value as Filters["group_by"],
-              })
-            }
-          >
-            {Object.entries(groups).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          运行区间层级
-          <select
-            aria-label="质量运行区间层级"
-            value={draft.asset_scope}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                asset_scope: e.target.value as Filters["asset_scope"],
-              })
-            }
-          >
-            <option value="connector">单枪源对象（不合计设备本级）</option>
-            <option value="equipment">设备本级（不合计枪级）</option>
-          </select>
-        </label>
-        <label>
-          场站或企业名称
-          <input
-            aria-label="质量站企名称筛选"
-            value={draft.q}
-            maxLength={150}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <label>
-          当前区域（精确名称）
-          <input
-            aria-label="质量区域筛选"
-            value={draft.district}
-            maxLength={50}
-            placeholder="留空查询全部授权区域"
-            onChange={(e) => setDraft({ ...draft, district: e.target.value })}
-          />
-        </label>
-        <label>
-          开始时间（北京，含）
-          <input
-            aria-label="质量开始时间"
-            type="datetime-local"
-            step="1"
-            required
-            value={draft.start_at}
-            onChange={(e) => {
-              setPeriod("custom");
-              setDraft({ ...draft, start_at: e.target.value });
-            }}
-          />
-        </label>
-        <label>
-          结束时间（北京，不含）
-          <input
-            aria-label="质量结束时间"
-            type="datetime-local"
-            step="1"
-            required
-            value={draft.end_at}
-            onChange={(e) => {
-              setPeriod("custom");
-              setDraft({ ...draft, end_at: e.target.value });
-            }}
-          />
-        </label>
-        <button className="primary" disabled={busy || !draft.source}>
-          查询质量观测
-        </button>
+          <label>
+            结束时间（北京，不含）
+            <input
+              aria-label="质量结束时间"
+              type="datetime-local"
+              step="1"
+              required
+              value={draft.end_at}
+              onChange={(e) => {
+                setPeriod("custom");
+                setDraft({ ...draft, end_at: e.target.value });
+              }}
+            />
+          </label>
+        </div>
+        <div className="query-actions">
+          <button className="primary" disabled={busy || !draft.source}>
+            查询质量观测
+          </button>
+        </div>
       </form>
+      {canExport && (
+        <TableToolbar>
+          <button
+            className="outline"
+            disabled={busy || exporting || !data}
+            onClick={download}
+          >
+            {exporting ? "正在导出…" : "导出当前质量查询"}
+          </button>
+        </TableToolbar>
+      )}
       <p className="muted application-list-note">
         当前台账中没有观测的场站仍保留。源对象数不等于设备总数；故障事件包含所有层级。完整性未核实，当前不计算正式在线率、故障率或利用率。
       </p>

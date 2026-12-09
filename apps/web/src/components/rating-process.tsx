@@ -176,7 +176,7 @@ export function RatingProcess({
       {canExport && (
         <TableToolbar>
           <button
-            className="primary"
+            className="outline"
             aria-label="导出评审过程"
             disabled={busy || loading || exporting}
             onClick={() => void download()}

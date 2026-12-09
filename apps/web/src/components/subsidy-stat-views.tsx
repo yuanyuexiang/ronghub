@@ -257,7 +257,7 @@ function StationStatistics({
       <TableToolbar>
         {canExport && (
           <a
-            className="primary export-link"
+            className="outline export-link"
             href={exportUrl(request.range, request.dimension, request.extra)}
           >
             导出
@@ -381,7 +381,7 @@ function OperatorStatistics() {
         </QueryBar>
         <TableToolbar>
           {canExport && (
-            <a className="primary export-link" href={exportUrl(request.range, "operator", request.extra)}>
+            <a className="outline export-link" href={exportUrl(request.range, "operator", request.extra)}>
               导出
             </a>
           )}
@@ -598,7 +598,7 @@ function SubsidyDetailCross() {
       <TableToolbar>
         {canExport && applied.operator && (
           <a
-            className="primary export-link"
+            className="outline export-link"
             href={exportUrl({ start: applied.start, end: applied.end }, applied.dimension, extra)}
           >
             导出

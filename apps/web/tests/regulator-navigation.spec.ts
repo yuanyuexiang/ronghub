@@ -1,6 +1,7 @@
 import { test, expect, navigateWorkspace, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import baseline from "./fixtures/canvas-navigation.json";
+import type { ApiSchemas } from "../src/lib/typed-api";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
 ).password;
@@ -42,18 +43,10 @@ for (const role of ["regulator", "association", "operator"] as const)
       );
     });
     const expected = structuredClone(baseline[role]);
-    const accessGroup = {
-      regulator: { label: "场站信息管理", index: 4, item: "接口接入审核" },
-      operator: { label: "接入申请", index: 3, item: "接口配置" },
-      association: null,
-    }[role];
-    if (accessGroup) {
-      const group = expected.find(({ label }) => label === accessGroup.label);
+    if (role === "operator") {
+      const group = expected.find(({ label }) => label === "接入申请");
       expect(group).toBeDefined();
-      group!.children.splice(accessGroup.index, 0, {
-        label: accessGroup.item,
-        children: [],
-      });
+      group!.children.push({ label: "接口配置", children: [] });
     }
     expect(actual).toEqual(expected);
     await expect(
@@ -142,13 +135,86 @@ test("page actions stay inside their business workspace and auxiliary tools stay
     page.getByRole("heading", { name: "账号手机验证", exact: true }),
   ).toBeVisible();
 });
+test("interface review opens from an inbox task and stays under station data sync", async ({ page }) => {
+  const existing = {
+    operator_id: 101,
+    operator_name: "已暂停的测试运营商",
+    status: "paused",
+    version: 3,
+    service_origin: "https://charging.example.test",
+    client_operator_id: "CLIENT001",
+    upstream_operator_id: "SOURCE001",
+    authorized_districts: ["鼓楼区"],
+    review_ready: false,
+    destination_ready: true,
+  } satisfies ApiSchemas["InterfaceStatus"];
+  const pending = {
+    ...existing,
+    operator_id: 102,
+    operator_name: "待核验的测试运营商",
+    status: "pending",
+  } satisfies ApiSchemas["InterfaceStatus"];
+  await page.route("**/api/v1/charging-interfaces", (route) =>
+    route.fulfill({ json: { items: [existing, pending] } }),
+  );
+  await page.route("**/api/v1/inbox/count", (route) =>
+    route.fulfill({ json: { pending: 1, unread: 0 } }),
+  );
+  await page.route("**/api/v1/inbox?*", (route) =>
+    route.fulfill({
+      json: {
+        pending: 1,
+        unread: 0,
+        has_more: false,
+        items: [
+          {
+            key: "charging_interface:102:task",
+            target: "charging_interface",
+            record_id: pending.operator_id,
+            application_kind: null,
+            title: "接口接入待审核",
+            subject: pending.operator_name,
+            note: "",
+            task: true,
+            urgent: false,
+            unread: false,
+            occurred_at: "2026-12-09T00:00:00Z",
+          },
+        ],
+      } satisfies ApiSchemas["InboxPage"],
+    }),
+  );
+  await login(page);
+  const nav = page.getByRole("navigation", { name: "业务模块导航" });
+  await expect(nav.getByRole("button", { name: "接口接入审核", exact: true, includeHidden: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^通知中心/ }).click();
+  await page.getByRole("button", { name: /接口接入待审核/ }).click();
+  await expect(page).toHaveURL(/view=interfaces/);
+  await expect(page.getByRole("heading", { name: "场站数据同步", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: pending.operator_name, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "校验接口", exact: true })).toBeEnabled();
+
+  await page.getByRole("button", { name: "返回接口记录" }).click();
+  const records = page.getByRole("table", { name: "接口接入申请" });
+  await expect(records.getByRole("row", { name: /已暂停的测试运营商/ })).toContainText("已暂停");
+  await page.getByRole("button", { name: "返回同步任务" }).click();
+  await expect(page.getByRole("heading", { name: "数据同步任务" })).toBeVisible();
+  await page.getByRole("button", { name: "接口接入记录" }).click();
+  await expect(records).toBeVisible();
+
+  await page.goto("/?module=" + encodeURIComponent("接口接入审核"));
+  await expect(page).toHaveURL(/view=interfaces/);
+  await expect(records).toBeVisible();
+});
+
 test("association collaboration distinguishes shared published results from an unavailable external sync", async ({
   page,
 }) => {
   await login(page, "association");
   await navigateWorkspace(page, "监管协同应用");
   await expect(
-    page.getByRole("heading", { name: "监管协同应用", level: 2 }),
+    page.getByRole("region", { name: "监管协同应用", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "全部同步", exact: true }),

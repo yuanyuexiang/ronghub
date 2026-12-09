@@ -115,6 +115,85 @@ export function flattenNavigation(groups: NavigationGroup[]) {
     ...flatten(g.items),
   ]);
 }
+export const workspaceMenuPermissions: Record<string, string> = {
+  场站汇总: "statistics.read",
+  全域地图: "stations.read",
+  场站地图: "stations.read",
+  场站申请: "applications.read",
+  数据同步: "sync.read",
+  充电订单: "orders.read",
+  订单汇总: "orders.read",
+  充电时段: "orders.read",
+  故障分析: "statistics.read",
+  运行状态: "statistics.read",
+  告警中心: "alerts.read",
+  企业告警: "alerts.read",
+  隐患督办: "hazards.read",
+  巡检督办: "inspections.read",
+  整改任务: "inspections.read",
+  补贴管理: "subsidy.read",
+  补贴申报: "subsidy.read",
+  星级查看: "ratings.read",
+  星级申报: "ratings.read",
+  星级评价: "ratings.read",
+  企业台账: "companies.read",
+  企业资料: "companies.read",
+  公告与通知: "content.read",
+  监管协议: "content.read",
+  统计分析: "statistics.read",
+};
+
+export function workspaceMenu(
+  role: string,
+  permissions: readonly string[],
+  globalScope: boolean,
+): string[] {
+  const has = (permission: string) => permissions.includes(permission);
+  let menu =
+    role === "regulator"
+      ? [
+          "工作台",
+          "场站汇总",
+          "场站台账",
+          "场站申请",
+          "数据同步",
+          "告警中心",
+          "巡检督办",
+          "隐患督办",
+          "补贴管理",
+          "星级查看",
+        ]
+      : role === "operator"
+        ? [
+            "工作台",
+            "场站台账",
+            "场站申请",
+            "企业告警",
+            "整改任务",
+            "隐患督办",
+            "补贴申报",
+            "星级申报",
+          ]
+        : ["工作台", "场站台账", "星级评价"];
+  if (role !== "association")
+    menu.push("充电订单", "订单汇总", "充电时段", "故障分析", "运行状态");
+  if (globalScope && has("accounts.manage")) menu.push("人员账号申请");
+  menu.push("账号安全");
+  menu.splice(1, 0, role === "regulator" ? "全域地图" : "场站地图");
+  if (role !== "association")
+    menu.push(role === "regulator" ? "企业台账" : "企业资料");
+  menu.push("公告与通知", "监管协议", "统计分析");
+  if (!globalScope) menu = menu.filter((item) => item !== "数据同步");
+  menu = menu.filter(
+    (item) => !workspaceMenuPermissions[item] || has(workspaceMenuPermissions[item]),
+  );
+  if (role === "regulator" && globalScope && has("audits.read"))
+    menu.push("操作日志");
+  if (role === "operator" && has("applications.read")) menu.push("接口接入");
+  if (has("accounts.manage") || has("roles.manage")) menu.push("权限与账号");
+  return menu;
+}
+
 /** Business menus from the rendered canvas masters, never the prototype page tree. */
 export function workspaceNavigation(
   menu: string[],
@@ -139,7 +218,6 @@ export function workspaceNavigation(
           ...item("场站申请", "接入管理", "all"),
           matchViews: ["access", "acceptance", "change"],
         },
-        item("接口接入审核", "接口接入审核"),
         {
           ...item("场站申请", "投运与核销管理", "commission"),
           matchViews: ["decommission"],
@@ -304,7 +382,10 @@ export function auxiliaryNavigation(
   };
   const entries = menu
     .filter((tab) => !primary.has(tab))
-    .map((tab) => item(tab, names[tab] ?? tab));
+    .map((tab) => {
+      const entry = item(tab, names[tab] ?? tab);
+      return tab === "数据同步" ? { ...entry, matchViews: ["interfaces"] } : entry;
+    });
   if (role === "regulator" && menu.includes("场站申请") && permissions.includes("applications.read")) {
     entries.push(item("场站申请", "场站申请记录", "queue"));
   }

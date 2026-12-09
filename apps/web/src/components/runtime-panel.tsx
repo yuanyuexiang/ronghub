@@ -1,4 +1,6 @@
 "use client";
+
+import { TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -172,7 +174,7 @@ export function SingleRuntimePanel() {
     }
   }
   return (
-    <section className="panel runtime-panel">
+    <section className="panel record-list runtime-panel">
       <div className="panel-title">
         <div>
           <h2>历史运行状态与观测覆盖</h2>
@@ -192,67 +194,73 @@ export function SingleRuntimePanel() {
           >
             刷新运行记录
           </button>
-          {canExport && (
-            <button
-              className="outline"
-              disabled={!query || busy || exporting}
-              onClick={download}
-            >
-              {exporting ? "正在导出…" : "导出当前运行区间"}
-            </button>
-          )}
         </div>
       </div>
-      <form className="application-filters runtime-filters" onSubmit={apply}>
-        <StationPicker
-          label="历史运行场站"
-          value={draft.station_id}
-          onChange={stationChanged}
-          kind="runtime"
-          onSource={sourceChanged}
-        />
-        <label>
-          数据来源
-          <input
-            aria-label="历史运行数据来源"
-            value={draft.source}
-            maxLength={50}
-            onChange={(e) => sourceChanged(e.target.value)}
+      <form className="query-bar" aria-label="历史运行查询条件" onSubmit={apply}>
+        <div className="query-fields">
+          <StationPicker
+            label="历史运行场站"
+            value={draft.station_id}
+            onChange={stationChanged}
+            kind="runtime"
+            onSource={sourceChanged}
           />
-        </label>
-        <RuntimeObjectPicker
-          key={`${draft.station_id}-${draft.source}`}
-          stationId={draft.station_id}
-          source={draft.source}
-          value={draft.object}
-          onChange={objectChanged}
-        />
-        <label>
-          开始时间（北京，含）
-          <input
-            aria-label="历史运行开始时间"
-            type="datetime-local"
-            step="1"
-            required
-            value={draft.start_at}
-            onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
+          <label>
+            数据来源
+            <input
+              aria-label="历史运行数据来源"
+              value={draft.source}
+              maxLength={50}
+              onChange={(e) => sourceChanged(e.target.value)}
+            />
+          </label>
+          <RuntimeObjectPicker
+            key={`${draft.station_id}-${draft.source}`}
+            stationId={draft.station_id}
+            source={draft.source}
+            value={draft.object}
+            onChange={objectChanged}
           />
-        </label>
-        <label>
-          结束时间（北京，不含）
-          <input
-            aria-label="历史运行结束时间"
-            type="datetime-local"
-            step="1"
-            required
-            value={draft.end_at}
-            onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
-          />
-        </label>
-        <button className="primary" disabled={busy || !draft.object}>
-          查询历史运行
-        </button>
+          <label>
+            开始时间（北京，含）
+            <input
+              aria-label="历史运行开始时间"
+              type="datetime-local"
+              step="1"
+              required
+              value={draft.start_at}
+              onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
+            />
+          </label>
+          <label>
+            结束时间（北京，不含）
+            <input
+              aria-label="历史运行结束时间"
+              type="datetime-local"
+              step="1"
+              required
+              value={draft.end_at}
+              onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="query-actions">
+          <button className="primary" disabled={busy || !draft.object}>
+            查询历史运行
+          </button>
+        </div>
       </form>
+      {canExport && (
+        <TableToolbar>
+          <button
+            className="outline"
+            disabled={!query || busy || exporting}
+            onClick={download}
+          >
+            {exporting ? "正在导出…" : "导出当前运行区间"}
+          </button>
+        </TableToolbar>
+      )}
       <p className="muted application-list-note">
         先选场站及来源，再选择已有历史上送的设备本级或单枪。查询区间不代表营业/可用时长，明确未知与未上送分开，不据此推导正式在线率、故障率或利用率。
       </p>

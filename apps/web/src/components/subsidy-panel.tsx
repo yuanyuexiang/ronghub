@@ -666,7 +666,6 @@ export function SubsidyPanel({
             module="subsidy"
             query={queue.query}
             busy={queue.loading || busy}
-            exportStyle={isOperator && canCreate ? "outline" : "primary"}
           >
             {role === "operator" && canCreate && (
               <button

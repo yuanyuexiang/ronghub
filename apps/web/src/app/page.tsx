@@ -6,6 +6,7 @@ import {
   contextualNavigation,
   currentNavigationGroup,
   type NavigationItem,
+  workspaceMenu,
   workspaceNavigation,
   workspaceDefaults,
   flattenNavigation,
@@ -418,82 +419,7 @@ export default function Home() {
     );
   const geographicScope = me.allowed_districts ?? null;
   const has = (cap: string) => me.permissions.includes(cap);
-  let menu =
-    me.role === "regulator"
-      ? [
-          "工作台",
-          "场站汇总",
-          "场站台账",
-          "场站申请",
-          "数据同步",
-          "告警中心",
-          "巡检督办",
-          "隐患督办",
-          "补贴管理",
-          "星级查看",
-        ]
-      : me.role === "operator"
-        ? [
-            "工作台",
-            "场站台账",
-            "场站申请",
-            "企业告警",
-            "整改任务",
-            "隐患督办",
-            "补贴申报",
-            "星级申报",
-          ]
-        : ["工作台", "场站台账", "星级评价"];
-  if (me.role !== "association")
-    menu.push("充电订单", "订单汇总", "充电时段", "故障分析", "运行状态");
-  if (
-    me.permissions.includes("accounts.manage") &&
-    me.allowed_districts === null
-  )
-    menu.push("人员账号申请");
-  menu.push("账号安全");
-  menu.splice(1, 0, me.role === "regulator" ? "全域地图" : "场站地图");
-  if (me.role !== "association")
-    menu.push(me.role === "regulator" ? "企业台账" : "企业资料");
-  menu.push("公告与通知", "监管协议", "统计分析");
-  const menuPermissions: Record<string, string> = {
-    场站汇总: "statistics.read",
-    全域地图: "stations.read",
-    场站地图: "stations.read",
-    场站申请: "applications.read",
-    数据同步: "sync.read",
-    充电订单: "orders.read",
-    订单汇总: "orders.read",
-    充电时段: "orders.read",
-    故障分析: "statistics.read",
-    运行状态: "statistics.read",
-    告警中心: "alerts.read",
-    企业告警: "alerts.read",
-    隐患督办: "hazards.read",
-    巡检督办: "inspections.read",
-    整改任务: "inspections.read",
-    补贴管理: "subsidy.read",
-    补贴申报: "subsidy.read",
-    星级查看: "ratings.read",
-    星级申报: "ratings.read",
-    星级评价: "ratings.read",
-    企业台账: "companies.read",
-    企业资料: "companies.read",
-    公告与通知: "content.read",
-    监管协议: "content.read",
-    统计分析: "statistics.read",
-  };
-  if (geographicScope !== null)
-    menu = menu.filter((item) => !["数据同步"].includes(item));
-  menu = menu.filter(
-    (item) => !menuPermissions[item] || has(menuPermissions[item]),
-  );
-  if (me.role === "regulator" && geographicScope === null && has("audits.read"))
-    menu.push("操作日志");
-  if (me.role === "operator" && has("applications.read")) menu.push("接口接入");
-  if (me.role === "regulator" && geographicScope === null && has("sync.read"))
-    menu.push("接口接入审核");
-  if (has("accounts.manage") || has("roles.manage")) menu.push("权限与账号");
+  const menu = workspaceMenu(me.role, me.permissions, geographicScope === null);
   allowedModules.current = menu;
   const navigation = workspaceNavigation(menu, me.role, me.permissions);
   const auxiliary = auxiliaryNavigation(menu, me.role, me.permissions);
@@ -647,7 +573,7 @@ export default function Home() {
       registration: { tab: "企业台账", label: "场站运营商管理" },
       charging_interface: operator
         ? { tab: "接口接入", label: "接口配置" }
-        : { tab: "接口接入审核", label: "接口接入审核" },
+        : { tab: "数据同步", label: "场站数据同步", view: "interfaces" },
       application: {
         tab: "场站申请", label: "场站申请",
         view: !operator && ["commission", "decommission"].includes(notification.application_kind || "")
@@ -1081,12 +1007,22 @@ export default function Home() {
                     }}
                   />
                 ) : tab === "数据同步" ? (
-                  <SyncPanel csrf={me.csrf_token} />
-                ) : tab === "接口接入" || tab === "接口接入审核" ? (
-                  <ChargingInterfacePanel
-                    csrf={me.csrf_token}
-                    review={tab === "接口接入审核"}
-                  />
+                  workspaceView === "interfaces" ? (
+                    <ChargingInterfacePanel
+                      csrf={me.csrf_token}
+                      review
+                      onBack={() => navigateWorkspace({ tab, label: "场站数据同步" })}
+                    />
+                  ) : (
+                    <SyncPanel
+                      csrf={me.csrf_token}
+                      onOpenInterfaces={() =>
+                        navigateWorkspace({ tab, label: "场站数据同步", view: "interfaces" })
+                      }
+                    />
+                  )
+                ) : tab === "接口接入" ? (
+                  <ChargingInterfacePanel csrf={me.csrf_token} review={false} />
                 ) : tab === "场站申请" ? (
                   <ApplicationPanel
                     initialStation={

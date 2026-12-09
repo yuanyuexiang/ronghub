@@ -5,7 +5,7 @@ import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { SubsidyLedgerDetail } from "./subsidy-ledger-detail";
 import { useRecordFocus } from "./use-record-focus";
-import { Pager, QueryBar, RowLink } from "./list-kit";
+import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 const initial = { q: "", status: "", paid_from: "", paid_to: "", page: 1 };
 const time = (value: string | null | undefined) =>
   value
@@ -106,7 +106,7 @@ export function SubsidyLedger({
   return (
     <section ref={workspaceRef}>
       <section
-        className="panel subsidy-ledger record-pane"
+        className="panel record-list subsidy-ledger record-pane"
         hidden={!!selected}
         aria-label="补贴生成与发放记录"
       >
@@ -165,19 +165,19 @@ export function SubsidyLedger({
             </select>
           </label>
         </QueryBar>
-        <div className="ledger-toolbar">
-          {canExport && (
+        {canExport && (
+          <TableToolbar>
             <button
               type="button"
-              className="primary"
+              className="outline"
               aria-label="导出补贴记录"
               disabled={loading || busy || exporting}
               onClick={() => void download()}
             >
               {exporting ? "正在导出…" : "导出"}
             </button>
-          )}
-        </div>
+          </TableToolbar>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

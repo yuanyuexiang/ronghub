@@ -419,7 +419,7 @@ export function AuditPanel() {
         <TableToolbar>
           <button
             type="button"
-            className="primary"
+            className="outline"
             aria-label="导出操作日志"
             title="使用已查询条件，最多 10,000 条"
             disabled={busy || exporting || !data}

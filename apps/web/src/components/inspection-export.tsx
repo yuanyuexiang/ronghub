@@ -72,7 +72,7 @@ export function InspectionExport({
     <>
       <button
         type="button"
-        className="primary"
+        className="outline"
         aria-label="导出巡检任务 CSV"
         title="导出全部已查询记录，最多 10,000 条"
         disabled={busy || exporting}

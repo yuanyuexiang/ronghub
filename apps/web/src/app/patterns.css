@@ -17,9 +17,6 @@
     background-color: var(--color-primary-50);
     color: var(--color-primary-700);
   }
-  :where(.workspace main.content) .table-toolbar > :is(button, a) {
-    height: var(--control-height-sm);
-  }
 
   /* 5.9 KPI tiles: 13px ink label above a 26px tabular value. */
   .regulator-overview .overview-tiles article span {
@@ -310,11 +307,6 @@
 }
 
 @layer patterns {
-  /* Toolbar buttons and export links share one height. */
-  :where(.workspace main.content) .table-toolbar > :is(button, a) {
-    min-height: var(--control-height-sm);
-  }
-
   /* Map quick filter: selects and inputs match the 筛选地图 button. */
   .map-quick-filter :is(input, select) {
     min-height: 34px;

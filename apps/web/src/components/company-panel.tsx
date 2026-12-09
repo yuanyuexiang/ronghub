@@ -162,7 +162,7 @@ export function CompanyPanel({
   }
   const exportLink = canExport && exportQuery && (
     <a
-      className={isRegulator ? "outline export-link" : "primary export-link"}
+      className="outline export-link"
       aria-label="导出企业CSV"
       title="按已查询的企业条件导出，最多 10,000 家"
       href={

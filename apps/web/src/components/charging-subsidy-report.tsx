@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { Pager } from "./list-kit";
+import { Pager, TableToolbar } from "./list-kit";
 type Report = ApiSchemas["ChargingReport"];
 type Subsidy = ApiSchemas["SubsidyStream"];
 type Order = ApiSchemas["OrderStream"];
@@ -173,7 +173,7 @@ export function ChargingSubsidyReport() {
     (data.orders.some((stream) => stream.is_demo) ||
       data.subsidies.some((stream) => stream.is_demo));
   return (
-    <section className="panel combined-report" aria-label="充电与补贴综合报表">
+    <section className="panel record-list combined-report" aria-label="充电与补贴综合报表">
       <form
         className="query-bar"
         aria-label="统计条件"
@@ -326,11 +326,11 @@ export function ChargingSubsidyReport() {
               </button>
             ))}
           </div>
-          <div className="combined-toolbar">
+          <TableToolbar>
             {exportStats && exportOrders && (
               <button
                 type="button"
-                className="primary"
+                className="outline"
                 aria-label="导出综合报表 Excel"
                 disabled={busy || exporting}
                 onClick={download}
@@ -338,12 +338,12 @@ export function ChargingSubsidyReport() {
                 {exporting ? "正在导出…" : "导出"}
               </button>
             )}
-            <span className="muted">
+            <span className="table-toolbar-note">
               {data.start_date} 至 {data.end_date}（北京） ·{" "}
               {data.dimension === "station" ? "场站汇总" : "电桩汇总"}
               {hasDemo ? " · 含演示数据" : ""}
             </span>
-          </div>
+          </TableToolbar>
           {data.items.length ? (
             <div
               className="table-wrap"

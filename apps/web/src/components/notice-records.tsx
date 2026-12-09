@@ -1,6 +1,7 @@
 "use client";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
+import { QueryBar, TableToolbar } from "./list-kit";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 
@@ -83,7 +84,7 @@ export function NoticeRecords({
     Object.entries(filters).filter(([, value]) => value),
   );
   return (
-    <section className="panel notice-records">
+    <section className="panel record-list notice-records">
       <div className="panel-title">
         <div>
           <h2>逐企业通知记录</h2>
@@ -101,12 +102,12 @@ export function NoticeRecords({
       </div>
       {showList && (
         <>
-          <form
-            className="application-filters"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setQuery({ ...draft, page: 1 });
-            }}
+          <QueryBar
+            label="通知记录查询条件"
+            searchLabel="查询通知记录"
+            collapsible={false}
+            busy={loading}
+            onSearch={() => setQuery({ ...draft, page: 1 })}
           >
             <label>
               通知或企业
@@ -173,17 +174,16 @@ export function NoticeRecords({
                 </label>
               </>
             )}
-            <button className="primary" disabled={loading}>
-              查询通知记录
-            </button>
-          </form>
+          </QueryBar>
           {manage && canExport && data && !loading && (
-            <a
-              className="outline notice-export-link"
-              href={`/api/v1/content/notice-records/export?${exportFilters}`}
-            >
-              导出当前查询通知记录
-            </a>
+            <TableToolbar>
+              <a
+                className="outline export-link"
+                href={`/api/v1/content/notice-records/export?${exportFilters}`}
+              >
+                导出当前查询通知记录
+              </a>
+            </TableToolbar>
           )}
           {error && (
             <p className="error" role="alert">

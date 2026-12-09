@@ -17,6 +17,7 @@ test("remaining regulator primary views follow prototype business objects", asyn
   page,
 }) => {
   await login(page, "regulator");
+  await page.evaluate(() => window.localStorage.setItem("ronghub.query.folded", "1"));
   await navigateWorkspace(page, "动态监控");
   const monitor = page.getByRole("region", {
     name: "动态监控工作区",
@@ -28,6 +29,13 @@ test("remaining regulator primary views follow prototype business objects", asyn
   await expect(
     monitor.getByRole("button", { name: "查询监控", exact: true }),
   ).toBeEnabled();
+  await expect(monitor.getByRole("button", { name: /导出/ })).toHaveCount(0);
+  await expect(monitor.getByLabel("每分钟刷新")).toHaveCount(0);
+  await expect(monitor.getByLabel("监控场站名称")).toBeVisible();
+  await expect(monitor.getByLabel("监控所属区域")).toBeVisible();
+  await monitor.getByRole("button", { name: "隐藏", exact: true }).click();
+  await expect(monitor.getByLabel("监控场站名称")).toBeHidden();
+  await monitor.getByRole("button", { name: "展开", exact: true }).click();
   await monitor.getByLabel("监控要素类别").selectOption("electrical");
   const response = page.waitForResponse(
     (r) =>
@@ -36,7 +44,16 @@ test("remaining regulator primary views follow prototype business objects", asyn
   );
   await monitor.getByRole("button", { name: "查询监控", exact: true }).click();
   expect((await response).status()).toBe(200);
-  await expect(monitor).toContainText("待接入");
+  await expect(monitor).toContainText("该类测点尚未接入");
+  const refreshResponse = page.waitForResponse(
+    (r) =>
+      r.url().includes("/page-views/monitoring?") &&
+      r.url().includes("element=electrical"),
+  );
+  await monitor.getByRole("button", { name: "更新", exact: true }).click();
+  expect((await refreshResponse).status()).toBe(200);
+  await expect(monitor).toContainText("该类测点尚未接入");
+  await page.evaluate(() => window.localStorage.setItem("ronghub.query.folded", "0"));
   await navigateWorkspace(page, "历史运行与质量观测");
   await expect(page).toHaveURL(/view=history/);
   await page.reload();
@@ -98,7 +115,7 @@ test("remaining regulator primary views follow prototype business objects", asyn
   await navigateWorkspace(page, "告警分析");
   const analysis = page.getByRole("region", { name: "告警分析", exact: true });
   await expect(
-    analysis.getByRole("heading", { name: "告警分析", exact: true }),
+    page.getByRole("heading", { level: 1, name: "告警分析", exact: true }),
   ).toBeVisible();
   await expect(
     analysis.getByRole("heading", { name: "统计汇总", exact: true }),
@@ -254,6 +271,7 @@ test("association indicators and collaboration expose classified standards and a
       r.url().includes("station_type=swapping"),
   );
   await stationType.selectOption("swapping");
+  await page.getByRole("button", { name: "查询公示", exact: true }).click();
   expect((await changed).status()).toBe(200);
 });
 test("operator dedicated overview exposes map, ranking and scoped shortcuts on desktop and mobile", async ({

@@ -15,6 +15,11 @@ const labels: Record<Interface["status"], string> = {
   approved: "已启用",
   paused: "已暂停",
 };
+const submittedTime = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 const verificationLabels: Record<string, string> = {
   pending: "待校验",
   running: "校验中",
@@ -44,6 +49,12 @@ function InterfaceDetails({ item }: { item: Interface }) {
           <dt>上游运营商编号</dt>
           <dd>{item.upstream_operator_id}</dd>
         </div>
+        {item.submitted_at && (
+          <div>
+            <dt>提交时间（北京）</dt>
+            <dd>{submittedTime.format(new Date(item.submitted_at))}</dd>
+          </div>
+        )}
         {item.contact_name && (
           <div>
             <dt>对接人</dt>
@@ -102,10 +113,11 @@ type InterfaceField = (typeof connectionFields | typeof credentialFields | typeo
 export function ChargingInterfacePanel({
   csrf,
   review,
-}: {
-  csrf: string;
-  review: boolean;
-}) {
+  onBack,
+}: { csrf: string } & (
+  | { review: true; onBack: () => void }
+  | { review: false; onBack?: never }
+)) {
   const revision = usePageRefresh();
   const canSubmit = useCapability("applications.submit");
   const canReviewSync = useCapability("sync.write");
@@ -266,8 +278,30 @@ export function ChargingInterfacePanel({
   return (
     <section
       className="panel charging-interface-panel"
-      aria-label={review ? "接口接入审核" : "接口配置"}
+      aria-label={review ? "接口接入记录" : "接口配置"}
     >
+      {review && (
+        <div className="panel-title">
+          <h2>{current ? "接口接入详情" : "接口接入记录"}</h2>
+          <button
+            type="button"
+            className="outline"
+            disabled={busy}
+            onClick={() => {
+              if (!current) {
+                onBack();
+                return;
+              }
+              setSelected(null);
+              setNote("");
+              setError("");
+              setMessage("");
+            }}
+          >
+            {current ? "返回接口记录" : "返回同步任务"}
+          </button>
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -341,58 +375,49 @@ export function ChargingInterfacePanel({
           )}
         </>
       )}
-      {review && items && (
-        <>
-          <div className="table-wrap">
-            <table aria-label="接口接入申请">
-              <thead>
-                <tr>
-                  <th>运营商</th>
-                  <th>调用方编号</th>
-                  <th>上游运营商编号</th>
-                  <th>状态</th>
-                  <th>操作</th>
+      {review && items && !current && (
+        <div className="table-wrap">
+          <table aria-label="接口接入申请">
+            <thead>
+              <tr>
+                <th>运营商</th>
+                <th>调用方编号</th>
+                <th>上游运营商编号</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.operator_id}>
+                  <td>
+                    <strong>{item.operator_name}</strong>
+                  </td>
+                  <td>{item.client_operator_id}</td>
+                  <td>{item.upstream_operator_id}</td>
+                  <td>{labels[item.status]}</td>
+                  <td>
+                    <div className="row-links">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setSelected(item.operator_id)}
+                      >
+                        查看
+                      </button>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.operator_id}>
-                    <td>
-                      <strong>{item.operator_name}</strong>
-                    </td>
-                    <td>{item.client_operator_id}</td>
-                    <td>{item.upstream_operator_id}</td>
-                    <td>{labels[item.status]}</td>
-                    <td>
-                      <div className="row-links">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          aria-expanded={selected === item.operator_id}
-                          onClick={() => {
-                            setSelected(
-                              selected === item.operator_id
-                                ? null
-                                : item.operator_id,
-                            );
-                            setNote("");
-                            setError("");
-                            setMessage("");
-                          }}
-                        >
-                          查看
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!items.length && <p className="empty">暂无接口接入申请。</p>}
-          </div>
-          {current && <InterfaceDetails item={current} />}
-          {current &&
-            canReviewSync &&
+              ))}
+            </tbody>
+          </table>
+          {!items.length && <p className="empty">暂无接口接入申请。</p>}
+        </div>
+      )}
+      {review && current && (
+        <>
+          <InterfaceDetails item={current} />
+          {canReviewSync &&
             canReviewApplication &&
             ["pending", "approved"].includes(current.status) && (
               <div className="charging-interface-form">

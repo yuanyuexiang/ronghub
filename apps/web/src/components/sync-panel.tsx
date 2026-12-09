@@ -25,7 +25,13 @@ const countLabels: Record<string, string> = {
   excluded: "授权范围外",
   invalid: "格式待核对",
 };
-export function SyncPanel({ csrf }: { csrf: string }) {
+export function SyncPanel({
+  csrf,
+  onOpenInterfaces,
+}: {
+  csrf: string;
+  onOpenInterfaces: () => void;
+}) {
   const canWrite = useCapability("sync.write");
   const [ending, setEnding] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]),
@@ -198,6 +204,14 @@ export function SyncPanel({ csrf }: { csrf: string }) {
           </p>
         </div>
         <div className="search">
+          <button
+            type="button"
+            className="outline"
+            disabled={busy || !!pending}
+            onClick={onOpenInterfaces}
+          >
+            接口接入记录
+          </button>
           {canWrite && (source || pending) && (
             <>
               {Object.keys(customerSources).length +
@@ -282,9 +296,6 @@ export function SyncPanel({ csrf }: { csrf: string }) {
               <dd>{customerInterface.authorized_districts.join("、")}</dd>
             </div>
           </dl>
-          <p className="muted">
-            此处展示现有试点的绑定信息。新申请请在「接口接入审核」办理。
-          </p>
         </section>
       )}
       {error && (

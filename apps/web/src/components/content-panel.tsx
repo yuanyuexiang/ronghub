@@ -1231,7 +1231,7 @@ export function ContentPanel({
             )}
             {canExport && !listLoading && (
               <a
-                className="primary export-link"
+                className="outline export-link"
                 aria-label="导出当前查询内容元数据"
                 href={`/api/v1/content/export?${new URLSearchParams({
                   q: appliedQ,

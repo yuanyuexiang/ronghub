@@ -1101,19 +1101,6 @@
     clip-path: inset(50%);
   }
 
-  body.refined-workspace
-    .prototype-workspace
-    .prototype-indicator-catalogue
-    > .rating-catalogue-toolbar {
-    align-items: center;
-    padding: 0 0 16px;
-  }
-
-  .rating-catalogue-actions {
-    flex-wrap: wrap;
-    margin: 0;
-  }
-
   .rating-category-list {
     display: grid;
     gap: 14px;

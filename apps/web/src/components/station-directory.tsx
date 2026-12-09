@@ -486,7 +486,7 @@ export function StationDirectory({
         <TableToolbar>
           {canExport && (
             <button
-              className="primary"
+              className="outline"
               aria-label="导出场站CSV"
               disabled={loading || exporting}
               onClick={exportRows}

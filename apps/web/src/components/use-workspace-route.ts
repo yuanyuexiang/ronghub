@@ -40,7 +40,9 @@ export function useWorkspaceRoute({
     }
     const read = () => {
       const params = new URLSearchParams(window.location.search);
-      const requested = params.get("module") ?? defaultModule;
+      const requestedModule = params.get("module") ?? defaultModule;
+      const legacyInterfaceReview = requestedModule === "接口接入审核";
+      const requested = legacyInterfaceReview ? "数据同步" : requestedModule;
       const target = allowed.current.includes(requested)
         ? requested
         : defaultModule;
@@ -52,7 +54,9 @@ export function useWorkspaceRoute({
         (rawView === "notifications" && canManageAlertNotifications);
       const view: AlertWorkspaceView =
         alertModule && allowedSubview ? rawView : "events";
-      const requestedView = params.get("view") ?? "";
+      const requestedView = legacyInterfaceReview
+        ? "interfaces"
+        : (params.get("view") ?? "");
       const workspaceView = allowedViews.current[target]?.includes(
         requestedView,
       )

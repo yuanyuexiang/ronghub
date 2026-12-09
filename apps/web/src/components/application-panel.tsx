@@ -843,111 +843,115 @@ export function ApplicationPanel({
               </label>
             </QueryBar>
           ) : (
-          <form className="application-filters" onSubmit={search}>
-              {progressOnly && canSource && (
-                <StationPicker
-                  label="接入进展场站"
-                  value={draft.station_id}
-                  onChange={chooseProgressStation}
-                  allowAll
-                  compact
-                />
-              )}
-              <label>
-                {role === "operator" ? "场站名称" : "场站或企业名称"}
-                <input
-                  aria-label="检索申请场站或企业"
-                  maxLength={150}
-                  value={draft.q}
-                  onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-                />
-              </label>
-              <label>
-                申请编号
-                <input
-                  aria-label="检索申请编号"
-                  type="number"
-                  min="1"
-                  value={draft.application_id}
-                  onChange={(e) =>
-                    setDraft({ ...draft, application_id: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                申请类型
-                <select
-                  aria-label="筛选申请类型"
-                  value={draft.kind}
-                  onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
+          <form className="query-bar" aria-label="场站申请查询条件" onSubmit={search}>
+            <div className="query-fields">
+                {progressOnly && canSource && (
+                  <StationPicker
+                    label="接入进展场站"
+                    value={draft.station_id}
+                    onChange={chooseProgressStation}
+                    allowAll
+                    compact
+                  />
+                )}
+                <label>
+                  {role === "operator" ? "场站名称" : "场站或企业名称"}
+                  <input
+                    aria-label="检索申请场站或企业"
+                    maxLength={150}
+                    value={draft.q}
+                    onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+                  />
+                </label>
+                <label>
+                  申请编号
+                  <input
+                    aria-label="检索申请编号"
+                    type="number"
+                    min="1"
+                    value={draft.application_id}
+                    onChange={(e) =>
+                      setDraft({ ...draft, application_id: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  申请类型
+                  <select
+                    aria-label="筛选申请类型"
+                    value={draft.kind}
+                    onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
+                  >
+                    <option value="">全部类型</option>
+                    {Object.entries(kinds).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  申请状态
+                  <select
+                    aria-label="筛选申请状态"
+                    value={draft.status}
+                    onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+                  >
+                    <option value="">全部状态</option>
+                    {Object.entries(statuses).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  提交日期起（北京）
+                  <input
+                    type="date"
+                    value={draft.submitted_from}
+                    max={draft.submitted_to || "9999-12-30"}
+                    onChange={(event) =>
+                      setDraft({ ...draft, submitted_from: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  提交日期止（北京）
+                  <input
+                    type="date"
+                    value={draft.submitted_to}
+                    min={draft.submitted_from || undefined}
+                    max="9999-12-30"
+                    onChange={(event) =>
+                      setDraft({ ...draft, submitted_to: event.target.value })
+                    }
+                  />
+                </label>
+            </div>
+            <div className="query-actions">
+                <button
+                  className="primary"
+                  disabled={busy || materialBusy || editorBusy || listLoading}
                 >
-                  <option value="">全部类型</option>
-                  {Object.entries(kinds).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                申请状态
-                <select
-                  aria-label="筛选申请状态"
-                  value={draft.status}
-                  onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+                  查询申请
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy || materialBusy || editorBusy || listLoading}
+                  onClick={() => {
+                    setFocusedStationName("");
+                    setDraft(initialQuery);
+                    setQuery({ ...initialQuery });
+                    setDetail(null);
+                    ++detailSequence.current;
+                  }}
                 >
-                  <option value="">全部状态</option>
-                  {Object.entries(statuses).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                提交日期起（北京）
-                <input
-                  type="date"
-                  value={draft.submitted_from}
-                  max={draft.submitted_to || "9999-12-30"}
-                  onChange={(event) =>
-                    setDraft({ ...draft, submitted_from: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                提交日期止（北京）
-                <input
-                  type="date"
-                  value={draft.submitted_to}
-                  min={draft.submitted_from || undefined}
-                  max="9999-12-30"
-                  onChange={(event) =>
-                    setDraft({ ...draft, submitted_to: event.target.value })
-                  }
-                />
-              </label>
-              <button
-                className="primary"
-                disabled={busy || materialBusy || editorBusy || listLoading}
-              >
-                查询申请
-              </button>
-              <button
-                type="button"
-                className="outline"
-                disabled={busy || materialBusy || editorBusy || listLoading}
-                onClick={() => {
-                  setFocusedStationName("");
-                  setDraft(initialQuery);
-                  setQuery({ ...initialQuery });
-                  setDetail(null);
-                  ++detailSequence.current;
-                }}
-              >
-                重置申请筛选
-              </button>
-            </form>
+                  重置申请筛选
+                </button>
+            </div>
+          </form>
           )}
           {listLoading && (
             <p className="empty" role="status">

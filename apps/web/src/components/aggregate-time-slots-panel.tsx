@@ -1,4 +1,6 @@
 "use client";
+
+import { TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -145,13 +147,90 @@ export function AggregateTimeSlotsPanel() {
     }
   }
   return (
-    <section className="panel time-slots-panel">
+    <section className="panel record-list time-slots-panel">
       <div className="panel-title">
         <div>
           <h2>授权范围多站时段汇总</h2>
           <p>按当前台账筛选同一来源的场站，仅合计站级独立小时计量</p>
         </div>
-        {canExport && (
+      </div>
+      <form className="query-bar" aria-label="多站时段查询条件" onSubmit={apply}>
+        <div className="query-fields">
+          <MeterSourcePicker
+            value={draft.source}
+            onChange={(source) => setDraft((current) => ({ ...current, source }))}
+            district={draft.district}
+            operatorId={draft.operator_id}
+          />
+          <label>
+            场站或企业名称
+            <input
+              aria-label="多站检索名称"
+              value={draft.q}
+              maxLength={150}
+              onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+            />
+          </label>
+          <label>
+            区域名称（精确）
+            <input
+              aria-label="多站筛选区域"
+              value={draft.district}
+              maxLength={50}
+              onChange={(e) =>
+                setDraft({ ...draft, district: e.target.value, source: "" })
+              }
+              placeholder="如鼓楼区"
+            />
+          </label>
+          <label>
+            运营企业
+            <select
+              aria-label="多站筛选企业"
+              value={draft.operator_id}
+              onChange={(e) =>
+                setDraft({ ...draft, operator_id: e.target.value, source: "" })
+              }
+            >
+              <option value="">当前授权全部企业</option>
+              {operators.map((operator) => (
+                <option key={operator.id} value={String(operator.id)}>
+                  {operator.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            开始时间（北京时间）
+            <input
+              aria-label="多站开始时间"
+              type="datetime-local"
+              step={3600}
+              required
+              value={draft.start_at}
+              onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
+            />
+          </label>
+          <label>
+            结束时间（不含，北京时间）
+            <input
+              aria-label="多站结束时间"
+              type="datetime-local"
+              step={3600}
+              required
+              value={draft.end_at}
+              onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="query-actions">
+          <button className="primary" disabled={busy || !draft.source}>
+            查询多站时段
+          </button>
+        </div>
+      </form>
+      {canExport && (
+        <TableToolbar>
           <button
             className="outline"
             disabled={!data || busy || exporting}
@@ -159,79 +238,8 @@ export function AggregateTimeSlotsPanel() {
           >
             {exporting ? "正在导出…" : "导出当前多站查询"}
           </button>
-        )}
-      </div>
-      <form className="application-filters" onSubmit={apply}>
-        <MeterSourcePicker
-          value={draft.source}
-          onChange={(source) => setDraft((current) => ({ ...current, source }))}
-          district={draft.district}
-          operatorId={draft.operator_id}
-        />
-        <label>
-          场站或企业名称
-          <input
-            aria-label="多站检索名称"
-            value={draft.q}
-            maxLength={150}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-          />
-        </label>
-        <label>
-          区域名称（精确）
-          <input
-            aria-label="多站筛选区域"
-            value={draft.district}
-            maxLength={50}
-            onChange={(e) =>
-              setDraft({ ...draft, district: e.target.value, source: "" })
-            }
-            placeholder="如鼓楼区"
-          />
-        </label>
-        <label>
-          运营企业
-          <select
-            aria-label="多站筛选企业"
-            value={draft.operator_id}
-            onChange={(e) =>
-              setDraft({ ...draft, operator_id: e.target.value, source: "" })
-            }
-          >
-            <option value="">当前授权全部企业</option>
-            {operators.map((operator) => (
-              <option key={operator.id} value={String(operator.id)}>
-                {operator.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          开始时间（北京时间）
-          <input
-            aria-label="多站开始时间"
-            type="datetime-local"
-            step={3600}
-            required
-            value={draft.start_at}
-            onChange={(e) => setDraft({ ...draft, start_at: e.target.value })}
-          />
-        </label>
-        <label>
-          结束时间（不含，北京时间）
-          <input
-            aria-label="多站结束时间"
-            type="datetime-local"
-            step={3600}
-            required
-            value={draft.end_at}
-            onChange={(e) => setDraft({ ...draft, end_at: e.target.value })}
-          />
-        </label>
-        <button className="primary" disabled={busy || !draft.source}>
-          查询多站时段
-        </button>
-      </form>
+        </TableToolbar>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

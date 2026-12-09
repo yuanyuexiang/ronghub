@@ -6,7 +6,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { LineChart } from "./line-chart";
-import { Pager, QueryBar } from "./list-kit";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 
 type Option = { id: number; name: string };
 type Period = "month" | "year";
@@ -223,8 +223,8 @@ function DateRangeField({
   label = "统计",
 }: DateRange & { onChange: (dates: DateRange) => void; label?: string }) {
   return (
-    <div className="statistics-date-range" role="group" aria-label="区间">
-      <span className="statistics-field-label">区间</span>
+    <div className="query-range" role="group" aria-label="区间">
+      <span className="query-range-label">区间</span>
       <input
         required
         type="date"
@@ -233,7 +233,7 @@ function DateRangeField({
         value={start}
         onChange={(event) => onChange({ start: event.target.value, end })}
       />
-      <span aria-hidden="true">至</span>
+      <em aria-hidden="true">至</em>
       <input
         required
         type="date"
@@ -362,16 +362,18 @@ function ReportResults({
           {note && <p>{note}</p>}
         </div>
         {canExport && (
-          <button
-            type="button"
-            className="outline statistics-export"
-            aria-label={exportLabel}
-            disabled={busy || Boolean(error) || !rows.length}
-            onClick={exportRows}
-          >
-            <Download size={16} aria-hidden="true" />
-            导出
-          </button>
+          <TableToolbar>
+            <button
+              type="button"
+              className="outline"
+              aria-label={exportLabel}
+              disabled={busy || Boolean(error) || !rows.length}
+              onClick={exportRows}
+            >
+              <Download size={16} aria-hidden="true" />
+              导出
+            </button>
+          </TableToolbar>
         )}
       </div>
       {chart}

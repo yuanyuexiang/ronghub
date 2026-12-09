@@ -372,12 +372,13 @@ export function AuthorizationPanel({
                 });
               }}
             >
-              <fieldset className="role-form-body" disabled={busy || roleReadOnly}>
+              <fieldset className="role-form-body" disabled={busy}>
                 <div className="role-form-grid">
                   <label>
                     角色名称
                     <input
                       aria-label="权限角色名称"
+                      disabled={roleReadOnly}
                       placeholder="例如：运营商申报员"
                       value={roleName}
                       onChange={(e) => setRoleName(e.target.value)}
@@ -407,11 +408,13 @@ export function AuthorizationPanel({
                   </fieldset>
                 </div>
                 <RolePermissionsEditor
+                  key={base}
                   catalog={catalog}
                   allowed={bases[base] ?? []}
                   baseRole={base}
                   permissions={grants}
                   onChange={setGrants}
+                  disabled={busy || roleReadOnly}
                 />
                 {profile && !roleReadOnly && (
                   <p className="muted role-form-note">保存修改后，关联账号需重新登录。</p>
@@ -815,7 +818,7 @@ export function AuthorizationPanel({
               </button>
               {!listLoading && (
                 <a
-                  className="primary export-link"
+                  className="outline export-link"
                   aria-label="导出账号CSV"
                   href={
                     "/api/v1/accounts/export?" +

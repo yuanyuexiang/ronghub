@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { TableToolbar } from "./list-kit";
 import { StationPicker } from "./station-picker";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
@@ -133,7 +134,7 @@ export function SubsidyDeviceDays() {
     }
   }
   return (
-    <section className="panel device-days-panel" aria-label="设备日观测">
+    <section className="panel record-list device-days-panel" aria-label="设备日观测">
       <div className="panel-title">
         <div>
           <h2>设备日观测</h2>
@@ -143,69 +144,76 @@ export function SubsidyDeviceDays() {
         </div>
       </div>
       <form
-        className="business-form"
+        className="query-bar"
+        aria-label="设备日观测查询条件"
         onSubmit={(event) => {
           event.preventDefault();
           setExportError("");
           setApplied({ ...draft, page: 1 });
         }}
       >
-        <StationPicker
-          label="设备日观测场站"
-          value={draft.station_id}
-          onChange={chooseStation}
-          allowAll
-        />
-        <label>
-          开始日期（北京时间）
-          <input
-            aria-label="设备日观测开始日期"
-            type="date"
-            required
-            value={draft.start_date}
-            onChange={(event) =>
-              setDraft({ ...draft, start_date: event.target.value })
-            }
+        <div className="query-fields">
+          <StationPicker
+            label="设备日观测场站"
+            value={draft.station_id}
+            onChange={chooseStation}
+            allowAll
           />
-        </label>
-        <label>
-          结束日期（北京时间）
-          <input
-            aria-label="设备日观测结束日期"
-            type="date"
-            required
-            value={draft.end_date}
-            onChange={(event) =>
-              setDraft({ ...draft, end_date: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          来源设备编码
-          <input
-            aria-label="设备日观测设备编码"
-            maxLength={100}
-            value={draft.equipment_external_id}
-            onChange={(event) =>
-              setDraft({ ...draft, equipment_external_id: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          来源
-          <input
-            aria-label="设备日观测来源"
-            maxLength={50}
-            value={draft.source}
-            onChange={(event) =>
-              setDraft({ ...draft, source: event.target.value })
-            }
-          />
-        </label>
-        <button className="outline" disabled={loading || exporting}>
-          查询设备日观测
-        </button>
-        {canExport && (
+          <label>
+            开始日期（北京时间）
+            <input
+              aria-label="设备日观测开始日期"
+              type="date"
+              required
+              value={draft.start_date}
+              onChange={(event) =>
+                setDraft({ ...draft, start_date: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            结束日期（北京时间）
+            <input
+              aria-label="设备日观测结束日期"
+              type="date"
+              required
+              value={draft.end_date}
+              onChange={(event) =>
+                setDraft({ ...draft, end_date: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            来源设备编码
+            <input
+              aria-label="设备日观测设备编码"
+              maxLength={100}
+              value={draft.equipment_external_id}
+              onChange={(event) =>
+                setDraft({ ...draft, equipment_external_id: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            来源
+            <input
+              aria-label="设备日观测来源"
+              maxLength={50}
+              value={draft.source}
+              onChange={(event) =>
+                setDraft({ ...draft, source: event.target.value })
+              }
+            />
+          </label>
+        </div>
+        <div className="query-actions">
+          <button className="primary" disabled={loading || exporting}>
+            查询设备日观测
+          </button>
+        </div>
+      </form>
+      {canExport && (
+        <TableToolbar>
           <button
             type="button"
             className="outline"
@@ -214,8 +222,8 @@ export function SubsidyDeviceDays() {
           >
             {exporting ? "正在导出…" : "导出设备日观测CSV"}
           </button>
-        )}
-      </form>
+        </TableToolbar>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

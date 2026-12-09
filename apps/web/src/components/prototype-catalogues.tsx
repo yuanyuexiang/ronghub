@@ -11,7 +11,7 @@ import {
   QueuePagination,
 } from "./business-queue";
 import { BusinessExports } from "./business-exports";
-import { RowLink, Stars } from "./list-kit";
+import { RowLink, Stars, TableToolbar } from "./list-kit";
 import { prototypeRatingCategoryLabels } from "./rating-category-labels";
 import { StatusTag } from "./ui/status-tag";
 export function SubsidyRuleOverview({
@@ -145,40 +145,38 @@ export function RatingIndicatorCatalogue({
       aria-label="分类评价指标"
     >
       {configure && !detail && (
-        <div className="prototype-query rating-catalogue-toolbar">
-          <div className="action-row rating-catalogue-actions">
-            {standard && (
-              <>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => configure(standard, { kind: "categories" })}
-                >
-                  分类权重配置
-                </button>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => configure(standard, { kind: "thresholds" })}
-                >
-                  星级配置
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || indicators.length >= 50}
-              onClick={() =>
-                configure(standard, standard ? { kind: "add" } : undefined)
-              }
-            >
-              新增指标
-            </button>
-          </div>
-        </div>
+        <TableToolbar>
+          {standard && (
+            <>
+              <button
+                type="button"
+                className="outline"
+                disabled={busy}
+                onClick={() => configure(standard, { kind: "categories" })}
+              >
+                分类权重配置
+              </button>
+              <button
+                type="button"
+                className="outline"
+                disabled={busy}
+                onClick={() => configure(standard, { kind: "thresholds" })}
+              >
+                星级配置
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || indicators.length >= 50}
+            onClick={() =>
+              configure(standard, standard ? { kind: "add" } : undefined)
+            }
+          >
+            新增指标
+          </button>
+        </TableToolbar>
       )}
       {standard && detail ? (
         <div

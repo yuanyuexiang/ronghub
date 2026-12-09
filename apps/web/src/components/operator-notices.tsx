@@ -139,7 +139,7 @@ export function OperatorNotices({
       {canExport && result && !loading && (
         <TableToolbar>
           <a
-            className="primary export-link"
+            className="outline export-link"
             aria-label="导出通知清单"
             href={`/api/v1/content/operator-notices/export?${exportParams}`}
           >
