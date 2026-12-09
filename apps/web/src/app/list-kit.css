@@ -2497,15 +2497,30 @@
 
   /* Regulator subsidy statistics (prototype 394U07opk / bOtGdDlAu / CjzkIq2xP). */
   :where(.workspace main.content) .subsidy-stat-view .subsidy-stat-owner {
-    margin: 0 0 0 8px;
+    margin: 0;
+    margin-inline-start: auto;
     font-size: var(--text-title-sm);
   }
-  :where(.workspace main.content) .subsidy-stat-view .subsidy-stat-range {
-    margin-left: 8px;
-    font-size: var(--text-dense);
+  :where(.workspace main.content) table.daily-energy-table {
+    table-layout: fixed;
+    min-width: 300px;
+  }
+  :where(.workspace main.content) .daily-energy-date {
+    width: max(28%, 108px);
+  }
+  :where(.workspace main.content) .daily-energy-table tr > :first-child:not([colspan]) {
+    white-space: nowrap;
+  }
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .table-wrap > table.daily-energy-table :is(th, td) {
+      padding-inline: 8px;
+    }
+    :where(.workspace main.content) table.daily-energy-table th {
+      white-space: normal;
+    }
   }
   :where(.workspace main.content) .subsidy-stat-view .subsidy-stat-note {
-    margin: 8px 24px 0;
+    margin: var(--space-2) var(--panel-content-inset, 24px) 0;
     font-size: var(--text-caption);
   }
   :where(.workspace main.content) .subsidy-stat-view .query-range select {

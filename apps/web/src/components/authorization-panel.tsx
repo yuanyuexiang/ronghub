@@ -107,6 +107,7 @@ export function AuthorizationPanel({
     [account, setAccount] = useState<Account | null>(null),
     [editingAccountScope, setEditingAccountScope] = useState(false),
     [resetAccount, setResetAccount] = useState<Account | null>(null),
+    [removingAccount, setRemovingAccount] = useState<Account | null>(null),
     [chosenRole, setChosenRole] = useState(""),
     [enabled, setEnabled] = useState(true),
     [reason, setReason] = useState(""),
@@ -295,7 +296,7 @@ export function AuthorizationPanel({
           }
         }}
       />
-      {error && (
+      {error && !removingAccount && (
         <p className="error" role="alert">
           {error}
         </p>
@@ -1092,6 +1093,16 @@ export function AuthorizationPanel({
                           >
                             {u.enabled ? "停用" : "启用"}
                           </RowLink>
+                          <RowLink
+                            danger
+                            disabled={busy || !manageable}
+                            onClick={() => {
+                              setError("");
+                              setRemovingAccount(u);
+                            }}
+                          >
+                            删除
+                          </RowLink>
                         </div>
                       </td>
                     </tr>
@@ -1118,6 +1129,31 @@ export function AuthorizationPanel({
                 void run(load);
               }}
             />
+          )}
+          {removingAccount && (
+            <ConfirmDialog
+              title="删除账号"
+              message={`确定删除账号「${removingAccount.username}」？删除后该账号将无法登录，已有业务记录和操作日志将保留。`}
+              busy={busy}
+              confirmLabel="确认删除"
+              onCancel={() => {
+                setRemovingAccount(null);
+                setError("");
+              }}
+              onConfirm={() => {
+                void run(async () => {
+                  await api.deleteAccount(removingAccount.id, removingAccount.version);
+                  setRemovingAccount(null);
+                  if (page > 1 && users.length === 1) {
+                    setPage(page - 1);
+                  } else {
+                    await load();
+                  }
+                });
+              }}
+            >
+              {error && <p className="error" role="alert">{error}</p>}
+            </ConfirmDialog>
           )}
           {!showNew && !account && (
             <Pager

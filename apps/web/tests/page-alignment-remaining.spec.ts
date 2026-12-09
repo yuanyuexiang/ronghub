@@ -13,6 +13,55 @@ async function login(page: Page, user: string) {
     page.getByRole("button", { name: "退出登录", exact: true }),
   ).toBeVisible();
 }
+for (const [account, leaf] of [
+  ["regulator", "电量数据"],
+  ["operator_a", "电量日汇总"],
+]) {
+  test(`daily energy opens with visible dates for ${account}`, async ({ page }) => {
+    await login(page, account);
+    await page.evaluate(() => localStorage.setItem("ronghub.query.folded", "1"));
+    await navigateWorkspace(page, leaf);
+
+    const daily = page.getByRole("region", { name: "电量与补贴日汇总", exact: true });
+    const from = daily.getByLabel("日汇总开始日期");
+    const to = daily.getByLabel("日汇总结束日期");
+    await expect(from).toBeVisible();
+    await expect(to).toBeVisible();
+    const exportButton = daily.getByRole("button", { name: "导出日汇总", exact: true });
+    const searchButton = daily.getByRole("button", { name: "查询日汇总", exact: true });
+    await expect(exportButton).toBeEnabled();
+    const [dateBox, exportBox, searchBox, tableBox] = await Promise.all([
+      from.boundingBox(), exportButton.boundingBox(), searchButton.boundingBox(),
+      daily.getByRole("table").boundingBox(),
+    ]);
+    expect(Math.abs(dateBox!.x - exportBox!.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dateBox!.x - tableBox!.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dateBox!.y + dateBox!.height - searchBox!.y - searchBox!.height))
+      .toBeLessThanOrEqual(2);
+    await expect(daily.getByRole("columnheader")).toHaveText([
+      "日期", "电量汇总（度）", "补贴汇总（元）",
+    ]);
+
+    const initialDate = await from.inputValue();
+    await from.fill("2025-01-01");
+    await daily.getByRole("button", { name: "隐藏", exact: true }).click();
+    await expect(from).toBeHidden();
+    await daily.getByRole("button", { name: "展开", exact: true }).click();
+    await expect(from).toHaveValue("2025-01-01");
+    await daily.getByRole("button", { name: "重置日汇总", exact: true }).click();
+    await expect(from).toHaveValue(initialDate);
+
+    const download = page.waitForEvent("download");
+    await exportButton.click();
+    expect((await download).suggestedFilename()).toBe("ronghub-daily-energy.csv");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(from).toBeVisible();
+    const frame = daily.locator(".table-wrap");
+    expect(await frame.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeLessThanOrEqual(1);
+  });
+}
 test("remaining regulator primary views follow prototype business objects", async ({
   page,
 }) => {

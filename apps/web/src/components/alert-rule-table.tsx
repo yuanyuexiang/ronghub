@@ -82,8 +82,41 @@ type Draft = {
   period: "instant" | "natural_week" | "natural_month";
   values: Record<Level, string>;
   level: Level;
-  recover: string;
 };
+
+function adjacentRecovery(trigger: string, direction: Draft["direction"]) {
+  const precision = 1_000_000;
+  const scaled = Math.round(Number(trigger) * precision);
+  return ((scaled + (direction === "gte" ? -1 : 1)) / precision).toFixed(6);
+}
+
+function recoveryValue(
+  trigger: string,
+  direction: Draft["direction"],
+  rule?: Rule,
+) {
+  const previous = rule?.configuration;
+  if (previous?.direction === direction) {
+    const previousTrigger = LEVELS.map(
+      ([level]) => previous.thresholds[level],
+    ).find((value) => value != null);
+    const previousRecovery = Number(previous.recover_value);
+    const stillValid =
+      direction === "gte"
+        ? previousRecovery < Number(trigger)
+        : previousRecovery > Number(trigger);
+    // Preserve existing custom recovery values while keeping automatic ones adjacent.
+    if (
+      stillValid &&
+      previousTrigger != null &&
+      previousRecovery !== Number(adjacentRecovery(previousTrigger, direction))
+    ) {
+      return previous.recover_value;
+    }
+  }
+  return adjacentRecovery(trigger, direction);
+}
+
 function draftOf(group: Group, rule?: Rule, initialKind?: Kind): Draft {
   const configuration = rule?.configuration;
   const values = { general: "", severe: "", critical: "" } as Record<
@@ -104,7 +137,6 @@ function draftOf(group: Group, rule?: Rule, initialKind?: Kind): Draft {
     level:
       LEVELS.find(([level]) => configuration?.thresholds[level] != null)?.[0] ??
       "general",
-    recover: configuration?.recover_value ?? "",
   };
 }
 
@@ -126,7 +158,11 @@ function RuleEditor({
   busy: boolean;
   error: string;
   onCancel: () => void;
-  onSave: (draft: Draft) => void;
+  onSave: (
+    draft: Draft,
+    thresholds: Partial<Record<Level, string>>,
+    recover: string,
+  ) => void;
 }) {
   const [draft, setDraft] = useState(() =>
     draftOf(group, rule, availableKinds[0]),
@@ -154,25 +190,51 @@ function RuleEditor({
         onSubmit={(event) => {
           event.preventDefault();
           if (readOnly) return onCancel();
-          const filled = singleLevel
-            ? [draft.values[draft.level]]
-            : LEVELS.map(([level]) => draft.values[level]).filter((value) =>
-                value.trim(),
-              );
+          const levels = singleLevel
+            ? [draft.level]
+            : LEVELS.map(([level]) => level);
+          const thresholds = Object.fromEntries(
+            levels
+              .map((level) => [level, draft.values[level].trim()] as const)
+              .filter(([, value]) => value),
+          );
+          const filled = Object.values(thresholds);
           if (!draft.name.trim())
             return setProblem(station ? "请输入指标名称" : "请输入告警名称");
           if (!filled.length)
             return setProblem(
               singleLevel ? "请输入告警阈值" : "告警级别最少填写一项",
             );
-          if (!draft.recover.trim()) return setProblem("请输入恢复阈值");
-          if (
-            filled.some((value) => !NUMBER.test(value.trim())) ||
-            !NUMBER.test(draft.recover.trim())
-          )
+          if (filled.some((value) => !NUMBER.test(value)))
             return setProblem("阈值须为数字，最多 6 位小数");
+          const increasing = draft.direction === "gte";
+          const values = filled.map(Number);
+          if (
+            values.some(
+              (value, index) =>
+                index > 0 &&
+                (increasing
+                  ? value <= values[index - 1]
+                  : value >= values[index - 1]),
+            )
+          ) {
+            return setProblem(
+              `触发阈值须随告警级别严格${increasing ? "递增" : "递减"}`,
+            );
+          }
+          const recover = recoveryValue(filled[0], draft.direction, rule);
+          const min = draft.kind === "device_temperature" ? -273.15 : 0;
+          const max = station ? 100 : 1_000_000;
+          if (values.some((value) => value < min || value > max))
+            return setProblem(`触发阈值须在 ${min} 至 ${max} 之间`);
+          if (Number(recover) < min || Number(recover) > max)
+            return setProblem(
+              increasing
+                ? `最低级别的触发阈值须大于 ${min}`
+                : `最低级别的触发阈值须小于 ${max}`,
+            );
           setProblem("");
-          onSave(draft);
+          onSave(draft, thresholds, recover);
         }}
       >
         <header className="panel-title">
@@ -232,7 +294,6 @@ function RuleEditor({
                         values: station
                           ? draft.values
                           : { general: "", severe: "", critical: "" },
-                        recover: station ? draft.recover : "",
                       })
                     }
                   />
@@ -360,24 +421,6 @@ function RuleEditor({
               </div>
             </div>
           )}
-          <label>
-            <span className="required">恢复阈值</span>
-            <span className="alert-rule-inline">
-              <input
-                aria-label="恢复阈值"
-                inputMode="decimal"
-                value={draft.recover}
-                onChange={(e) =>
-                  setDraft({ ...draft, recover: e.target.value })
-                }
-              />
-              {unit}
-            </span>
-            <small className="muted alert-recovery-help">
-              指标回到该值{draft.direction === "gte" ? "以下" : "以上"}
-              时解除告警。
-            </small>
-          </label>
           {station && (
             <div
               className="alert-rule-row"
@@ -549,16 +592,12 @@ export function AlertRuleTable({
       setBusy(false);
     }
   }
-  async function save(draft: Draft, rule?: Rule) {
-    const singleLevel =
-      group === "station" &&
-      (!rule || Object.keys(rule.configuration.thresholds).length === 1);
-    const levels = singleLevel ? [draft.level] : LEVELS.map(([level]) => level);
-    const thresholds = Object.fromEntries(
-      levels
-        .filter((level) => draft.values[level].trim())
-        .map((level) => [level, draft.values[level].trim()]),
-    );
+  async function save(
+    draft: Draft,
+    thresholds: Partial<Record<Level, string>>,
+    recover: string,
+    rule?: Rule,
+  ) {
     const versions = rules
       .filter((item) => item.code === rule?.code)
       .map((item) => item.version);
@@ -580,7 +619,7 @@ export function AlertRuleTable({
               direction: draft.direction,
               period: group === "station" ? draft.period : "instant",
               thresholds,
-              recover_value: draft.recover.trim(),
+              recover_value: recover,
             },
           },
         },
@@ -808,7 +847,9 @@ export function AlertRuleTable({
           busy={busy}
           error={error}
           onCancel={closeEditor}
-          onSave={(next) => void save(next, editor.rule)}
+          onSave={(next, thresholds, recover) =>
+            void save(next, thresholds, recover, editor.rule)
+          }
         />
       )}
     </>

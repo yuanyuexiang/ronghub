@@ -38,24 +38,25 @@ export function QueryBar({
   rememberFold?: boolean;
   collapsible?: boolean;
 }) {
-  // Extra conditions start folded, even when they arrive after the first render. Once the
-  // user unfolds or folds them, that choice carries over to every list in this browser.
+  // Only advanced filters share a browser preference. Collapsing an entire
+  // query bar applies to that view so other lists still open with their filters visible.
+  const rememberAdvancedFold = rememberFold && collapsible && Boolean(more);
   const fieldsId = useId();
   const [choice, setChoice] = useState<boolean | null>(null);
   const invalidField = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (!rememberFold || !collapsible) return;
+    if (!rememberAdvancedFold) return;
     try {
       const saved = window.localStorage.getItem(FOLD_KEY);
       if (saved !== null) setChoice(saved === "1");
     } catch {
       // Storage may be unavailable; keep the default.
     }
-  }, [rememberFold, collapsible]);
+  }, [rememberAdvancedFold]);
   const folded = collapsible && (choice ?? Boolean(more));
   const setFolded = (next: boolean) => {
     setChoice(next);
-    if (!rememberFold) return;
+    if (!rememberAdvancedFold) return;
     try {
       window.localStorage.setItem(FOLD_KEY, next ? "1" : "0");
     } catch {

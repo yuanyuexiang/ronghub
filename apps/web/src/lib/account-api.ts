@@ -69,5 +69,13 @@ export function accountApi(csrf: string) {
         }),
       );
     },
+    async deleteAccount(user_id: number, version: number) {
+      return result(
+        await typedApi.DELETE("/api/v1/accounts/{user_id}", {
+          headers,
+          params: { path: { user_id }, query: { version } },
+        }),
+      );
+    },
   };
 }

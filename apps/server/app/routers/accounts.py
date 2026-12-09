@@ -1,8 +1,9 @@
 import csv
 import io
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -31,7 +32,7 @@ from app.models import (
     User,
     VerifiedPhone,
 )
-from app.password_management import NewPassword
+from app.password_management import NewPassword, session_active
 from app.reporting import SnapshotDB
 from app.routers.statistics import csv_cell, csv_response
 from app.scopes import accounts_scope, company_scope, districts, require_global, validate_delegation
@@ -588,3 +589,32 @@ def edit_account(user_id: int, body: AccountEdit, user: Actor, db: DB):
     result = ManagedAccountResponse.model_validate(account_output(db, u))
     db.commit()
     return result
+
+
+@router.delete("/api/v1/accounts/{user_id}", response_model=OkResponse)
+def delete_account(
+    user_id: int, request: Request, user: Actor, db: DB, version: int = Query(ge=1, le=2147483647)
+):
+    demo_only()
+    mutation_admin(user, db, "accounts.manage")
+    session_active(db, request, user)
+    if user_id == user.id:
+        raise HTTPException(403, "不能删除当前登录账号")
+    target = db.scalar(
+        accounts_scope(select(User), user).where(User.id == user_id).with_for_update()
+    )
+    if target is None:
+        raise HTTPException(404, "账号不存在")
+    if target.version != version:
+        raise HTTPException(409, "账号版本已更新，请刷新")
+    if not permissions(db, target).issubset(permissions(db, user)):
+        raise HTTPException(403, "不能维护权限高于自身的账号")
+    before = account_output(db, target)
+    target.enabled = False
+    target.deleted_at = datetime.now(UTC)
+    target.role_profile_id = None
+    target.version += 1
+    revoke_users(db, [target.id])
+    audit(db, user, "account.delete", target.id, before, None)
+    db.commit()
+    return {"ok": True}

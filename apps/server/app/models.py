@@ -68,12 +68,16 @@ class RoleProfile(Base):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("deleted_at IS NULL OR NOT enabled", name="ck_users_deleted_disabled"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(30))
     operator_id: Mapped[int | None] = mapped_column(ForeignKey("operators.id"))
     enabled: Mapped[bool] = mapped_column(default=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     must_change_password: Mapped[bool] = mapped_column(default=False, server_default="false")
     allowed_districts: Mapped[list | None] = mapped_column(JSON, nullable=True)
     role_profile_id: Mapped[int | None] = mapped_column(

@@ -18,6 +18,69 @@ def login(name, password):
     return client, {"x-csrf-token": result.json()["csrf_token"]}
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_delete_account_revokes_access_and_preserves_audit(accounts, staff, enabled):
+    names, password, station_ids = accounts
+    with SessionLocal.begin() as db:
+        profile = RoleProfile(
+            name="delete-contract-" + secrets.token_hex(8),
+            base_role="operator",
+            permissions=["stations.read"],
+        )
+        db.add(profile)
+        db.flush()
+        profile_id = profile.id
+        target = db.scalar(select(User).where(User.username == names[0]))
+        target.role_profile_id = profile_id
+        target_id = target.id
+        db.add(Audit(user_id=target_id, action="station.read", object_id=station_ids[0]))
+        issuer_id = db.scalar(select(User.id).where(User.username == staff[0][0]))
+
+    regulator, headers = login(staff[0][0], password)
+    owner, owner_headers = login(names[0], password)
+    if not enabled:
+        with SessionLocal.begin() as db:
+            db.get(User, target_id).enabled = False
+
+    url = f"/api/v1/accounts/{target_id}"
+    try:
+        denied = owner.delete(url, params={"version": 1}, headers=owner_headers)
+        assert denied.status_code == (403 if enabled else 401)
+        assert regulator.delete(
+            f"/api/v1/accounts/{issuer_id}", params={"version": 1}, headers=headers
+        ).status_code == 403
+        assert regulator.delete(url, params={"version": 2}, headers=headers).status_code == 409
+        assert regulator.get("/api/v1/accounts", params={"q": names[0]}).json()["total"] == 1
+        response = regulator.delete(url, params={"version": 1}, headers=headers)
+        assert response.status_code == 200 and response.json() == {"ok": True}
+        assert regulator.get("/api/v1/accounts", params={"q": names[0]}).json()["total"] == 0
+        export = regulator.get("/api/v1/accounts/export", params={"q": names[0]})
+        assert export.status_code == 200 and names[0] not in export.text
+        assert regulator.delete(url, params={"version": 2}, headers=headers).status_code == 404
+        assert owner.get("/api/v1/auth/me").status_code == 401
+        assert owner.post(
+            "/api/v1/auth/login", json={"username": names[0], "password": password}
+        ).status_code == 401
+        with SessionLocal() as db:
+            target = db.get(User, target_id)
+            assert target.deleted_at is not None and not target.enabled
+            assert target.role_profile_id is None
+            assert db.scalar(select(Audit).where(Audit.user_id == target_id)) is not None
+            event = db.scalar(
+                select(Audit).where(Audit.user_id == issuer_id, Audit.action == "account.delete")
+            )
+            assert event.object_id == target_id
+            assert event.detail["before"]["role_profile_id"] == profile_id
+            assert event.detail["before"]["enabled"] is enabled
+    finally:
+        regulator.close()
+        owner.close()
+        with SessionLocal.begin() as db:
+            db.get(User, target_id).role_profile_id = None
+            db.flush()
+            db.execute(delete(RoleProfile).where(RoleProfile.id == profile_id))
+
+
 @pytest.mark.parametrize(
     "operation", ["role-create", "role-edit", "account-create", "account-edit"]
 )

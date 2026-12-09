@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { trimDecimal } from "../lib/decimal-text";
 import { usePageRefresh } from "./page-refresh";
 import { PageSizeAndJump } from "./page-size-and-jump";
 import { Pager, QueryBar, TableToolbar } from "./list-kit";
@@ -360,33 +361,34 @@ export function DailyEnergyWorkspace() {
   }
   return (
     <div className="business-stack">
-      <section className="panel subsidy-stat-view" aria-label="电量与补贴日汇总">
-        <div className="panel-title">
-          <h2>电量数据</h2>
-        </div>
+      <section className="panel record-list subsidy-stat-view" aria-label="电量与补贴日汇总">
         <QueryBar
           busy={loading}
+          collapseLabel="隐藏"
           searchLabel="查询日汇总"
+          resetLabel="重置日汇总"
           onSearch={() => setQuery({ ...query, ...draft, page: 1 })}
           onReset={() => {
             setDraft(initial);
             setQuery({ ...query, ...initial, page: 1 });
           }}
         >
-          <div className="query-range">
+          <div className="query-range" role="group" aria-label="时间区间">
             <span className="query-range-label">时间区间</span>
             <input
               aria-label="日汇总开始日期"
               type="date"
               required
+              max={draft.end_date || undefined}
               value={draft.start_date}
               onChange={(e) => setDraft({ ...draft, start_date: e.target.value })}
             />
-            <em>至</em>
+            <em aria-hidden="true">至</em>
             <input
               aria-label="日汇总结束日期"
               type="date"
               required
+              min={draft.start_date || undefined}
               value={draft.end_date}
               onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
             />
@@ -407,10 +409,14 @@ export function DailyEnergyWorkspace() {
         )}
         <Feedback error={error || exportError} loading={loading} />
         <div className="table-wrap">
-          <table className="fit-table">
+          <table className="fit-table daily-energy-table" aria-label="电量与补贴日汇总">
+            <colgroup>
+              <col className="daily-energy-date" />
+              <col span={2} />
+            </colgroup>
             <thead>
               <tr>
-                <th>日期</th>
+                <th scope="col">日期</th>
                 <th scope="col" className="numeric-cell">电量汇总（度）</th>
                 <th scope="col" className="numeric-cell">补贴汇总（元）</th>
               </tr>
@@ -419,16 +425,18 @@ export function DailyEnergyWorkspace() {
               {data?.items.map((row) => (
                 <tr key={row.day + row.source}>
                   <td>{row.day}</td>
-                  <td className="numeric-cell">{row.kwh ?? "—"}</td>
+                  <td className="numeric-cell">{trimDecimal(row.kwh) ?? "—"}</td>
                   <td className="numeric-cell">{row.subsidy_amount ?? "—"}</td>
                 </tr>
               ))}
+              {!loading && data?.total === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty">当前条件下暂无日汇总记录</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-        {!loading && data?.total === 0 && (
-          <p className="empty">当前条件下暂无日汇总记录</p>
-        )}
         <p className="muted subsidy-stat-note">
           电量取站级日报。补贴取所选区间内完整周期的已审定设备日汇算金额，未乘星级系数。缺少对应记录时显示「—」。
         </p>

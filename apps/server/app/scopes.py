@@ -53,6 +53,7 @@ def validate_delegation(issuer, allowed):
 
 
 def accounts_scope(stmt, user):
+    stmt = stmt.where(User.deleted_at.is_(None))
     if districts(user) is not None:
         visible_companies = company_scope(select(Operator.id), user)
         stmt = stmt.where(

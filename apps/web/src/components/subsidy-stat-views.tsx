@@ -186,7 +186,7 @@ function StationStatistics({
   const name = operators.find((item) => String(item.id) === applied.operator)?.name ?? "运营商";
   const piles = applied.dimension === "equipment";
   return (
-    <section className="panel subsidy-stat-view" aria-label="场站统计">
+    <section className="panel record-list subsidy-stat-view" aria-label="场站统计">
       <div className="panel-title">
         <h2>场站统计</h2>
         <div className="action-row view-heading-actions">
@@ -197,6 +197,7 @@ function StationStatistics({
       </div>
       <QueryBar
         busy={loading}
+        collapseLabel="隐藏"
         searchLabel="查询场站统计"
         resetLabel="重置场站统计"
         onSearch={() => {
@@ -210,24 +211,6 @@ function StationStatistics({
           setPage(1);
         }}
       >
-        <div className="query-range">
-          <span className="query-range-label">时间区间</span>
-          <input
-            type="date"
-            aria-label="场站统计开始日期"
-            value={draft.start}
-            max={draft.end}
-            onChange={(e) => setDraft({ ...draft, start: e.target.value })}
-          />
-          <em>至</em>
-          <input
-            type="date"
-            aria-label="场站统计结束日期"
-            value={draft.end}
-            min={draft.start}
-            onChange={(e) => setDraft({ ...draft, end: e.target.value })}
-          />
-        </div>
         <label>
           运营商
           <select
@@ -242,6 +225,26 @@ function StationStatistics({
             ))}
           </select>
         </label>
+        <div className="query-range" role="group" aria-label="时间区间">
+          <span className="query-range-label">时间区间</span>
+          <input
+            type="date"
+            required
+            aria-label="场站统计开始日期"
+            value={draft.start}
+            max={draft.end}
+            onChange={(e) => setDraft({ ...draft, start: e.target.value })}
+          />
+          <em aria-hidden="true">至</em>
+          <input
+            type="date"
+            required
+            aria-label="场站统计结束日期"
+            value={draft.end}
+            min={draft.start}
+            onChange={(e) => setDraft({ ...draft, end: e.target.value })}
+          />
+        </div>
         <label>
           统计维度
           <select
@@ -339,12 +342,13 @@ function OperatorStatistics() {
   const { data, loading, error } = usePage(request, page, pageSize);
   return (
     <>
-      <section className="panel subsidy-stat-view" aria-label="运营商统计" hidden={Boolean(drill)}>
+      <section className="panel record-list subsidy-stat-view" aria-label="运营商统计" hidden={Boolean(drill)}>
         <div className="panel-title">
           <h2>运营商统计</h2>
         </div>
         <QueryBar
           busy={loading}
+          collapseLabel="隐藏"
           searchLabel="查询运营商统计"
           resetLabel="重置运营商统计"
           onSearch={() => {
@@ -385,7 +389,7 @@ function OperatorStatistics() {
               导出
             </a>
           )}
-          <span className="muted subsidy-stat-range">
+          <span className="table-toolbar-note">
             {applied.range.start} 至 {applied.range.end}
           </span>
         </TableToolbar>
@@ -532,12 +536,13 @@ function SubsidyDetailCross() {
   const pending = !operatorError && (items === null || (operators.length > 0 && loading));
   const extra = { operator_id: applied.operator ? Number(applied.operator) : undefined };
   return (
-    <section className="panel subsidy-stat-view" aria-label="补贴明细">
+    <section className="panel record-list subsidy-stat-view" aria-label="补贴明细">
       <div className="panel-title">
         <h2>补贴明细</h2>
       </div>
       <QueryBar
         busy={pending}
+        collapseLabel="隐藏"
         searchLabel="查询补贴明细"
         resetLabel="重置补贴明细"
         onSearch={() => setApplied({ ...draft })}
@@ -551,24 +556,6 @@ function SubsidyDetailCross() {
           setApplied(reset);
         }}
       >
-        <div className="query-range">
-          <span className="query-range-label">时间区间</span>
-          <input
-            type="date"
-            aria-label="补贴明细开始日期"
-            value={draft.start}
-            max={draft.end}
-            onChange={(e) => setDraft({ ...draft, start: e.target.value })}
-          />
-          <em>至</em>
-          <input
-            type="date"
-            aria-label="补贴明细结束日期"
-            value={draft.end}
-            min={draft.start}
-            onChange={(e) => setDraft({ ...draft, end: e.target.value })}
-          />
-        </div>
         <label>
           运营商
           <select
@@ -583,6 +570,26 @@ function SubsidyDetailCross() {
             ))}
           </select>
         </label>
+        <div className="query-range" role="group" aria-label="时间区间">
+          <span className="query-range-label">时间区间</span>
+          <input
+            type="date"
+            required
+            aria-label="补贴明细开始日期"
+            value={draft.start}
+            max={draft.end}
+            onChange={(e) => setDraft({ ...draft, start: e.target.value })}
+          />
+          <em aria-hidden="true">至</em>
+          <input
+            type="date"
+            required
+            aria-label="补贴明细结束日期"
+            value={draft.end}
+            min={draft.start}
+            onChange={(e) => setDraft({ ...draft, end: e.target.value })}
+          />
+        </div>
         <label>
           统计维度
           <select

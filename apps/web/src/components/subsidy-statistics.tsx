@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { TableToolbar } from "./list-kit";
+import { QueryBar, TableToolbar } from "./list-kit";
 import { StationPicker } from "./station-picker";
 
 type Dimension = ApiSchemas["StatisticPage"]["dimension"];
@@ -224,106 +224,96 @@ export function SubsidyStatistics() {
           ))}
         </div>
       )}
-      <form
-        className="query-bar"
-        aria-label="补贴统计查询条件"
-        onSubmit={(event) => {
-          event.preventDefault();
+      <QueryBar
+        label="补贴统计查询条件"
+        searchLabel="查询补贴统计"
+        busy={loading || exporting}
+        collapsible={false}
+        onSearch={() => {
           if (applied?.dimension !== draft.dimension) setDrilldowns([]);
           setApplied({ ...draft, page: 1 });
         }}
       >
-        <div className="query-fields">
-          <label>
-            运营商
-            <select
-              aria-label="补贴统计运营商"
-              value={draft.operator_id}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  operator_id: e.target.value,
-                  station_id: "",
-                })
-              }
-            >
-              <option value="">全部授权运营商</option>
-              {operators.map((row) => (
-                <option value={row.id} key={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <StationPicker
-            label="补贴统计场站"
-            value={draft.station_id}
-            onChange={chooseStation}
-            allowAll
-          />
-          <label>
-            完整周期开始
-            <input
-              aria-label="补贴统计开始日期"
-              type="date"
-              required
-              value={draft.start_date}
-              onChange={(e) => setDraft({ ...draft, start_date: e.target.value })}
-            />
-          </label>
-          <label>
-            完整周期结束
-            <input
-              aria-label="补贴统计结束日期"
-              type="date"
-              required
-              value={draft.end_date}
-              onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
-            />
-          </label>
-          <label>
-            统计维度
-            <select
-              aria-label="补贴统计维度"
-              value={draft.dimension}
-              onChange={(e) =>
-                setDraft({ ...draft, dimension: e.target.value as Dimension })
-              }
-            >
-              {Object.entries(dimensions).map(([key, label]) => (
-                <option value={key} key={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            申请状态
-            <select
-              aria-label="补贴统计状态"
-              value={draft.status}
-              onChange={(e) =>
-                setDraft({ ...draft, status: e.target.value as Status })
-              }
-            >
-              {Object.entries(statuses).map(([key, label]) => (
-                <option value={key} key={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="query-actions">
-          <button
-            className="primary"
-            type="submit"
-            disabled={loading || exporting}
+        <label>
+          运营商
+          <select
+            aria-label="补贴统计运营商"
+            value={draft.operator_id}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                operator_id: e.target.value,
+                station_id: "",
+              })
+            }
           >
-            查询补贴统计
-          </button>
+            <option value="">全部授权运营商</option>
+            {operators.map((row) => (
+              <option value={row.id} key={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <StationPicker
+          label="补贴统计场站"
+          value={draft.station_id}
+          onChange={chooseStation}
+          allowAll
+        />
+        <div className="query-range" role="group" aria-label="完整申请周期">
+          <span className="query-range-label">完整申请周期</span>
+          <input
+            aria-label="补贴统计开始日期"
+            type="date"
+            required
+            max={draft.end_date || undefined}
+            value={draft.start_date}
+            onChange={(e) => setDraft({ ...draft, start_date: e.target.value })}
+          />
+          <em aria-hidden="true">至</em>
+          <input
+            aria-label="补贴统计结束日期"
+            type="date"
+            required
+            min={draft.start_date || undefined}
+            value={draft.end_date}
+            onChange={(e) => setDraft({ ...draft, end_date: e.target.value })}
+          />
         </div>
-      </form>
+        <label>
+          统计维度
+          <select
+            aria-label="补贴统计维度"
+            value={draft.dimension}
+            onChange={(e) =>
+              setDraft({ ...draft, dimension: e.target.value as Dimension })
+            }
+          >
+            {Object.entries(dimensions).map(([key, label]) => (
+              <option value={key} key={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          申请状态
+          <select
+            aria-label="补贴统计状态"
+            value={draft.status}
+            onChange={(e) =>
+              setDraft({ ...draft, status: e.target.value as Status })
+            }
+          >
+            {Object.entries(statuses).map(([key, label]) => (
+              <option value={key} key={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </QueryBar>
       {canExport && (
         <TableToolbar>
           <button

@@ -213,20 +213,34 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
       .getByRole("navigation", { name: "告警配置分类" })
       .getByRole("button", { name: "设备充电告警", exact: true })
       .click();
-    const table = page.getByRole("region", { name: "设备充电告警", exact: true });
+    const table = page.getByRole("region", {
+      name: "设备充电告警",
+      exact: true,
+    });
     await table.getByRole("button", { name: "新增", exact: true }).click();
-    const dialog = page.getByRole("form", { name: "新增告警配置", exact: true });
-    await expect(dialog.getByRole("heading", { name: "基础信息" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "业务模块导航" })).toBeVisible();
+    const dialog = page.getByRole("form", {
+      name: "新增告警配置",
+      exact: true,
+    });
+    await expect(
+      dialog.getByRole("heading", { name: "基础信息" }),
+    ).toBeVisible();
+    await expect(dialog.getByLabel("恢复阈值", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "业务模块导航" }),
+    ).toBeVisible();
     await expect(table).toBeHidden();
-    expect(await dialog.locator("fieldset").evaluate((field) => getComputedStyle(field).display)).toBe("grid");
+    expect(
+      await dialog
+        .locator("fieldset")
+        .evaluate((field) => getComputedStyle(field).display),
+    ).toBe("grid");
     await dialog.getByLabel("告警配置名称", { exact: true }).fill(name);
     await dialog.getByLabel("设备过流", { exact: true }).check();
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText("告警级别最少填写一项");
     await dialog.getByLabel("一般触发阈值", { exact: true }).fill("110");
     await dialog.getByLabel("紧急触发阈值", { exact: true }).fill("130");
-    await dialog.getByLabel("恢复阈值", { exact: true }).fill("90");
     const created = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/alerts/configured-rules") &&
@@ -235,7 +249,9 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     const response = await created;
     expect(response.status()).toBe(201);
-    code = (await response.json()).code;
+    const saved = await response.json();
+    code = saved.code;
+    expect(saved.configuration.recover_value).toBe("109.999999");
     const row = table.getByRole("row").filter({ hasText: name });
     await expect(row).toContainText("一般 ≥ 110");
     await expect(row).toContainText("紧急 ≥ 130");
@@ -243,8 +259,11 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
     const enabled = await toggle.getAttribute("aria-checked");
     await toggle.click();
     await expect(toggle).not.toHaveAttribute("aria-checked", enabled!);
-    await row.getByRole("button", { name: `修改 ${name}`, exact: true }).click();
+    await row
+      .getByRole("button", { name: `修改 ${name}`, exact: true })
+      .click();
     const edit = page.getByRole("form", { name: "修改告警配置", exact: true });
+    await expect(edit.getByLabel("恢复阈值", { exact: true })).toHaveCount(0);
     await edit.getByLabel("一般触发阈值", { exact: true }).fill("115");
     await edit.getByRole("button", { name: "保存", exact: true }).click();
     await expect(edit).toHaveCount(0);
@@ -256,9 +275,32 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
         })
       ).json()
     ).items.filter((item: { code: string }) => item.code === code);
-    expect(versions.map((item: { version: number }) => item.version).sort()).toEqual([1, 2]);
-    await row.getByRole("button", { name: `删除 ${name}`, exact: true }).click();
-    const confirm = page.getByRole("alertdialog", { name: "提示", exact: true });
+    expect(
+      versions.map((item: { version: number }) => item.version).sort(),
+    ).toEqual([1, 2]);
+    expect(
+      versions.find((item: { version: number }) => item.version === 2)
+        .configuration.recover_value,
+    ).toBe("114.999999");
+    await row
+      .getByRole("button", { name: `详情 ${name}`, exact: true })
+      .click();
+    const detail = page.getByRole("form", {
+      name: "告警配置详情",
+      exact: true,
+    });
+    await expect(
+      detail.getByLabel("一般触发阈值", { exact: true }),
+    ).toHaveValue("115");
+    await expect(detail.getByLabel("恢复阈值", { exact: true })).toHaveCount(0);
+    await detail.getByRole("button", { name: "返回列表", exact: true }).click();
+    await row
+      .getByRole("button", { name: `删除 ${name}`, exact: true })
+      .click();
+    const confirm = page.getByRole("alertdialog", {
+      name: "提示",
+      exact: true,
+    });
     await expect(confirm).toContainText("删除后的配置将不再生效，是否继续？");
     await confirm.getByRole("button", { name: "确认", exact: true }).click();
     await expect(row).toHaveCount(0);
@@ -266,7 +308,14 @@ test("prototype device charging table adds, toggles, revises and deletes a rule 
     if (code)
       execFileSync(
         "uv",
-        ["run", "python", "-m", "app.alert_configuration_fixture", "--code", code],
+        [
+          "run",
+          "python",
+          "-m",
+          "app.alert_configuration_fixture",
+          "--code",
+          code,
+        ],
         { cwd: "../server" },
       );
   }
