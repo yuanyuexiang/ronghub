@@ -79,21 +79,17 @@ test("submit-only enterprise staff can submit without editing, uploading or with
     const posted = limited.waitForResponse((r) =>
       r.url().endsWith(`/applications/${record.id}/actions`),
     );
-    await limited
-      .getByRole("button", { name: "提交审核", exact: true })
-      .click();
+    const actions = limited.getByRole("region", { name: "当前操作", exact: true });
+    await actions.getByRole("button", { name: "提交审核", exact: true }).click();
     expect((await posted).status()).toBe(200);
     await expect(
       limited.getByRole("region", { name: "申请详情工作区", exact: true }),
-    ).toContainText("待审核");
+    ).toContainText("审核中");
     await expect(limited.getByLabel("处理意见", { exact: true })).toHaveCount(
       0,
     );
-    await expect(
-      limited.getByText("当前记录无可执行操作，可查看材料和处理历史。", {
-        exact: true,
-      }),
-    ).toBeVisible();
+    await expect(actions).toHaveCount(0);
+    await expect(limited.getByRole("heading", { name: "处理记录", exact: true })).toBeVisible();
     await limited.screenshot({
       path: "test-results/application-submit-only.png",
       fullPage: true,

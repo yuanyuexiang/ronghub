@@ -259,9 +259,12 @@ export function ApplicationPanel({
   }, [detail, focusMaterial]);
   useEffect(() => {
     if (!detail || !focusSubmit) return;
-    const target = document.getElementById("application-submit");
+    const submit = document.querySelector<HTMLButtonElement>("#application-submit");
+    const target = submit?.disabled
+      ? document.getElementById("application-actions-heading")
+      : submit;
     target?.scrollIntoView({ block: "center" });
-    if (target && !(target as HTMLButtonElement).disabled) target.focus({ preventScroll: true });
+    target?.focus({ preventScroll: true });
     setFocusSubmit(false);
   }, [detail, focusSubmit]);
   const [materialRevision, setMaterialRevision] = useState(0);
@@ -411,7 +414,6 @@ export function ApplicationPanel({
   }
   async function open(id: number, focusOn: boolean | "submit" = false) {
     const focusOnMaterials = focusOn === true;
-    setFocusSubmit(focusOn === "submit");
     if (materialBusy) return;
     const sequence = ++detailSequence.current;
     setError("");
@@ -427,6 +429,7 @@ export function ApplicationPanel({
       if (!data) throw new Error(apiError(error, "无法读取申请详情"));
       setDetail(data);
       setFocusMaterial(focusOnMaterials);
+      setFocusSubmit(focusOn === "submit");
       setComment("");
       return true;
     } catch (e) {
@@ -485,6 +488,7 @@ export function ApplicationPanel({
   const canWithdrawDetail =
     operatorIntake && canWithdraw &&
     (detail?.status === "draft" || detail?.status === "submitted" || detail?.status === "rejected");
+  const hasDetailActions = canSubmitDetail || canWithdrawDetail;
   const history = detail?.history?.slice().reverse() ?? [];
   const applicationNote = text(detail?.payload.note, "无申请说明");
   const proposedName = detail?.kind === "change" ? text(detail.payload.name, "") : "";
@@ -1060,7 +1064,7 @@ export function ApplicationPanel({
                             上传资料
                           </RowLink>
                         )}
-                        {["draft", "rejected"].includes(a.status) && (
+                        {canSubmit && ["draft", "rejected"].includes(a.status) && (
                           <RowLink
                             disabled={busy || materialBusy || editorBusy}
                             onClick={() => void open(a.id, "submit")}
@@ -1275,7 +1279,7 @@ export function ApplicationPanel({
             role="region"
             aria-label="申请详情工作区"
           >
-            {error && (
+            {error && !hasDetailActions && (
               <p className="error application-list-note" role="alert">
                 {error}
               </p>
@@ -1327,69 +1331,17 @@ export function ApplicationPanel({
               </div>
             </dl>
             <div className="application-review-layout">
-              {(canSubmitDetail || canWithdrawDetail || progressOnly) && (
-                <section className="application-review-card application-review-actions">
+              {progressOnly && (
+                <section className="application-review-card application-review-progress">
                   <h3>当前操作</h3>
-                  {progressOnly ? (
-                    <button className="outline" onClick={() => setApplicationView("all")}>
-                      前往接入申请办理
-                    </button>
-                  ) : (
-                    <>
-                      <label className="application-review-comment">
-                        处理意见（选填）
-                        <textarea
-                          aria-label="处理意见"
-                          value={comment}
-                          onChange={(e) => setComment(e.target.value)}
-                          rows={2}
-                          maxLength={2000}
-                          placeholder={canSubmitDetail ? "填写本次办理说明" : "填写撤回原因"}
-                        />
-                      </label>
-                      {canSubmitDetail && editorDirty && (
-                        <p className="muted">请先保存申请信息，再提交审核。</p>
-                      )}
-                      <div className="action-row">
-                        {canSubmitDetail && (
-                          <button
-                            disabled={
-                              busy ||
-                              materialBusy ||
-                              editorBusy ||
-                              editorDirty ||
-                              (canSource &&
-                                (!review ||
-                                  review.applicationId !== detail.id ||
-                                  review.version !== detail.version ||
-                                  review.revision !== materialRevision ||
-                                  review.busy ||
-                                  !review.token))
-                            }
-                            id="application-submit"
-                            className="primary"
-                            onClick={() => act("submit")}
-                          >
-                            提交审核
-                          </button>
-                        )}
-                        {canWithdrawDetail && (
-                          <button
-                            disabled={busy || materialBusy || editorBusy}
-                            className="outline"
-                            onClick={() => act("withdraw")}
-                          >
-                            撤回申请
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
+                  <button className="outline" onClick={() => setApplicationView("all")}>
+                    前往接入申请办理
+                  </button>
                 </section>
               )}
               <div className="application-review-content">
                 <section className="application-review-card">
-                  <h3>场站与送审资料</h3>
+                  <h3 id="application-evidence-heading" tabIndex={-1}>场站与送审资料</h3>
                   <ApplicationEvidencePanel
                     key={`evidence-${detail.id}`}
                     applicationId={detail.id}
@@ -1486,6 +1438,74 @@ export function ApplicationPanel({
                 )}
               </section>
             </div>
+            {hasDetailActions && (
+              <section
+                className="application-review-card application-review-actions"
+                aria-labelledby="application-actions-heading"
+              >
+                <h3 id="application-actions-heading" tabIndex={-1}>当前操作</h3>
+                <label className="application-review-comment">
+                  处理意见（选填）
+                  <textarea
+                    aria-label="处理意见"
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    rows={2}
+                    maxLength={2000}
+                    placeholder={canSubmitDetail ? "填写本次办理说明" : "填写撤回原因"}
+                  />
+                </label>
+                <div className="action-row">
+                  {canSubmitDetail && (
+                    <button
+                      disabled={
+                        busy ||
+                        materialBusy ||
+                        editorBusy ||
+                        editorDirty ||
+                        (canSource &&
+                          (!review ||
+                            review.applicationId !== detail.id ||
+                            review.version !== detail.version ||
+                            review.revision !== materialRevision ||
+                            review.busy ||
+                            !review.token))
+                      }
+                      id="application-submit"
+                      className="primary"
+                      onClick={() => act("submit")}
+                    >
+                      提交审核
+                    </button>
+                  )}
+                  {canWithdrawDetail && (
+                    <button
+                      disabled={busy || materialBusy || editorBusy}
+                      className="outline"
+                      onClick={() => act("withdraw")}
+                    >
+                      撤回申请
+                    </button>
+                  )}
+                </div>
+                {canSubmitDetail && editorDirty && (
+                  <p className="muted">
+                    请先<a href="#application-edit-heading">保存申请信息</a>，再提交审核。
+                  </p>
+                )}
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                    {canSubmitDetail && error.startsWith("来源资料、申请或材料已更新") && (
+                      <>。<a href="#application-evidence-heading">查看送审资料</a></>
+                    )}
+                    {canSubmitDetail && canEdit && error.startsWith("备案变更不支持修改场站名称") && (
+                      <>。<a href="#application-edit-heading">查看申请信息</a></>
+                    )}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
         )}
       </section>

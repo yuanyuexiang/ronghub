@@ -1,4 +1,5 @@
 import { openFirstStandardEditor } from "./rating-standard-editor";
+import { saveRatingAssessment } from "./business-workspace";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -124,15 +125,8 @@ test("indicator-level activation previews real denominators and new versions nev
     await login(op, "operator_a");
     await navigateWorkspace(op, "星级申报");
     await navigateWorkspace(op, "新增星级申报");
-    await op
-      .getByLabel("评星标准", { exact: true })
-      .selectOption(String(first.id));
+    await expect(op.getByLabel("评星标准", { exact: true })).toHaveCount(0);
     await pickStation(op, "评星场站", fixture);
-    await op.getByLabel("自评-service", { exact: true }).fill("95");
-    await expect(op.getByLabel("自评-safety", { exact: true })).toHaveCount(0);
-    await op
-      .getByLabel("评星依据说明", { exact: true })
-      .fill("启用项评分与旧版冻结验证");
     const applying = op.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/applications") &&
@@ -140,10 +134,18 @@ test("indicator-level activation previews real denominators and new versions nev
     );
     await op.getByRole("button", { name: "保存评星草稿", exact: true }).click();
     const claim = await (await applying).json();
-    expect(claim.calculation.total).toBe("100.00");
-    expect(claim.calculation.excluded).toEqual(["safety"]);
+    expect(claim.standard_id).toBe(first.id);
+    await expect(op.getByLabel("修改自评-safety", { exact: true })).toHaveCount(0);
+    const edited = await saveRatingAssessment(
+      op,
+      claim.id,
+      { service: "95" },
+      "启用项评分与旧版冻结验证",
+    );
     const path = `/api/v1/ratings/applications/${claim.id}`;
     const original = await (await op.request.get(path)).json();
+    expect(original.calculation.total).toBe("100.00");
+    expect(original.calculation.excluded).toEqual(["safety"]);
     // Prototype W4G8qida2M keeps scoring evidence in the folded record.
     await op.getByText("评分依据与办理记录", { exact: true }).click();
     await expect(op.getByText(/安全材料 · 已停用/)).toBeVisible();
@@ -197,22 +199,23 @@ test("indicator-level activation previews real denominators and new versions nev
         headers: { "x-csrf-token": csrf },
         data: { action, version, comment: "验证指标参与快照", ...extra },
       });
-    expect((await action(op, ot, "submit", 1)).status()).toBe(200);
+    expect((await action(op, ot, "submit", edited.version)).status()).toBe(200);
+    const submittedVersion = edited.version + 1;
     expect(
       (
-        await action(ass, at, "review", 2, {
+        await action(ass, at, "review", submittedVersion, {
           scores: { service: "95", safety: "0" },
         })
       ).status(),
     ).toBe(422);
     expect(
       (
-        await action(ass, at, "review", 2, { scores: { service: "95" } })
+        await action(ass, at, "review", submittedVersion, { scores: { service: "95" } })
       ).status(),
     ).toBe(200);
     expect(
       (
-        await action(ass, at, "publish", 3, {
+        await action(ass, at, "publish", submittedVersion + 1, {
           valid_until: later.toISOString().slice(0, 10),
         })
       ).status(),
@@ -228,7 +231,7 @@ test("indicator-level activation previews real denominators and new versions nev
         standard_id: second.id,
         kind: "reassessment",
         parent_id: claim.id,
-        parent_version: 4,
+        parent_version: submittedVersion + 2,
         evidence_note: "使用新版本启用状态复评",
         scores: { service: "95", safety: "0" },
       },

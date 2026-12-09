@@ -1,5 +1,5 @@
 import { openFirstStandardEditor } from "./rating-standard-editor";
-import { returnToBusinessList } from "./business-workspace";
+import { returnToBusinessList, saveRatingAssessment } from "./business-workspace";
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -113,20 +113,8 @@ test("indicator configuration versions preserve effective dates, frozen platform
     await login(op, "operator_a");
     await navigateWorkspace(op, "星级申报");
     await navigateWorkspace(op, "新增星级申报");
-    await expect(
-      op
-        .getByLabel("评星标准", { exact: true })
-        .locator(`option[value="${scheduled.id}"]`),
-    ).toBeDisabled();
-    await op
-      .getByLabel("评星标准", { exact: true })
-      .selectOption(String(standard.id));
+    await expect(op.getByLabel("评星标准", { exact: true })).toHaveCount(0);
     await pickStation(op, "评星场站", fixture);
-    await op.getByLabel("自评-service", { exact: true }).fill("95");
-    await expect(op.getByLabel("自评-safety", { exact: true })).toHaveCount(0);
-    await op
-      .getByLabel("评星依据说明", { exact: true })
-      .fill("根据冻结台账与人工材料原值申报");
     const application = op.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/applications") &&
@@ -134,7 +122,15 @@ test("indicator configuration versions preserve effective dates, frozen platform
     );
     await op.getByRole("button", { name: "保存评星草稿", exact: true }).click();
     const createdApplication = await (await application).json();
+    expect(createdApplication.standard_id).toBe(standard.id);
     const path = `/api/v1/ratings/applications/${createdApplication.id}`;
+    await expect(op.getByLabel("修改自评-safety", { exact: true })).toHaveCount(0);
+    const edited = await saveRatingAssessment(
+      op,
+      createdApplication.id,
+      { service: "95" },
+      "根据冻结台账与人工材料原值申报",
+    );
     const original = await (await op.request.get(path)).json();
     expect(original.calculation.total).toBe("76.00");
     expect(original.calculation.stars).toBe(2);
@@ -158,7 +154,7 @@ test("indicator configuration versions preserve effective dates, frozen platform
       (
         await op.request.post(path + "/actions", {
           headers: { "x-csrf-token": ownerIdentity.csrf_token },
-          data: { action: "submit", version: 1 },
+          data: { action: "submit", version: edited.version },
         })
       ).status(),
     ).toBe(200);
@@ -183,17 +179,18 @@ test("indicator configuration versions preserve effective dates, frozen platform
         headers: { "x-csrf-token": identity.csrf_token },
         data: { action, version, comment: "核对冻结字段与分档", ...extra },
       });
+    const submittedVersion = edited.version + 1;
     expect(
-      (await action("review", 2, { scores: { safety: "100" } })).status(),
+      (await action("review", submittedVersion, { scores: { safety: "100" } })).status(),
     ).toBe(422);
     expect(
-      (await action("review", 2, { scores: { service: "95" } })).status(),
+      (await action("review", submittedVersion, { scores: { service: "95" } })).status(),
     ).toBe(200);
     const valid = new Date(today + "T00:00:00Z");
     valid.setUTCDate(valid.getUTCDate() + 30);
     expect(
       (
-        await action("publish", 3, {
+        await action("publish", submittedVersion + 1, {
           valid_until: valid.toISOString().slice(0, 10),
         })
       ).status(),

@@ -1,6 +1,6 @@
 import { navigateWorkspace, pagerTotal } from "./fixtures";
 import { returnToBusinessList } from "./business-workspace";
-import { chooseRatingStandard, pickStation } from "./station";
+import { pickStation } from "./station";
 import { test, expect } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -150,13 +150,6 @@ test("subsidy and rating queues reach historical details and filter exact record
           .selectOption({ label: "演示按电量补贴（非正式政策） V1" });
         await page.getByLabel("补贴开始日期").fill("2026-11-01");
         await page.getByLabel("补贴结束日期").fill("2026-11-30");
-      } else {
-        await chooseRatingStandard(page, {
-          label: "演示星级标准（非正式标准） V1",
-        });
-        await page.getByLabel("自评-service", { exact: true }).fill("90");
-        await page.getByLabel("自评-safety", { exact: true }).fill("90");
-        await page.getByLabel("评星依据说明").fill("队列筛选下创建演示草稿");
       }
       const endpoint =
         label === "补贴"

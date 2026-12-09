@@ -162,7 +162,16 @@ export function RichEditor({
     </button>
   );
   return (
-    <div className="rich-editor">
+    <div
+      className="rich-editor"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !showLink) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setShowLink(false);
+        focusEditor();
+      }}
+    >
       <div className="editor-toolbar" role="toolbar" aria-label="正文格式工具">
         <select
           aria-label="正文段落格式"

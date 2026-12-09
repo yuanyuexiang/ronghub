@@ -302,21 +302,22 @@ test("operator primary pages replace repeated view tabs with contextual actions"
   await expect(
     page.getByRole("navigation", { name: "星级评价业务视图", exact: true }),
   ).toHaveCount(0);
-  await page
-    .getByText("自评与补充说明（可在草稿中继续完善）", { exact: true })
-    .click();
-  const note = page.getByLabel("评星依据说明", { exact: true });
-  await note.fill("尚未保存的申报说明");
+  await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
+    name: "unsaved-site-plan.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x01]),
+  });
+  const staged = page.getByTitle("unsaved-site-plan.zip", { exact: true });
   const back = page.getByRole("button", { name: "返回评定进度", exact: true });
   await back.click();
   await expect(
     page.getByRole("button", { name: "查询星级记录", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "新增星级申报", exact: true }).click();
-  await expect(note).toHaveValue("尚未保存的申报说明");
+  await expect(staged).toBeVisible();
   page.once("dialog", (dialog) => dialog.dismiss());
   await navigateWorkspace(page, "企业资料");
-  await expect(note).toHaveValue("尚未保存的申报说明");
+  await expect(staged).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await navigateWorkspace(page, "评定进度查询");
   await navigateWorkspace(page, "评价标准查看");

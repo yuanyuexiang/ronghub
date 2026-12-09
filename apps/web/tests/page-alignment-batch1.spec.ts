@@ -43,7 +43,7 @@ const clean = (id: number) =>
     { cwd: "../server", stdio: "pipe" },
   );
 
-import { chooseRatingStandard, pickStation } from "./station";
+import { pickStation } from "./station";
 
 test("regulator process and both station result workspaces show actual events, profiles and daily metrics", async ({
   browser,
@@ -268,10 +268,7 @@ test("operator selects categorized materials before draft creation and uploads i
     await expect(
       page.getByRole("region", { name: "申报材料填报清单", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".rating-self-assessment")).not.toHaveAttribute(
-      "open",
-      /.*/,
-    );
+    await expect(page.getByText(/自评与补充说明/)).toHaveCount(0);
     await expect(
       page.getByLabel("填报-site_plan", { exact: true }),
     ).toBeVisible();
@@ -413,20 +410,49 @@ test("operator finalized ledger excludes pending applications, exports applied f
     expect((await download).suggestedFilename()).toBe(
       "ronghub-subsidy-ledger.csv",
     );
+    const ledgerExport = op.getByRole("button", {
+      name: "导出补贴记录",
+      exact: true,
+    });
+    await expect(ledgerExport).toHaveText("导出");
+    const listButton = await ledgerExport.boundingBox();
     await ledger.getByRole("button", { name: "补贴明细", exact: true }).click();
     const detail = op.getByRole("region", { name: "补贴明细", exact: true });
     await expect(detail.getByRole("table")).toContainText(fixture.name);
+    const detailExport = detail.getByRole("button", {
+      name: "导出补贴明细",
+      exact: true,
+    });
+    await expect(detailExport).toBeVisible();
+    const detailButton = await detailExport.boundingBox();
+    const detailTable = await detail
+      .getByRole("region", { name: /场站补贴明细/ })
+      .boundingBox();
+    expect(detailButton!.x).toBeCloseTo(detailTable!.x, 0);
+    expect(detailButton!.width).toBe(listButton!.width);
     const exportedDetail = op.waitForEvent("download");
-    await detail
-      .getByRole("button", { name: "导出补贴明细", exact: true })
-      .click();
+    await detailExport.click();
     expect((await exportedDetail).suggestedFilename()).toBe(
       `SUB-${cid}-补贴明细.csv`,
     );
+    await op.screenshot({
+      path: "../../.backups/page-batch1-operator-ledger-detail.png",
+    });
     await detail.getByRole("button", { name: "订单明细", exact: true }).click();
     const orders = op.getByRole("dialog", { name: "订单明细", exact: true });
     await expect(orders).toContainText("当前无补贴与订单的逐笔关联");
     await expect(orders).toContainText("该场站在此核算周期内暂无源报订单");
+    const orderButton = await orders
+      .getByRole("button", { name: "导出参考订单", exact: true })
+      .boundingBox();
+    const orderHeading = await orders
+      .getByRole("heading", { name: "订单明细" })
+      .boundingBox();
+    expect(orderButton!.x).toBeCloseTo(orderHeading!.x, 0);
+    expect(orderButton!.width).toBe(listButton!.width);
+    await op.screenshot({
+      path: "../../.backups/page-batch1-operator-ledger-orders.png",
+    });
     await orders
       .getByRole("button", { name: "关闭订单明细", exact: true })
       .click();
@@ -507,21 +533,22 @@ test("material draft receipt survives a detail read failure without creating a d
 
 test("operator submits the material form directly and finds the same application by station", async ({
   page,
-}) => {
+}, testInfo) => {
   const fixture = createStation(true);
   try {
     await login(page, "operator_a");
     await navigateWorkspace(page, "申报材料填报");
+    const intake = page.locator("#rating-intake-form");
+    const stationFields = intake.locator(".rating-station-selection");
+    await expect(stationFields.locator(":scope > *")).toHaveCount(2);
+    await expect(intake.getByText(/评价标准/)).toHaveCount(0);
+    await expect(intake.getByText(/自评与补充说明|评星依据说明/)).toHaveCount(0);
+    await expect(intake.locator("fieldset > section")).toHaveCount(1);
+    await expect(intake.getByRole("combobox", { name: "评星场站", exact: true })).toBeVisible();
+    await expect(intake.getByRole("region", { name: "申报材料填报清单" }).locator("input[type=file]"))
+      .toHaveCount(5);
+    await page.screenshot({ path: testInfo.outputPath("rating-intake-desktop.png") });
     await pickStation(page, "评星场站", fixture);
-    const { items } = await (
-      await page.request.get("/api/v1/ratings/standards")
-    ).json();
-    const standard = items.find(
-      (item: { code: string; version: number }) =>
-        item.code === "DEMO-RATING" && item.version === 1,
-    );
-    expect(standard).toBeDefined();
-    await chooseRatingStandard(page, String(standard.id));
     await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
       name: "direct-site-plan.zip",
       mimeType: "application/zip",

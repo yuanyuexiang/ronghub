@@ -2206,6 +2206,53 @@
     display: block;
     padding: 0 0 12px;
   }
+  @media (min-width: 1024px) {
+    :where(.workspace main.content) .inspection-task-detail.with-side .inspection-detail-body {
+      grid-template-columns: minmax(0, 1fr) minmax(390px, 56%);
+    }
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-side {
+    position: static;
+    min-width: 0;
+    gap: var(--space-4);
+    padding: var(--detail-card-inset);
+    box-shadow: none;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-execution {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-execution > label:last-child {
+    grid-column: 1 / -1;
+    max-width: 18rem;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-execution :is(label, input) {
+    min-width: 0;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-execution input {
+    width: 100%;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-side-field {
+    min-width: 0;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-side-field > span {
+    font-weight: var(--weight-semibold);
+  }
+  :where(.workspace main.content) .inspection-task-detail .editor-tool,
+  :where(.workspace main.content) .inspection-task-detail .materials.bare .material-row {
+    overflow-wrap: anywhere;
+  }
+  :where(.workspace main.content) .inspection-task-detail .inspection-side > .action-row {
+    flex-wrap: wrap;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  @media (max-width: 599px) {
+    :where(.workspace main.content) .inspection-task-detail .inspection-execution {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   :where(.workspace main.content) .hazard-panel > .hazard-create.panel {
     margin: 0;
     padding: 0;
@@ -4241,13 +4288,6 @@
     min-width: 760px;
   }
   /* Operator 补贴记录查询与导出 / 补贴明细 (prototype Iu51rvVLc / SvL-3yETjG). */
-  :where(.workspace main.content) .ledger-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px var(--panel-content-inset, 20px) 10px;
-    font-size: var(--text-dense);
-  }
   :where(.workspace main.content) .subsidy-ledger > .table-wrap,
   :where(.workspace main.content) .ledger-detail > .table-wrap {
     margin: 0 var(--panel-content-inset, 20px);
@@ -4267,7 +4307,15 @@
   :where(.workspace main.content) .ledger-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin: 0;
-    padding: 18px var(--panel-content-inset, 20px) 4px;
+    gap: var(--space-2) var(--space-4);
+    padding: 0 var(--panel-content-inset, 24px) var(--space-4);
+  }
+  :where(.workspace main.content) .ledger-facts dt {
+    text-align: start;
+  }
+  :where(.workspace main.content) .ledger-facts dd {
+    word-break: normal;
+    overflow-wrap: anywhere;
   }
   :where(.workspace main.content) .ledger-detail > .table-wrap {
     margin-bottom: 20px;
@@ -4285,8 +4333,8 @@
   :where(.workspace main.content) .ledger-orders-head h3 {
     margin: 0;
   }
-  :where(.workspace main.content) .ledger-orders .ledger-toolbar {
-    padding: 10px 0;
+  :where(.workspace main.content) .ledger-orders > .table-toolbar {
+    padding-inline: 0;
   }
   :where(.workspace main.content) .ledger-orders td small {
     display: block;
@@ -4306,7 +4354,7 @@
     gap: 14px;
     padding: 0 24px 8px;
   }
-  :where(.workspace main.content) .rating-station-selection > :is(.rating-intake-fact, .station-select, label) {
+  :where(.workspace main.content) .rating-station-selection > :is(.rating-intake-fact, .station-select) {
     display: grid;
     grid-template-columns: 110px minmax(0, 360px);
     align-items: center;
@@ -4315,7 +4363,7 @@
     font-size: var(--text-dense);
   }
   :where(.workspace main.content) .rating-intake-fact > span,
-  :where(.workspace main.content) .rating-station-selection > :is(.station-select, label) > span:first-child {
+  :where(.workspace main.content) .rating-station-selection > .station-select > span {
     color: var(--color-ink-600);
     text-align: right;
   }
@@ -4324,10 +4372,6 @@
   }
   :where(.workspace main.content) .station-select > small {
     grid-column: 2;
-  }
-  :where(.workspace main.content) .rating-standard-note {
-    margin: 0 0 0 126px;
-    font-size: var(--text-caption);
   }
   :where(.workspace main.content) .rating-intake-materials h3 small {
     margin-left: 4px;
@@ -4374,20 +4418,17 @@
     color: var(--color-danger-fg);
   }
   @media (max-width: 599px) {
-    :where(.workspace main.content) .rating-station-selection > :is(.rating-intake-fact, .station-select, label),
+    :where(.workspace main.content) .rating-station-selection > :is(.rating-intake-fact, .station-select),
     :where(.workspace main.content) .rating-material-card {
       grid-template-columns: minmax(0, 1fr);
       gap: 6px;
     }
     :where(.workspace main.content) :is(.rating-intake-fact > span, .rating-material-name),
-    :where(.workspace main.content) .rating-station-selection > :is(.station-select, label) > span:first-child {
+    :where(.workspace main.content) .rating-station-selection > .station-select > span {
       text-align: left;
     }
     :where(.workspace main.content) .station-select > small {
       grid-column: 1;
-    }
-    :where(.workspace main.content) .rating-standard-note {
-      margin-left: 0;
     }
   }
   :where(.workspace main.content) .rating-station-selection .required::before {

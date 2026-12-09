@@ -14,7 +14,7 @@ async function login(page: Page, username: string) {
 }
 test("multi-company notice creates independent records and isolates enterprise replies", async ({
   browser,
-}) => {
+}, testInfo) => {
   const fixture = JSON.parse(
     execFileSync(
       "uv",
@@ -105,12 +105,64 @@ test("multi-company notice creates independent records and isolates enterprise r
         .getByRole("button", { name: "回复", exact: true })
         .click();
     }
-    await own.getByLabel("通知回复", { exact: true }).fill("甲企业独立反馈");
+    const dialog = own.getByRole("dialog", { name: "回复通知", exact: true });
+    const editor = dialog.getByLabel("通知回复", { exact: true });
+    const reading = own.locator(".notice-detail");
+    const reply = reading.getByRole("button", { name: "回复", exact: true });
+    const submit = dialog.getByRole("button", { name: "提交通知回复", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(editor).toBeVisible();
+    await dialog.screenshot({ path: testInfo.outputPath("notice-reply-desktop.png") });
+    await own.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(reply).toBeFocused();
+    const title = reading.getByRole("heading", { name: fixture.name, exact: true });
+    const body = reading.getByText("请两家企业分别回复安全核查情况。", { exact: true });
+    expect((await title.boundingBox())!.x).toBe((await body.boundingBox())!.x);
+
+    await own.setViewportSize({ width: 390, height: 600 });
+    await reply.focus();
+    await own.keyboard.press("Enter");
+    await editor.fill("未保存的回复");
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    const heading = dialog.getByRole("heading", { name: "回复通知", exact: true });
+    expect(await heading.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === element;
+    })).toBe(true);
+    await dialog.locator(".notice-reply-dialog-body").evaluate((body) => { body.scrollTop = 0; });
+    await dialog.screenshot({ path: testInfo.outputPath("notice-reply-mobile.png") });
+    await submit.focus();
+    await own.keyboard.press("Tab");
+    const paragraphFormat = dialog.getByLabel("正文段落格式", { exact: true });
+    await expect(paragraphFormat).toBeFocused();
+    await own.keyboard.press("Shift+Tab");
+    await expect(submit).toBeFocused();
+    await dialog.getByRole("button", { name: "链接", exact: true }).click();
+    const linkInput = dialog.getByLabel("正文链接地址", { exact: true });
+    await linkInput.focus();
+    await own.keyboard.press("Escape");
+    await expect(linkInput).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    own.once("dialog", (prompt) => prompt.dismiss());
+    await own.keyboard.press("Escape");
+    await expect(editor).toHaveText("未保存的回复");
+    own.once("dialog", (prompt) => prompt.accept());
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(reply).toBeFocused();
+    await reply.click();
+    await expect(editor).not.toContainText("未保存的回复");
+    await editor.fill("甲企业独立反馈");
     await own.getByLabel("回复联系人", { exact: true }).fill("甲方联系人");
+    await submit.click();
+    await expect(dialog.getByRole("alert")).toContainText("需同时填写");
+    await expect(editor).toHaveText("甲企业独立反馈");
     await own.getByLabel("回复联系方式", { exact: true }).fill("13800000000");
-    await own
-      .getByRole("button", { name: "提交通知回复", exact: true })
-      .click();
+    await submit.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(reply).toBeFocused();
+    await own.setViewportSize({ width: 1440, height: 1000 });
     await expect(
       own
         .locator(".timeline .rich-document, .timeline .article-body")
@@ -134,6 +186,8 @@ test("multi-company notice creates independent records and isolates enterprise r
     expect(exported.ok()).toBeTruthy();
     expect(await exported.text()).toContain(fixture.name);
     expect(await exported.text()).not.toContain("甲企业独立反馈");
+    await other.getByRole("dialog", { name: "回复通知" })
+      .getByRole("button", { name: "取消", exact: true }).click();
     await other
       .getByRole("button", { name: "关闭内容详情", exact: true })
       .click();

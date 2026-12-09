@@ -5,6 +5,122 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
+  .business-record-detail.notice-detail {
+    padding: 0;
+  }
+  .business-record-detail.notice-detail > .panel-title {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-4) var(--panel-content-inset);
+  }
+  .notice-detail .view-heading-actions {
+    flex-wrap: wrap;
+    margin: 0 0 0 auto;
+  }
+  .notice-reading {
+    padding: var(--space-5) var(--panel-content-inset);
+  }
+  .notice-reading > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice-reading > div > :is(.article-body, .rich-document) {
+    margin: 0;
+  }
+  .notice-reading > div > .rich-document > :first-child {
+    margin-block-start: 0;
+  }
+  .notice-reply-history {
+    margin-block-start: var(--space-6);
+    padding-block-start: var(--space-4);
+    border-block-start: 1px solid var(--color-border-subtle);
+  }
+  .notice-reply-history > h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-title-sm);
+  }
+  .notice-reply-history > :last-child {
+    margin-bottom: 0;
+  }
+  .notice-reply-history .reply-facts > div {
+    flex-wrap: wrap;
+  }
+  body:has(.notice-reply-dialog) {
+    overflow: hidden;
+  }
+  .modal-backdrop:has(> .notice-reply-dialog) {
+    z-index: var(--z-overlay);
+  }
+  .modal-backdrop > .notice-reply-dialog {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 2 * var(--space-4));
+    padding: 0;
+    overflow: hidden;
+  }
+  .notice-reply-dialog-header,
+  .notice-reply-dialog-body,
+  .notice-reply-dialog-footer {
+    padding: var(--space-4) var(--panel-content-inset);
+  }
+  .notice-reply-dialog-header {
+    height: auto;
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+  }
+  .notice-reply-dialog > .notice-reply-dialog-header h3 {
+    margin: 0;
+  }
+  .notice-reply-dialog-body {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .notice-reply-dialog-body label {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    font-size: var(--text-dense);
+  }
+  .notice-reply-dialog-body .rich-editor-content {
+    min-height: 150px;
+  }
+  .notice-reply-dialog-body > p,
+  .notice-reply-dialog-footer p {
+    margin: 0;
+  }
+  .notice-reply-contacts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--space-3);
+  }
+  .notice-reply-dialog-footer {
+    display: grid;
+    gap: var(--space-2);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .notice-reply-dialog-footer .action-row {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+  .notice-reply-dialog-footer .action-row > button {
+    width: auto;
+    margin: 0;
+  }
+  @media (max-width: 599px) {
+    .notice-detail,
+    .notice-reply-dialog {
+      --panel-content-inset: var(--space-3);
+    }
+    .notice-reply-history .reply-facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .operator-subsidy-list .subsidy-claims-table {
     min-width: 820px;
     table-layout: fixed;

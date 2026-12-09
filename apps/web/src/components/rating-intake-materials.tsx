@@ -77,7 +77,6 @@ export function RatingIntakeMaterials({
           </div>
         ))}
       </div>
-      <small className="muted">保存草稿后可在同一份申报继续补充；提交后保留冻结版本。五类材料的正式必填要求待确认。</small>
     </section>
   );
 }

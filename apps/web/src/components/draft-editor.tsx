@@ -99,7 +99,7 @@ export function DraftEditor({
   }
   return (
     <section className="materials draft-editor">
-      <h3>申请信息</h3>
+      <h3 id="application-edit-heading" tabIndex={-1}>申请信息</h3>
       <label>
         申请说明
         <textarea

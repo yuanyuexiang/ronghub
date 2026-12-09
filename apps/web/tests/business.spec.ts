@@ -2,6 +2,7 @@ import {
   disburseSubsidy,
   returnToBusinessList,
   reviewSubsidy,
+  saveRatingAssessment,
 } from "./business-workspace";
 import { subsidyZip } from "./subsidy-fixture";
 import { pickStation } from "./station";
@@ -183,9 +184,6 @@ test("subsidy snapshot approval and association rating publication", async ({
     });
     await navigateWorkspace(op, "星级申报");
     await pickStation(op, "评星场站", fixture);
-    await op.getByLabel("自评-service").fill("90");
-    await op.getByLabel("自评-safety").fill("80");
-    await op.getByLabel("评星依据说明").fill("演示现场核查记录");
     const ratingCreated = op.waitForResponse(
       (r) =>
         r.url().endsWith("/ratings/applications") &&
@@ -201,6 +199,13 @@ test("subsidy snapshot approval and association rating publication", async ({
     await expect(ratingInfo).toContainText("无提交账号记录");
     await expect(ratingInfo).toContainText("无提交时间记录");
     await expect(ratingInfo).toContainText("V1");
+    const edited = await saveRatingAssessment(
+      op,
+      rating.id,
+      { service: "90", safety: "80" },
+      "演示现场核查记录",
+    );
+    const submittedVersion = edited.version + 1;
 
     await op
       .getByLabel("评星材料分类", { exact: true })
@@ -245,7 +250,7 @@ test("subsidy snapshot approval and association rating publication", async ({
       fullPage: true,
     });
     await op.getByRole("button", { name: "提交星级申报" }).click();
-    await expect(op.getByText("提交版本 V2")).toBeVisible();
+    await expect(op.getByText(`提交版本 V${submittedVersion}`)).toBeVisible();
     const submittedDetail = await (
       await op.request.get(`/api/v1/ratings/applications/${rating.id}`)
     ).json();
@@ -260,14 +265,14 @@ test("subsidy snapshot approval and association rating publication", async ({
     );
     await expect(ratingInfo).toContainText(receiptTime);
     await expect(ratingInfo).toContainText("待评审");
-    await expect(ratingInfo).toContainText("V2");
+    await expect(ratingInfo).toContainText(`V${submittedVersion}`);
     await expect(ratingInfo).not.toContainText("无提交账号记录");
     await op.screenshot({
       path: "test-results/rating-submission-info.png",
       fullPage: true,
     });
 
-    await verifyMaterialDownload(op, rating.id, 2);
+    await verifyMaterialDownload(op, rating.id, submittedVersion);
     await expect(op.getByTestId(`publication-${rating.id}`)).toContainText(
       "评星中",
     );
@@ -296,7 +301,7 @@ test("subsidy snapshot approval and association rating publication", async ({
     await expect(
       assoc.getByRole("link", { name: "site-plan.zip" }),
     ).toBeVisible();
-    await verifyMaterialDownload(assoc, rating.id, 2);
+    await verifyMaterialDownload(assoc, rating.id, submittedVersion);
     const associationInfo = assoc.getByTestId("rating-submission-info");
     await expect(associationInfo).toContainText(fixture.name);
     await expect(associationInfo).toContainText(
@@ -462,7 +467,7 @@ test("subsidy snapshot approval and association rating publication", async ({
 
 test("inspection assignment, enterprise reply and regulator review", async ({
   browser,
-}) => {
+}, testInfo) => {
   const fixture = JSON.parse(
     execFileSync(
       "uv",
@@ -501,7 +506,7 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     await reg
       .getByRole("button", { name: "查询巡检记录", exact: true })
       .click();
-    await navigateWorkspace(op, "整改任务");
+    await navigateWorkspace(op, "巡检任务", false);
     await op.getByLabel("巡检检索编号", { exact: true }).fill(String(task.id));
     await op.getByRole("button", { name: "查询巡检记录", exact: true }).click();
     const row = op.getByRole("row", { includeHidden: true }).filter({
@@ -510,6 +515,25 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     // Prototype TfiUbrD0_: the row's 执行 opens the 执行反馈 panel beside the record.
     await row.getByRole("button", { name: "执行", exact: true }).click();
     const feedback = op.getByRole("region", { name: "执行反馈", exact: true });
+    const taskInfo = op.getByRole("region", { name: "任务信息", exact: true });
+    const contact = feedback.getByLabel("巡检执行联系人", { exact: true });
+    const phone = feedback.getByLabel("巡检执行联系方式", { exact: true });
+    await expect(feedback).toBeVisible();
+    const taskBox = (await taskInfo.boundingBox())!;
+    const feedbackBox = (await feedback.boundingBox())!;
+    expect(feedbackBox.width).toBeGreaterThan(taskBox.width);
+    expect(feedbackBox.y).toBe(taskBox.y);
+    expect((await contact.boundingBox())!.y).toBe((await phone.boundingBox())!.y);
+    await feedback.screenshot({ path: testInfo.outputPath("inspection-feedback-desktop.png") });
+
+    await feedback.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(feedback).toHaveCount(0);
+    await op.setViewportSize({ width: 390, height: 800 });
+    await op.getByRole("button", { name: "执行", exact: true }).click();
+    await expect(feedback).toBeVisible();
+    expect((await feedback.boundingBox())!.y).toBeGreaterThan((await taskInfo.boundingBox())!.y);
+    expect((await phone.boundingBox())!.y).toBeGreaterThan((await contact.boundingBox())!.y);
+    expect(await op.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await op.getByLabel("巡检处理说明").fill("上传期间保留整改说明");
     let releaseUpload!: () => void, arrived!: () => void;
     const holdUpload = new Promise<void>((resolve) => {
@@ -567,6 +591,8 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     await expect(op.getByLabel("巡检处理说明")).toHaveText(
       "上传期间保留整改说明",
     );
+    const dismissRefresh = op.getByRole("button", { name: "关闭刷新提示", exact: true });
+    if (await dismissRefresh.isVisible()) await dismissRefresh.click();
     await op.getByLabel("巡检处理说明").fill("已完成设备防护整改");
     await op.getByLabel("巡检执行联系人", { exact: true }).fill("现场执行人");
     await op
@@ -598,6 +624,10 @@ test("inspection assignment, enterprise reply and regulator review", async ({
     await expect(
       feedback.getByRole("button", { name: "保存", exact: true }),
     ).toBeEnabled();
+    const save = feedback.getByRole("button", { name: "保存", exact: true });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await op.screenshot({ path: testInfo.outputPath("inspection-feedback-mobile.png") });
     await feedback.getByRole("button", { name: "保存", exact: true }).click();
     await expect(feedback).toHaveCount(0);
     await expect(row).toContainText("待复核");

@@ -67,10 +67,11 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
           .fill("2026-10-15");
       } else {
         await navigateWorkspace(page, "新增星级申报");
-        await page.locator(".rating-self-assessment > summary").click();
-        await page
-          .getByLabel("评星依据说明", { exact: true })
-          .fill("未保存的评星依据");
+        await page.getByLabel("填报-site_plan", { exact: true }).setInputFiles({
+          name: "refresh-site-plan.zip",
+          mimeType: "application/zip",
+          buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x01]),
+        });
       }
       await returnToBusinessList(page, label);
       await page.getByLabel(`${label}检索名称`).fill(fixture.name);
@@ -203,8 +204,8 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         ).toHaveValue("2026-10-15");
       else
         await expect(
-          page.getByLabel("评星依据说明", { exact: true }),
-        ).toHaveValue("未保存的评星依据");
+          page.getByTitle("refresh-site-plan.zip", { exact: true }),
+        ).toHaveCount(1);
 
       await returnToBusinessList(page, label);
       await page.route(pattern, (route) =>

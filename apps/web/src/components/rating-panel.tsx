@@ -177,9 +177,6 @@ export function RatingPanel({
   const [intakeMaterialRevision, setIntakeMaterialRevision] = useState(0);
   const [standards, setStandards] = useState<Standard[]>([]),
     [sid, setSid] = useState(initialStation ? String(initialStation.id) : ""),
-    [standardId, setStandardId] = useState(""),
-    [scores, setScores] = useState<Record<string, string>>({}),
-    [note, setNote] = useState(""),
     [detail, setDetail] = useState<Application | null>(null),
     [reviewScores, setReviewScores] = useState<Record<string, string>>({}),
     [comment, setComment] = useState(""),
@@ -227,19 +224,17 @@ export function RatingPanel({
     });
   }
   const busy = operationBusy || standardBusy;
-  const intakeBlocked =
-    busy ||
-    materialBusy ||
-    !sid ||
-    !standardId ||
-    !standards.some(
-      (entry) =>
-        String(entry.id) === standardId &&
-        entry.enabled &&
-        entry.activation_state !== "scheduled" &&
-        entry.rules.indicators?.length &&
-        entry.rules.thresholds?.length,
-    );
+  // The catalogue is ordered newest first.
+  const intakeStandard = standards.find(
+    (entry) =>
+      entry.enabled &&
+      entry.is_demo &&
+      !entry.archived &&
+      entry.activation_state !== "scheduled" &&
+      entry.rules.indicators?.length &&
+      entry.rules.thresholds?.length,
+  );
+  const intakeBlocked = busy || materialBusy || !sid || !intakeStandard;
   async function run(fn: () => Promise<void>) {
     if (busy || materialBusy) return;
     setBusy(true);
@@ -256,14 +251,6 @@ export function RatingPanel({
     const s = await api.standards();
     setStandards(s.items);
     setCatalogueState("ready");
-    const available = s.items.find(
-      (row) =>
-        row.enabled &&
-        row.activation_state !== "scheduled" &&
-        row.rules.indicators?.length &&
-        row.rules.thresholds?.length,
-    );
-    if (available) setStandardId((current) => current || String(available.id));
     if (refreshPublication) setPublicationRevision((v) => v + 1);
     if (refreshQueue) await queue.reload();
   }
@@ -309,17 +296,19 @@ export function RatingPanel({
   useInboxTarget("rating", (id) => { void open(id); });
   async function saveIntake(submitForReview: boolean) {
     await run(async () => {
-      const application =
-        intakeReceipt !== null
-          ? await api.detail(intakeReceipt)
-          : await api.create({
-              station_id: Number(sid),
-              kind: "initial",
-              standard_id: Number(standardId),
-              scores,
-              evidence_note: note,
-            });
-      const id = application.id;
+      let id = intakeReceipt;
+      if (id !== null) {
+        await api.detail(id);
+      } else {
+        if (!sid || !intakeStandard) return;
+        const application = await api.create({
+          station_id: Number(sid),
+          kind: "initial",
+          standard_id: intakeStandard.id,
+          evidence_note: "",
+        });
+        id = application.id;
+      }
       setIntakeReceipt(id);
       try {
         for (const [category, file] of Object.entries(intakeFiles)) {
@@ -421,9 +410,6 @@ export function RatingPanel({
   const canLeave = useWorkspaceLeave(
     Boolean(
       dirty ||
-      (!detail &&
-        view === "create" &&
-        (note.trim() || Object.values(scores).some(Boolean))) ||
       Object.keys(intakeFiles).length > 0 ||
       reviewDirty ||
       comment.trim() ||
@@ -736,14 +722,6 @@ export function RatingPanel({
       <small>{submissionTime(h.created_at)}（北京时间）</small>
     </article>
   ));
-  const selected = standards.find((s) => String(s.id) === standardId);
-  const usableStandards = standards.filter(
-    (s) =>
-      s.enabled &&
-      s.activation_state !== "scheduled" &&
-      Boolean(s.rules.indicators?.length) &&
-      Boolean(s.rules.thresholds?.length),
-  );
   return (
     <section className="business-stack rating-workspace" ref={workspaceRef}>
       {error && (
@@ -912,45 +890,6 @@ export function RatingPanel({
                       initialOption={initialStation}
                       status="access_approved,accepted,operating"
                     />
-                    {usableStandards.length === 1 && (
-                      <p className="muted rating-standard-note">
-                        按现行评价标准「{usableStandards[0].name} V{usableStandards[0].version}」评定
-                      </p>
-                    )}
-                    {catalogueState === "loading" && (
-                      <p className="muted rating-standard-note" role="status">正在读取评价标准…</p>
-                    )}
-                    {catalogueState === "ready" && !usableStandards.length && (
-                      <p className="error rating-standard-note">暂无可用的评价标准，请联系协会</p>
-                    )}
-                    {usableStandards.length > 1 && (
-                    <label>
-                      <span>评价标准</span>
-                      <select
-                        aria-label="评星标准"
-                        value={standardId}
-                        onChange={(e) => {
-                          setStandardId(e.target.value);
-                          setScores({});
-                        }}
-                      >
-                        {standards.map((s) => (
-                          <option
-                            key={s.id}
-                            value={s.id}
-                            disabled={
-                              !s.enabled ||
-                              s.activation_state === "scheduled" ||
-                              !s.rules.indicators?.length ||
-                              !s.rules.thresholds?.length
-                            }
-                          >
-                            {s.name} V{s.version}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    )}
                   </div>
                   {canMaterials && (
                     <RatingIntakeMaterials
@@ -960,58 +899,12 @@ export function RatingPanel({
                       onError={setError}
                     />
                   )}
-                  <details className="rating-self-assessment">
-                    <summary>自评与补充说明（可在草稿中继续完善）</summary>
-                    <div className="business-form">
-                      {selected?.rules.configuration_version === 2 && (
-                        <p className="inline-note">
-                          填写人工字段原值（0–100），系统按档位换算指标得分；平台字段使用创建时冻结台账观测。
-                        </p>
-                      )}
-                      {selected?.rules.indicators
-                        ?.filter((i) => participates(selected.rules, i))
-                        .map((i) => (
-                          <label key={i.code}>
-                            {i.name}（满分{i.max_score}）
-                            {i.source === "runtime" ? (
-                              <span className="muted">
-                                {selected?.rules.configuration_version === 2
-                                  ? "使用创建时冻结台账观测，不允许自填"
-                                  : "运行指标待接口，不允许自填"}
-                              </span>
-                            ) : (
-                              <input
-                                aria-label={`自评-${i.code}`}
-                                type="number"
-                                min={0}
-                                max={
-                                  selected?.rules.configuration_version === 2
-                                    ? 100
-                                    : i.max_score
-                                }
-                                step="0.01"
-                                value={scores[i.code] || ""}
-                                onChange={(e) =>
-                                  setScores({
-                                    ...scores,
-                                    [i.code]: e.target.value,
-                                  })
-                                }
-                              />
-                            )}
-                          </label>
-                        ))}
-                      <label>
-                        申报依据说明
-                        <input
-                          aria-label="评星依据说明"
-                          value={note}
-                          maxLength={2000}
-                          onChange={(e) => setNote(e.target.value)}
-                        />
-                      </label>
-                    </div>
-                  </details>
+                  {catalogueState === "loading" && (
+                    <p className="inline-note" role="status">正在准备申报…</p>
+                  )}
+                  {catalogueState === "ready" && !intakeStandard && (
+                    <p className="inline-note error" role="alert">暂无可用的评价标准，请联系协会。</p>
+                  )}
                 </fieldset>
               </form>
             )}

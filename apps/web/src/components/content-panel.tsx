@@ -162,6 +162,16 @@ export function ContentPanel({
   const noticeManagement =
     role === "regulator" && canManage && manage && contentView === "notice";
   const operatorReading = role === "operator" && !manage;
+  const operatorNoticeDetail = operatorReading && detail?.kind === "notice";
+  const replyDialogOpen = operatorNoticeDetail && canReply && replyOpen;
+  const replyTrigger = useRef<HTMLButtonElement>(null);
+  const replyDialogWasOpen = useRef(false);
+  useEffect(() => {
+    if (!replyDialogOpen && replyDialogWasOpen.current && document.activeElement === document.body) {
+      replyTrigger.current?.focus({ preventScroll: true });
+    }
+    replyDialogWasOpen.current = replyDialogOpen;
+  }, [replyDialogOpen]);
   const publicationManagement = manage && contentView === "information";
   const protocolManagement = manage && contentView === "protocol";
   const publishingList = publicationManagement || noticeManagement;
@@ -618,7 +628,7 @@ export function ContentPanel({
   );
   return (
     <section className="business-stack content-workspace" ref={workspaceRef}>
-      {(detail || showForm) && error && (
+      {(detail || showForm) && !replyDialogOpen && error && (
         <p className="error" role="alert">
           {error}
         </p>
@@ -1537,9 +1547,177 @@ export function ContentPanel({
           />
         </div>
       )}
+      {replyDialogOpen && (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            id="notice-reply-dialog"
+            className="modal wide notice-reply-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notice-reply-title"
+          >
+            <header className="notice-reply-dialog-header">
+              <h3 id="notice-reply-title">回复通知</h3>
+            </header>
+            <div className="notice-reply-dialog-body">
+              <div>
+                <RichEditor
+                  label="通知回复"
+                  document={replyDocument}
+                  body={reply}
+                  articleId={null}
+                  disabled={busy}
+                  images={replyFiles.map((image) => ({
+                    id: image.id,
+                    url: image.url,
+                    label: image.file.name,
+                  }))}
+                  onChange={(document, plain) => {
+                    setReplyDocument(document);
+                    setReply(plain);
+                  }}
+                />
+                <small
+                  className={reply.length > 4000 ? "error" : "muted"}
+                >
+                  {reply.length}/4000 字
+                </small>
+              </div>
+              <div className="notice-reply-contacts">
+                <label>
+                  回复联系人（可选，与联系方式同时填写）
+                  <input
+                    aria-label="回复联系人"
+                    value={replyContact}
+                    onChange={(e) => setReplyContact(e.target.value)}
+                    maxLength={100}
+                    disabled={busy}
+                  />
+                </label>
+                <label>
+                  回复联系方式
+                  <input
+                    aria-label="回复联系方式"
+                    value={replyPhone}
+                    onChange={(e) => setReplyPhone(e.target.value)}
+                    maxLength={80}
+                    disabled={busy}
+                  />
+                </label>
+              </div>
+              <label>
+                回复图片（可选）
+                <FilePicker
+                  aria-label="通知回复图片"
+                  type="file"
+                  selection={replyFiles.map(({ file }) => file)}
+                  accept="image/png,image/jpeg"
+                  multiple
+                  disabled={busy}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (
+                      files.some(
+                        (file) =>
+                          file.size > 5 * 1024 * 1024 ||
+                          !["image/png", "image/jpeg"].includes(
+                            file.type,
+                          ),
+                      )
+                    ) {
+                      setError(
+                        "回复图片仅支持PNG/JPG，单张不超过5MiB",
+                      );
+                      return;
+                    }
+                    if (files.length + replyFiles.length > 10) {
+                      setError("每条回复最多10张图片");
+                      return;
+                    }
+                    setError("");
+                    setReplyFiles([
+                      ...replyFiles,
+                      ...files.map((file) => {
+                        const url = URL.createObjectURL(file);
+                        replyObjectUrls.current.add(url);
+                        return {
+                          id: replyImageSequence.current++,
+                          file,
+                          url,
+                        };
+                      }),
+                    ]);
+                  }}
+                />
+              </label>
+              <p className="muted">
+                最多 10 张，每张不超过 5 MiB，支持 PNG、JPG。
+              </p>
+              {replyFiles.map((file, index) => (
+                <div className="material-row" key={file.id}>
+                  <span>
+                    {file.file.name} ·{" "}
+                    {Math.ceil(file.file.size / 1024)}
+                    KB（未提交）
+                  </span>
+                  <button
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setReplyDocument(
+                        replyImages(replyDocument, (id) =>
+                          id === file.id ? null : id,
+                        ),
+                      );
+                      setReplyFiles(
+                        replyFiles.filter(
+                          (image) => image.id !== file.id,
+                        ),
+                      );
+                    }}
+                  >
+                    移除选图 {index + 1}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <footer className="notice-reply-dialog-footer">
+              {error && <p className="error" role="alert">{error}</p>}
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!canLeave()) return;
+                    setReplyOpen(false);
+                    setReply("");
+                    setReplyDocument(null);
+                    setReplyFiles([]);
+                    setReplyContact("");
+                    setReplyPhone("");
+                    setError("");
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !reply.trim() || reply.length > 4000}
+                  onClick={() => run(sendReply)}
+                >
+                  提交通知回复
+                </button>
+              </div>
+            </footer>
+          </section>
+        </div>
+      )}
       {detail && (
         <div
-          className="panel business-record-detail record-detail application-detail"
+          className={`panel business-record-detail record-detail application-detail${operatorNoticeDetail ? " notice-detail" : ""}`}
           hidden={showForm}
         >
           <div className="panel-title">
@@ -1585,17 +1763,17 @@ export function ContentPanel({
               >
                 返回
               </button>
-              {operatorReading && canReply && detail.kind === "notice" && (
+              {operatorNoticeDetail && canReply && (
                 <button
+                  ref={replyTrigger}
                   className="primary"
-                  disabled={busy || replyOpen}
+                  disabled={busy && !replyDialogOpen}
+                  aria-haspopup="dialog"
+                  aria-expanded={replyDialogOpen}
+                  aria-controls={replyDialogOpen ? "notice-reply-dialog" : undefined}
                   onClick={() => {
+                    setError("");
                     setReplyOpen(true);
-                    requestAnimationFrame(() =>
-                      document
-                        .getElementById("notice-reply-form")
-                        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-                    );
                   }}
                 >
                   回复
@@ -1605,9 +1783,11 @@ export function ContentPanel({
           </div>
           <div
             className={
-              manage
-                ? "detail-grid content-managing"
-                : "detail-grid content-reading"
+              operatorNoticeDetail
+                ? "notice-reading"
+                : manage
+                  ? "detail-grid content-managing"
+                  : "detail-grid content-reading"
             }
           >
             <div>
@@ -1758,227 +1938,72 @@ export function ContentPanel({
                       此通知未留存逐企业记录，不补造历史推送结果。
                     </p>
                   )}
-                  <h3>{operatorReading ? "回复记录" : "回复内容"}</h3>
-                  {detail.replies?.map((r) => (
-                    <article className="timeline notice-reply" key={r.id}>
-                      <b>{r.operator_name}</b>
-                      <dl className="reply-facts">
-                        <div>
-                          <dt>回复联系人</dt>
-                          <dd>{r.contact_name ?? "未留存"}</dd>
-                        </div>
-                        <div>
-                          <dt>回复联系方式</dt>
-                          <dd>{r.contact_phone ?? "未留存"}</dd>
-                        </div>
-                        <div>
-                          <dt>回复时间</dt>
-                          <dd>
-                            {new Date(r.created_at).toLocaleString("zh-CN", {
-                              timeZone: "Asia/Shanghai",
-                              hour12: false,
-                            })}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>提交账号</dt>
-                          <dd>{r.actor_name}</dd>
-                        </div>
-                      </dl>
-                      <RichContent
-                        document={r.rich_document ?? null}
-                        body={r.body}
-                        articleId={detail.id}
-                        manage={manage}
-                        imageSource={(id) =>
-                          r.images.some((image) => image.id === id)
-                            ? `/api/v1/content/${detail.id}/replies/${r.id}/images/${id}?manage=${manage}`
-                            : undefined
-                        }
-                      />
-                      {!!r.images?.length && (
-                        <div className="reply-gallery">
-                          {r.images.map((image) => {
-                            const url = `/api/v1/content/${detail.id}/replies/${r.id}/images/${image.id}?manage=${manage}`;
-                            // Direct private image requests preserve cookies and avoid a shared image-optimizer cache.
-                            return (
-                              <a
-                                key={image.id}
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img
-                                  src={url}
-                                  alt={`回复图片：${image.filename}`}
-                                  loading="lazy"
-                                />
-                                <small>{image.filename}</small>
-                              </a>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <small>
-                        {new Date(r.created_at).toLocaleString("zh-CN")}
-                      </small>
-                    </article>
-                  ))}
-                  {!detail.replies?.length && <p className="muted">暂无回复</p>}
-                  {canReply &&
-                    role === "operator" &&
-                    detail.kind === "notice" &&
-                    replyOpen && (
-                      <section id="notice-reply-form" className="notice-reply-form" aria-label="回复通知">
-                        <div className="notice-reply-form-head">
-                          <h3>回复通知</h3>
-                          <button
-                            type="button"
-                            className="outline"
-                            disabled={busy}
-                            onClick={() => {
-                              if (!canLeave()) return;
-                              setReplyOpen(false);
-                              setReply("");
-                              setReplyDocument(null);
-                              setReplyFiles([]);
-                              setReplyContact("");
-                              setReplyPhone("");
-                            }}
-                          >
-                            取消回复
-                          </button>
-                        </div>
-                        <div>
-                          <p>通知回复</p>
-                          <RichEditor
-                            label="通知回复"
-                            document={replyDocument}
-                            body={reply}
-                            articleId={null}
-                            disabled={busy}
-                            images={replyFiles.map((image) => ({
-                              id: image.id,
-                              url: image.url,
-                              label: image.file.name,
-                            }))}
-                            onChange={(document, plain) => {
-                              setReplyDocument(document);
-                              setReply(plain);
-                            }}
-                          />
-                          <small
-                            className={reply.length > 4000 ? "error" : "muted"}
-                          >
-                            {reply.length}/4000 字；提交后留档。
-                          </small>
-                        </div>
-                        <label>
-                          回复联系人（可选，与联系方式同时填写）
-                          <input
-                            aria-label="回复联系人"
-                            value={replyContact}
-                            onChange={(e) => setReplyContact(e.target.value)}
-                            maxLength={100}
-                            disabled={busy}
-                          />
-                        </label>
-                        <label>
-                          回复联系方式
-                          <input
-                            aria-label="回复联系方式"
-                            value={replyPhone}
-                            onChange={(e) => setReplyPhone(e.target.value)}
-                            maxLength={80}
-                            disabled={busy}
-                          />
-                        </label>
-                        <label>
-                          回复图片（可选）
-                          <FilePicker
-                            aria-label="通知回复图片"
-                            type="file"
-                            accept="image/png,image/jpeg"
-                            multiple
-                            disabled={busy}
-                            onChange={(e) => {
-                              const files = Array.from(e.target.files ?? []);
-                              e.target.value = "";
-                              if (
-                                files.some(
-                                  (file) =>
-                                    file.size > 5 * 1024 * 1024 ||
-                                    !["image/png", "image/jpeg"].includes(
-                                      file.type,
-                                    ),
-                                )
-                              ) {
-                                setError(
-                                  "回复图片仅支持PNG/JPG，单张不超过5MiB",
-                                );
-                                return;
-                              }
-                              if (files.length + replyFiles.length > 10) {
-                                setError("每条回复最多10张图片");
-                                return;
-                              }
-                              setError("");
-                              setReplyFiles([
-                                ...replyFiles,
-                                ...files.map((file) => {
-                                  const url = URL.createObjectURL(file);
-                                  replyObjectUrls.current.add(url);
-                                  return {
-                                    id: replyImageSequence.current++,
-                                    file,
-                                    url,
-                                  };
-                                }),
-                              ]);
-                            }}
-                          />
-                        </label>
-                        <p className="muted">
-                          正文与图片一次提交，提交后留档；最多10张，每张5MiB，仅PNG/JPG。
-                        </p>
-                        {replyFiles.map((file, index) => (
-                          <div className="material-row" key={file.id}>
-                            <span>
-                              {file.file.name} ·{" "}
-                              {Math.ceil(file.file.size / 1024)}
-                              KB（未提交）
-                            </span>
-                            <button
-                              className="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                setReplyDocument(
-                                  replyImages(replyDocument, (id) =>
-                                    id === file.id ? null : id,
-                                  ),
-                                );
-                                setReplyFiles(
-                                  replyFiles.filter(
-                                    (image) => image.id !== file.id,
-                                  ),
-                                );
-                              }}
-                            >
-                              移除选图 {index + 1}
-                            </button>
+                  <section className={operatorNoticeDetail ? "notice-reply-history" : undefined}>
+                    <h3>{operatorReading ? "回复记录" : "回复内容"}</h3>
+                    {detail.replies?.map((r) => (
+                      <article className="timeline notice-reply" key={r.id}>
+                        <b>{r.operator_name}</b>
+                        <dl className="reply-facts">
+                          <div>
+                            <dt>回复联系人</dt>
+                            <dd>{r.contact_name ?? "未留存"}</dd>
                           </div>
-                        ))}
-                        <button
-                          className="outline"
-                          disabled={
-                            busy || !reply.trim() || reply.length > 4000
+                          <div>
+                            <dt>回复联系方式</dt>
+                            <dd>{r.contact_phone ?? "未留存"}</dd>
+                          </div>
+                          <div>
+                            <dt>回复时间</dt>
+                            <dd>
+                              {new Date(r.created_at).toLocaleString("zh-CN", {
+                                timeZone: "Asia/Shanghai",
+                                hour12: false,
+                              })}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>提交账号</dt>
+                            <dd>{r.actor_name}</dd>
+                          </div>
+                        </dl>
+                        <RichContent
+                          document={r.rich_document ?? null}
+                          body={r.body}
+                          articleId={detail.id}
+                          manage={manage}
+                          imageSource={(id) =>
+                            r.images.some((image) => image.id === id)
+                              ? `/api/v1/content/${detail.id}/replies/${r.id}/images/${id}?manage=${manage}`
+                              : undefined
                           }
-                          onClick={() => run(sendReply)}
-                        >
-                          提交通知回复
-                        </button>
-                      </section>
-                    )}
+                        />
+                        {!!r.images?.length && (
+                          <div className="reply-gallery">
+                            {r.images.map((image) => {
+                              const url = `/api/v1/content/${detail.id}/replies/${r.id}/images/${image.id}?manage=${manage}`;
+                              // Direct private image requests preserve cookies and avoid a shared image-optimizer cache.
+                              return (
+                                <a
+                                  key={image.id}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <img
+                                    src={url}
+                                    alt={`回复图片：${image.filename}`}
+                                    loading="lazy"
+                                  />
+                                  <small>{image.filename}</small>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                    {!detail.replies?.length && <p className="muted">暂无回复</p>}
+                  </section>
                 </>
               )}
             </div>

@@ -1,7 +1,7 @@
 import { navigateWorkspace, test, expect, type Page, pagerTotal } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { chooseRatingStandard, pickStation } from "./station";
+import { pickStation } from "./station";
 import { returnToBusinessList } from "./business-workspace";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
@@ -329,12 +329,6 @@ test("rating details distinguish proposed and effective stars and preserve list 
       page.getByRole("heading", { name: "星级公示查询", exact: true }),
     ).toBeVisible();
     await pickStation(page, "评星场站", value);
-    await chooseRatingStandard(page, { label: "演示星级标准（非正式标准） V1" });
-    await page.getByLabel("自评-service", { exact: true }).fill("90");
-    await page.getByLabel("自评-safety", { exact: true }).fill("90");
-    await page
-      .getByLabel("评星依据说明", { exact: true })
-      .fill("评星页面校正验证依据");
     await page
       .getByRole("button", { name: "保存评星草稿", exact: true })
       .click();

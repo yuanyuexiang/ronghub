@@ -213,7 +213,7 @@ export function InspectionDetail({
   const locked = busy || materialBusy;
   return (
     <div
-      className={`record-detail business-record-detail inspection-detail${replyOpen ? " with-side" : ""}`}
+      className={`record-detail business-record-detail inspection-detail inspection-task-detail${replyOpen ? " with-side" : ""}`}
       aria-label="巡检任务详情"
     >
       <div className="panel-title">

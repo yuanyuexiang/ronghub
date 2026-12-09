@@ -6,7 +6,7 @@ import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import { useRecordFocus } from "./use-record-focus";
-import { Pager, RowLink } from "./list-kit";
+import { Pager, RowLink, TableToolbar } from "./list-kit";
 
 type LedgerRecord = ApiSchemas["LedgerItem"];
 
@@ -156,19 +156,19 @@ export function SubsidyLedgerDetail({
           {exportError}
         </p>
       )}
-      <div className="ledger-toolbar">
-        {canExport && (
+      {canExport && (
+        <TableToolbar>
           <button
             type="button"
-            className="primary"
+            className="outline"
             aria-label="导出补贴明细"
             disabled={exporting}
             onClick={() => void download(false)}
           >
             导出
           </button>
-        )}
-      </div>
+        </TableToolbar>
+      )}
       <div className="table-wrap" role="region" aria-label="场站补贴明细，可横向滚动" tabIndex={0}>
         <table className="aligned-records fit-table">
           <thead>
@@ -222,11 +222,11 @@ export function SubsidyLedgerDetail({
                 ×
               </button>
             </div>
-            <div className="ledger-toolbar">
+            <TableToolbar>
               {canExport && canExportOrders && (
                 <button
                   type="button"
-                  className="primary"
+                  className="outline"
                   aria-label="导出参考订单"
                   disabled={exporting || loading || !orders}
                   onClick={() => void download(true)}
@@ -238,7 +238,7 @@ export function SubsidyLedgerDetail({
                 {orders?.notice ??
                   "按场站和核算周期查询源报订单，仅供核对。当前无补贴与订单的逐笔关联。"}
               </span>
-            </div>
+            </TableToolbar>
             {exportError && (
               <p className="error" role="alert">
                 {exportError}

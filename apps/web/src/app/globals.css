@@ -5254,8 +5254,11 @@
 }
 
 @layer pages {
+  .application-workspace:has(.application-review-actions) {
+    overflow: clip;
+  }
   .operator-application-detail {
-    --application-inset: var(--space-6);
+    --application-inset: var(--panel-content-inset, var(--space-6));
     --application-card-inset: var(--space-4);
     min-width: 0;
     padding: var(--space-4) var(--application-inset) var(--application-inset);
@@ -5283,12 +5286,13 @@
   }
   .application-review-layout {
     display: grid;
-    grid-template: "content actions" auto "content history" 1fr / minmax(0, 1fr) minmax(250px, 28%);
+    grid-template: "content history" auto / minmax(0, 1fr) minmax(250px, 28%);
     align-items: start;
     gap: var(--space-4);
   }
-  .application-review-layout:not(:has(.application-review-actions)) {
-    grid-template: "content history" auto / minmax(0, 1fr) minmax(250px, 28%);
+  .application-review-layout:has(.application-review-progress) {
+    grid-template-areas: "content progress" "content history";
+    grid-template-rows: auto 1fr;
   }
   .application-review-content {
     grid-area: content;
@@ -5340,24 +5344,52 @@
     margin: 0;
     padding: var(--application-card-inset);
   }
-  .application-review-actions {
-    grid-area: actions;
+  .application-review-progress {
+    grid-area: progress;
     background: var(--color-surface-subtle);
+  }
+  .application-review-actions {
+    position: sticky;
+    bottom: var(--space-3);
+    z-index: var(--z-sticky);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-4);
+    box-shadow: var(--shadow-2);
+  }
+  .application-review-actions > h3 {
+    align-self: center;
+    margin: 0;
+  }
+  .application-review-actions > p {
+    grid-column: 1 / -1;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .application-review-actions a {
+    text-decoration: underline;
+  }
+  :is(#application-edit-heading, #application-evidence-heading) {
+    scroll-margin-top: var(--space-6);
   }
   .application-review-comment {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     font-size: var(--text-dense);
   }
   .application-review-actions .application-review-comment textarea {
     width: 100%;
     min-width: 0;
-    min-height: 64px;
+    min-height: var(--control-height);
     padding: var(--space-2) var(--space-3);
-    resize: vertical;
+    resize: none;
   }
   .application-review-actions .action-row {
-    margin-top: var(--space-3);
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin: 0;
   }
   .application-review-history {
     grid-area: history;
@@ -5389,16 +5421,25 @@
   }
   @media (max-width: 1050px) {
     .application-review-layout {
-      grid-template: "actions" "content" "history" / minmax(0, 1fr);
-    }
-    .application-review-layout:not(:has(.application-review-actions)) {
       grid-template: "content" "history" / minmax(0, 1fr);
+    }
+    .application-review-layout:has(.application-review-progress) {
+      grid-template: "progress" "content" "history" / minmax(0, 1fr);
+    }
+    .application-review-actions {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .application-review-actions > h3 {
+      grid-column: 1 / -1;
     }
   }
   @media (max-width: 599px) {
     .operator-application-detail {
       --application-inset: var(--space-3);
       --application-card-inset: var(--space-3);
+    }
+    .application-review-actions {
+      grid-template-columns: minmax(0, 1fr);
     }
     .operator-application-detail > .record-summary-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5910,7 +5951,7 @@
   .rating-result-history { padding:0 24px 24px; }
   .rating-result-directory { margin:0 24px 24px; }
   .rating-result-directory > summary { cursor:pointer; padding:12px 0; color:var(--color-ink-600); }
-  .rating-intake-heading,.rating-intake-materials,.rating-self-assessment,.rating-intake-submit { padding:20px 24px; }
+  .rating-intake-heading,.rating-intake-materials,.rating-intake-submit { padding:20px 24px; }
   .rating-intake-heading h3,.rating-intake-materials h3 { margin:0 0 8px; }
   .rating-material-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0; }
   .rating-material-card { min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:16px; background:var(--color-surface-subtle); }
@@ -5919,8 +5960,6 @@
   .rating-material-card label { display:grid; gap:8px; font-size:var(--text-dense); }
   .rating-material-card input { max-width:100%; min-width:0; width:100%; background:white; }
   .rating-material-card p { overflow-wrap:anywhere; font-size:var(--text-caption); }
-  .rating-self-assessment { border-top:1px solid var(--color-border-subtle); }
-  .rating-self-assessment summary { cursor:pointer; color:var(--color-ink-600); }
   .rating-intake-submit {
     border-top: 1px solid var(--border, var(--color-border-subtle));
     display: flex;
@@ -5945,7 +5984,7 @@
    .rating-station-grade { border-left:0; border-top:1px solid var(--color-primary-100); }
    .rating-material-cards { grid-template-columns:1fr; }
    .ledger-filters { grid-template-columns:1fr 1fr; padding:16px; }
-   .rating-intake-heading,.rating-intake-materials,.rating-self-assessment,.rating-intake-submit { padding:16px; }
+   .rating-intake-heading,.rating-intake-materials,.rating-intake-submit { padding:16px; }
   }
   @media (min-width: 1024px) {
    .result-station-query .station-picker { display:grid; grid-template-columns:minmax(220px,1.2fr) minmax(220px,1fr) 150px; gap:12px; align-items:end; width:min(850px,85%); }

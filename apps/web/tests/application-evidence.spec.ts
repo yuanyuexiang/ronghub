@@ -19,7 +19,7 @@ async function login(page: Page, name: string) {
 }
 test("rejected replacement retains the first submitted file and immutable contact while resubmitting a new version", async ({
   browser,
-}) => {
+}, testInfo) => {
   const fixture = JSON.parse(
     execFileSync(
       "uv",
@@ -87,7 +87,7 @@ test("rejected replacement retains the first submitted file and immutable contac
         })
       ).status(),
     ).toBe(200);
-    await navigateWorkspace(op, /^(场站申请|接入管理)$/);
+    await navigateWorkspace(op, "接入场站管理", false);
     await op
       .getByLabel("检索申请编号", { exact: true })
       .fill(String(application.id));
@@ -121,13 +121,51 @@ test("rejected replacement retains the first submitted file and immutable contac
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\nreplacement file"),
     });
-    await expect(
-      op.getByRole("link", { name: "replacement-proof.pdf", exact: true }),
-    ).toBeVisible();
-    await op.getByRole("button", { name: "提交审核", exact: true }).click();
+    const attachment = op.getByRole("link", { name: "replacement-proof.pdf", exact: true });
+    const submit = op.getByRole("button", { name: "提交审核", exact: true });
+    await expect(attachment).toBeVisible();
+    await expect(submit).toBeEnabled();
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 744 },
+    ]) {
+      await op.setViewportSize(viewport);
+      await op.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      await op.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      const actions = await op.getByRole("region", { name: "当前操作", exact: true }).boundingBox();
+      const fileBox = await attachment.boundingBox();
+      expect(fileBox!.y + fileBox!.height).toBeLessThan(actions!.y);
+      await op.screenshot({
+        path: testInfo.outputPath(`application-actions-${viewport.width}.png`),
+      });
+    }
+    const newAttachment = await op.request.post(path + "/attachments", {
+      headers,
+      multipart: {
+        file: {
+          name: "concurrent-proof.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4\nmaterial added in another session"),
+        },
+      },
+    });
+    expect(newAttachment.status()).toBe(201);
+    await submit.click();
+    const validation = op.getByRole("alert").filter({ hasText: "请重新核对送审资料" });
+    await expect(validation).toBeInViewport();
+    await validation.getByRole("link", { name: "查看送审资料" }).click();
+    await expect(op.getByRole("heading", { name: "场站与送审资料" })).toBeFocused();
+    await expect(submit).toBeEnabled();
+    await op.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await submit.click();
     await expect(
       op.getByRole("region", { name: "申请详情工作区", exact: true }),
-    ).toContainText("待审核");
+    ).toContainText("审核中");
+    await expect(submit).toHaveCount(0);
+    await expect(op.getByRole("button", { name: "撤回申请" })).toBeInViewport();
+    await op.setViewportSize({ width: 1440, height: 1000 });
     await evidence
       .getByRole("button", { name: "历次送审版本", exact: true })
       .click();
@@ -150,11 +188,11 @@ test("rejected replacement retains the first submitted file and immutable contac
     const workspace = await op
       .getByRole("region", { name: "申请详情工作区", exact: true })
       .boundingBox();
-    const actions = await op
-      .getByRole("heading", { name: "当前操作", exact: true })
+    const history = await op
+      .getByRole("heading", { name: "处理记录", exact: true })
       .boundingBox();
     expect(evidenceBox!.width).toBeGreaterThan(workspace!.width * 0.5);
-    expect(evidenceBox!.x + evidenceBox!.width).toBeLessThanOrEqual(actions!.x);
+    expect(evidenceBox!.x + evidenceBox!.width).toBeLessThanOrEqual(history!.x);
     await evidence.screenshot({
       path: "test-results/application-evidence-desktop.png",
     });
@@ -177,6 +215,11 @@ test("rejected replacement retains the first submitted file and immutable contac
     expect((await historical.body()).toString()).toBe(
       "%PDF-1.4\nfirst immutable file",
     );
+    await op.getByRole("region", { name: "当前操作", exact: true })
+      .getByRole("button", { name: "撤回申请", exact: true }).click();
+    await expect(op.getByRole("region", { name: "申请详情工作区", exact: true }))
+      .toContainText("已撤回");
+    await expect(op.getByRole("region", { name: "当前操作", exact: true })).toHaveCount(0);
   } finally {
     await owner.close();
     await reviewer.close();

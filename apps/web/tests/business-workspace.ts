@@ -1,4 +1,27 @@
 import { expect, navigateWorkspace, type Page } from "./fixtures";
+import type { ApiSchemas } from "../src/lib/typed-api";
+
+export async function saveRatingAssessment(
+  page: Page,
+  applicationId: number,
+  scores: Record<string, string>,
+  note: string,
+): Promise<ApiSchemas["RatingApplicationResponse"]> {
+  const edit = page.getByRole("region", { name: "申报修改", exact: true });
+  for (const [code, value] of Object.entries(scores)) {
+    await edit.getByLabel(`修改自评-${code}`, { exact: true }).fill(value);
+  }
+  await edit.getByLabel("修改评星依据", { exact: true }).fill(note);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/ratings/applications/${applicationId}`) &&
+      response.request().method() === "PATCH",
+  );
+  await edit.getByRole("button", { name: "保存申报修改", exact: true }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  return response.json();
+}
 
 /** Follow the explicit return path introduced by prototype correction. */
 export async function returnToBusinessList(page: Page, module: string) {
