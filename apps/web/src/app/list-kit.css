@@ -2917,6 +2917,79 @@
     gap: 6px;
   }
 
+  /* Charging interface configuration and receipts. */
+  .charging-mode-actions {
+    flex-wrap: wrap;
+    align-items: center;
+    margin-block: 0;
+  }
+  :where(.workspace main.content) .charging-mode-actions > :is(button.outline, button.primary) {
+    width: auto;
+    margin: 0;
+  }
+  .push-scope-editor {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+  .push-scope-editor > summary {
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-ink-700);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+  .charging-interface-form .push-scope-editor > fieldset {
+    border: 0;
+  }
+  .push-check-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-block: var(--space-2);
+  }
+  :where(.workspace main.content) .push-check-options > label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .push-channel-facts code {
+    overflow-wrap: anywhere;
+  }
+  .push-backfill {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .push-backfill > button {
+    width: auto;
+  }
+  .push-record-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: var(--space-3);
+    margin: 0 var(--panel-content-inset, var(--space-6)) var(--space-3);
+  }
+  .push-record-totals > div {
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-subtle);
+  }
+  .push-record-totals dt {
+    color: var(--color-ink-600);
+    font-size: var(--text-caption);
+  }
+  .push-record-totals dd {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-title);
+    font-weight: var(--weight-semibold);
+  }
+  .charging-push-records table {
+    min-width: 720px;
+  }
+
   /* Account management (prototype OMp_fLzNF). */
   .account-settings-panel {
     --account-settings-inset: var(--space-6);

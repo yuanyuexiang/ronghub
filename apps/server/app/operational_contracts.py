@@ -23,6 +23,8 @@ class SyncTaskItem(SyncAccepted):
     result: dict[str, Count] | None
     created_at: str
     completed_at: str | None
+    purpose: str = "inventory"
+    query_day: str | None = None
 
 
 class SyncTaskList(BaseModel):

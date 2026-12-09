@@ -1,4 +1,4 @@
-"""Document existing cookie/CSRF enforcement without inventing bearer authentication."""
+"""Document cookie/CSRF enforcement and the separate charging callback token."""
 
 from fastapi.openapi.utils import get_openapi
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -32,6 +32,7 @@ def build_schema(app):
         },
         "BusinessCookie": {"type": "apiKey", "in": "cookie", "name": "ronghub_session"},
         "CsrfHeader": {"type": "apiKey", "in": "header", "name": "x-csrf-token"},
+        "ChargingPushBearer": {"type": "http", "scheme": "bearer"},
     }
     for route in iter_route_contexts(app.routes):
         if not isinstance(route.original_route, APIRoute) or not route.include_in_schema:
@@ -93,6 +94,15 @@ def build_schema(app):
                 operation["security"] = [requirement]
             else:
                 operation["security"] = []
+            if route.path_format == "/api/v1/charging-callbacks/{method}":
+                operation["security"] = [{"ChargingPushBearer": []}]
+                operation["x-authorization-note"] = (
+                    "HTTPS, callback bearer, signed encrypted envelope, active channel and bound station scope."
+                )
+            if route.path_format == "/api/v1/charging-callbacks/query_token":
+                operation["x-authorization-note"] = (
+                    "HTTPS and signed encrypted sender credentials, independent of business sessions."
+                )
             if route.path_format.startswith("/api/v1/auth/staff-enrollment"):
                 operation["x-authorization-note"] = (
                     "Anonymous captcha-protected demo-only submission grants no user/session/verified-phone rights. Progress is protected by a separate 24h HttpOnly applicant cookie; no lookup by phone or request ID, no temporary password disclosure."

@@ -57,6 +57,53 @@ class ChargingInterface(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ChargingPushChannel(Base):
+    __tablename__ = "charging_push_channels"
+
+    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
+    sender_id: Mapped[str] = mapped_column(String(9), unique=True)
+    upstream_operator_id: Mapped[str] = mapped_column(String(9))
+    status: Mapped[str] = mapped_column(String(16))
+    version: Mapped[int] = mapped_column(default=1)
+    methods: Mapped[list] = mapped_column(JSON)
+    districts: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[str | None] = mapped_column(String(50))
+    contact_name: Mapped[str] = mapped_column(String(80))
+    contact_phone: Mapped[str] = mapped_column(String(80))
+    note: Mapped[str | None] = mapped_column(String(300))
+    test_credentials: Mapped[str | None] = mapped_column(Text)
+    active_credentials: Mapped[str | None] = mapped_column(Text)
+    credentials_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ChargingPushReceipt(Base):
+    __tablename__ = "charging_push_receipts"
+    __table_args__ = (
+        UniqueConstraint("operator_id", "fingerprint", name="uq_charging_push_fingerprint"),
+        Index("ix_charging_push_work", "status", "available_at", "id"),
+        Index("ix_charging_push_owner_time", "operator_id", "received_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    operator_id: Mapped[int] = mapped_column(ForeignKey("charging_push_channels.operator_id"))
+    config_version: Mapped[int]
+    source: Mapped[str] = mapped_column(String(50))
+    method: Mapped[str] = mapped_column(String(40))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    is_test: Mapped[bool]
+    status: Mapped[str] = mapped_column(String(16))
+    payload: Mapped[dict | None] = mapped_column(JSON)
+    attempts: Mapped[int] = mapped_column(default=0)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(String(240))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    source_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class RoleProfile(Base):
     __tablename__ = "role_profiles"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -179,6 +226,7 @@ class Station(Base):
     )
     source_first_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_first_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_station_push_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     supply_type: Mapped[str | None] = mapped_column(String(20))
     electricity_tariff: Mapped[str | None] = mapped_column(String(30))
     supply_capacity: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
@@ -256,6 +304,7 @@ class Connector(Base):
     status: Mapped[str] = mapped_column(String(40), default="unknown")
     name: Mapped[str | None] = mapped_column(String(150))
     interface_type: Mapped[str | None] = mapped_column(String(100))
+    source_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SyncTask(Base):
@@ -274,6 +323,7 @@ class SyncTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_cursor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    query_day: Mapped[date | None] = mapped_column(Date)
     purpose: Mapped[str] = mapped_column(String(12), default="inventory", server_default="inventory")
     config_version: Mapped[int | None]
     error: Mapped[str | None] = mapped_column(String(300))

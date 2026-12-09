@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { PlugZap, X } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
-import { useCapability } from "./permissions";
+import { useCapability, useGlobalScope } from "./permissions";
+import { pushStates, pushTime } from "./charging-push-panel";
 import { StationRanking } from "./prototype-read-views";
 import { StationMapPanel } from "./station-map-panel";
 import { businessStates } from "./station-map-types";
@@ -57,6 +58,16 @@ export function OperatorWorkbench({
   const [page, setPage] = useState(1);
   const [stationId, setStationId] = useState<number | null>(null);
   const inventory = data?.customer_inventory;
+  const globalScope = useGlobalScope();
+  const [pushChannel, setPushChannel] = useState<ApiSchemas["PushChannel"] | null>(null);
+  useEffect(() => {
+    if (!canReadApplications || !globalScope) return;
+    const controller = new AbortController();
+    typedApi.GET("/api/v1/charging-push/me", { signal: controller.signal, cache: "no-store" })
+      .then(({ data }) => { if (data && !controller.signal.aborted) setPushChannel(data.channel); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [canReadApplications, globalScope, revision]);
   useEffect(() => {
     const controller = new AbortController();
     typedApi
@@ -162,6 +173,20 @@ export function OperatorWorkbench({
           </div>
         </section>
       </div>
+      {pushChannel && canReadApplications && globalScope && (
+        <section className="panel workbench-card workbench-inventory" aria-label="主动推送概况">
+          <header>
+            <h3>主动推送</h3>
+            <span>{pushStates[pushChannel.status]}</span>
+            <button type="button" className="outline" onClick={() => onNavigate({ tab: "接口接入", label: "接口配置", view: "push-records" })}>查看推送记录</button>
+          </header>
+          <div className="workbench-inventory-figures">
+            <Figure label="今日接收" value={number(pushChannel.today_received)} />
+            <Figure label="今日拒绝或失败" value={number(pushChannel.today_failed)} />
+            <Figure label="最近处理成功" value={pushTime(pushChannel.last_received_at)} wide />
+          </div>
+        </section>
+      )}
       {inventory && (
         <section
           className="panel workbench-card workbench-inventory"

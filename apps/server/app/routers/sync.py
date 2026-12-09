@@ -91,7 +91,7 @@ def sync_tasks(
 
     if user.role != "regulator":
         raise HTTPException(403, "仅监管人员可管理同步")
-    stmt = select(SyncTask).where(SyncTask.purpose == "inventory")
+    stmt = select(SyncTask).where(SyncTask.purpose.in_(["inventory", "orders"]))
     if request_key is not None:
         stmt = stmt.where(SyncTask.request_key == request_key)
     rows = db.scalars(stmt.order_by(SyncTask.id.desc()).limit(50))
@@ -103,6 +103,8 @@ def sync_tasks(
                 "source": t.source,
                 "status": t.status,
                 "operator_id": t.operator_id,
+                "purpose": t.purpose,
+                "query_day": t.query_day.isoformat() if t.query_day else None,
                 "attempts": t.attempts,
                 "error": t.error,
                 "result": t.result,

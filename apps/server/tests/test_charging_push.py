@@ -1,0 +1,372 @@
+import secrets
+from contextlib import ExitStack
+from datetime import timedelta
+from decimal import Decimal
+from itertools import count
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import delete, select
+
+from app.charging_interfaces import crypto_box
+from app.charging_push import CALLBACK_PATH, PushCredentials, process_one
+from app.charging_push_data import METHODS, order_energy_source
+from app.config import ChargingIntegration, settings
+from app.customer_charging import BEIJING
+from app.db import SessionLocal
+from app.main import app
+from app.models import (
+    ChargingOrder,
+    ChargingPushChannel,
+    ChargingPushReceipt,
+    Connector,
+    EnergyRecord,
+    Equipment,
+    FaultEvent,
+    Station,
+    SyncTask,
+    now,
+)
+from app.sync import claim, execute
+
+BASE = "/api/v1/charging-push"
+
+
+def credentials():
+    return PushCredentials(
+        operator_secret=secrets.token_hex(16),
+        sig_secret=secrets.token_hex(16),
+        data_secret=secrets.token_hex(8),
+        data_iv=secrets.token_hex(8),
+    )
+
+
+def login(stack, username, password):
+    client = stack.enter_context(
+        TestClient(app, base_url="https://testserver", client=(username, 1))
+    )
+    response = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert response.status_code == 200, response.text
+    client.headers["x-csrf-token"] = response.json()["csrf_token"]
+    return client
+
+
+def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
+    accounts, staff, monkeypatch
+):
+    names, password, station_ids = accounts
+    regulator_name, association_name = staff[0]
+    tag = secrets.token_hex(4)
+    sender = "T" + tag.upper()
+    site = f"site-{tag}"
+    gun, other_gun = f"gun-{tag}", f"outside-{tag}"
+    upstream = "UPSTRM001"
+    test_keys, live_keys = credentials(), credentials()
+    key = SecretStr(Fernet.generate_key().decode())
+    seq = count(1)
+    monkeypatch.setattr(settings, "charging_interface_key", key)
+    business_day = now().astimezone(BEIJING).date() - timedelta(days=1)
+    source = f"customer-{tag}-{upstream}"
+    with SessionLocal.begin() as db:
+        station, outside = [db.get(Station, sid) for sid in station_ids]
+        operator_id, other_id = station.operator_id, outside.operator_id
+        station.source, station.external_id, station.site_state = source, site, "normal"
+        for record, ref in [(station, gun), (outside, other_gun)]:
+            equipment = Equipment(
+                station_id=record.id, external_id=ref, name="联调设备", power_kw=60
+            )
+            db.add(equipment)
+            db.flush()
+            db.add(Connector(equipment_id=equipment.id, external_id=ref, status="unknown"))
+    monkeypatch.setattr(
+        settings,
+        "charging_integration",
+        ChargingIntegration(
+            base_url="https://charging.example.test",
+            channel=tag,
+            local_operator_id=operator_id,
+            client_operator_id="CLIENT001",
+            upstream_operator_id=upstream,
+            area_codes={"350102": "测试"},
+            operator_secret=live_keys.operator_secret,
+            sig_secret=live_keys.sig_secret,
+            data_secret=live_keys.data_secret,
+            data_iv=live_keys.data_iv,
+        ),
+    )
+    current = now() - timedelta(seconds=1)
+    order = {
+        "OperatorID": upstream,
+        "ConnectorID": gun,
+        "StartChargeSeq": "OID-1",
+        "StartTime": f"{business_day} 08:00:00",
+        "EndTime": f"{business_day} 09:00:00",
+        "Elect": "42.005",
+        "Money": "12.50",
+        "MobileNumber": "not-in-the-ledger",
+    }
+    examples = {
+        "notification_stationStatus": {
+            "ConnectorStatusInfo": {
+                "ConnectorID": gun,
+                "Status": 3,
+                "Time_stamp": int(current.timestamp()),
+                "VoltageA": "220.5",
+            }
+        },
+        "notification_alarmInfo": {
+            "AlarmInfos": [
+                {
+                    "ConnectorID": gun,
+                    "Alert_time": (current - timedelta(minutes=1))
+                    .astimezone(BEIJING)
+                    .strftime("%Y-%m-%d %H:%M:%S"),
+                    "Alert_code": 104,
+                    "Status": 0,
+                }
+            ]
+        },
+        "notification_orderInfo": {"OrderInfo": order},
+        "notification_stationInfo": {
+            "StationInfo": [
+                {
+                    "StationID": site,
+                    "OperatorID": upstream,
+                    "StationStatus": 6,
+                    "BusineHours": "08:00-21:00",
+                    "StationName": "ignored",
+                    "StationTel": "0591-00000000",
+                }
+            ]
+        },
+    }
+
+    def envelope(wire, payload, stamp=None):
+        timestamp = (stamp or now()).astimezone(BEIJING).strftime("%Y%m%d%H%M%S")
+        data = wire.encrypt(payload)
+        sequence = f"{next(seq):04d}"
+        return {
+            "OperatorID": sender,
+            "TimeStamp": timestamp,
+            "Seq": sequence,
+            "Data": data,
+            "Sig": wire.sign(sender + data + timestamp + sequence),
+        }
+
+    def post(client, wire, method, payload, token=None, existing=None):
+        response = client.post(
+            CALLBACK_PATH + "/" + method,
+            json=existing or envelope(wire, payload),
+            headers={"Authorization": f"Bearer {token}"} if token else {},
+        )
+        assert response.status_code == 200, response.text
+        reply = response.json()
+        assert wire.matches(f"{reply['Ret']}{reply['Msg']}{reply['Data']}", reply["Sig"])
+        return wire.decrypt(reply["Data"])
+
+    def request_token(client, keys):
+        return post(
+            client,
+            keys.wire(),
+            "query_token",
+            {
+                "OperatorID": sender,
+                "OperatorSecret": keys.operator_secret.get_secret_value(),
+            },
+        )["AccessToken"]
+
+    try:
+        with ExitStack() as stack:
+            operator, other, admin, association = [
+                login(stack, name, password)
+                for name in (
+                    names[0],
+                    names[1],
+                    regulator_name,
+                    association_name,
+                )
+            ]
+            provider = stack.enter_context(TestClient(app, base_url="https://testserver"))
+            assert operator.get(BASE + "/me").json()["submission_enabled"]
+            response = operator.post(
+                BASE + "/me",
+                json={
+                    "version": 0,
+                    "sender_id": sender,
+                    "upstream_operator_id": upstream,
+                    "methods": list(METHODS),
+                    "contact_name": "演示联调",
+                    "contact_phone": "0591-00000000",
+                },
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == "pending"
+            assert other.get(BASE + "/me").json()["channel"] is None
+            assert association.get(BASE + "/channels").status_code == 403
+            route = f"{BASE}/channels/{operator_id}"
+            assert other.get(route).status_code == 403
+            assert any(
+                item["target"] == "charging_push"
+                for item in admin.get("/api/v1/inbox").json()["items"]
+            )
+            with SessionLocal.begin() as db:
+                channel = db.get(ChargingPushChannel, operator_id)
+                box = crypto_box()
+                channel.test_credentials = test_keys.seal(box, operator_id, "test")
+                channel.active_credentials = live_keys.seal(box, operator_id, "live")
+            opening = {"action": "open_test", "version": 1, "source": source, "districts": ["测试"]}
+            assert (
+                admin.post(route + "/actions", json={**opening, "districts": ["越权"]}).status_code
+                == 422
+            )
+            response = admin.post(route + "/actions", json=opening)
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == "testing"
+            assert test_keys.data_secret.get_secret_value() not in response.text
+            activate = {"action": "activate", "version": response.json()["version"]}
+            assert admin.post(route + "/actions", json=activate).status_code == 409
+            token = request_token(provider, test_keys)
+            for method, payload in examples.items():
+                assert post(provider, test_keys.wire(), method, payload, token) == {"Status": 0}
+                assert process_one()
+            with SessionLocal() as db:
+                assert (
+                    db.scalar(
+                        select(ChargingOrder.id).where(ChargingOrder.operator_id == operator_id)
+                    )
+                    is None
+                )
+                assert db.get(Station, station_ids[0]).site_state == "normal"
+            response = admin.post(route + "/actions", json=activate)
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == "active"
+            assert set(response.json()["verified_methods"]) == set(METHODS)
+            assert admin.get(route).json()["can_backfill"]
+            wire = live_keys.wire()
+            live_token = request_token(provider, live_keys)
+            headers = {"Authorization": f"Bearer {live_token}"}
+            method = "notification_stationStatus"
+            wrong = envelope(wire, examples[method])
+            assert (
+                provider.post(
+                    CALLBACK_PATH + "/" + method,
+                    json=wrong,
+                    headers={"Authorization": f"Bearer {token}"},
+                ).status_code
+                == 401
+            )
+            assert (
+                provider.post(
+                    CALLBACK_PATH + "/" + method, json={**wrong, "Sig": "0" * 32}, headers=headers
+                ).status_code
+                == 401
+            )
+            expired = envelope(wire, examples[method], now() - timedelta(minutes=6))
+            assert (
+                provider.post(
+                    CALLBACK_PATH + "/" + method, json=expired, headers=headers
+                ).status_code
+                == 401
+            )
+            wrong_owner = {
+                "ConnectorStatusInfo": {
+                    "ConnectorID": other_gun,
+                    "Status": 3,
+                    "Time_stamp": int(current.timestamp()),
+                }
+            }
+            assert post(provider, wire, method, wrong_owner, live_token) == {"Status": 1}
+            for name, payload in examples.items():
+                incoming = envelope(wire, payload)
+                assert post(provider, wire, name, payload, live_token, incoming) == {"Status": 0}
+                assert post(provider, wire, name, payload, live_token, incoming) == {"Status": 0}
+                assert process_one()
+            late = {
+                "ConnectorStatusInfo": {
+                    "ConnectorID": gun,
+                    "Status": 0,
+                    "Time_stamp": int(current.timestamp()) - 60,
+                }
+            }
+            assert post(provider, wire, method, late, live_token) == {"Status": 0}
+            assert process_one()
+            recovery = {
+                "AlarmInfos": [{**examples["notification_alarmInfo"]["AlarmInfos"][0], "Status": 1}]
+            }
+            assert post(provider, wire, "notification_alarmInfo", recovery, live_token) == {
+                "Status": 0
+            }
+            assert process_one()
+            rows = operator.get(BASE + "/receipts").json()["items"]
+            assert len(rows) == 11 and all(row["operator_id"] == operator_id for row in rows)
+            assert "not-in-the-ledger" not in str(rows)
+            order_receipt = next(row for row in rows if row["method"] == "notification_orderInfo")
+            assert order_receipt["references"] == [gun, "**ID-1"]
+            assert other.get(BASE + "/receipts").json()["total"] == 0
+            assert operator.post(BASE + f"/receipts/{rows[0]['id']}/retry").status_code == 403
+            assert (
+                admin.get(BASE + "/receipts", params={"operator_id": other_id}).json()["total"] == 0
+            )
+            monkeypatch.setattr(
+                "app.sync.ChargingClient.query",
+                lambda _client, _endpoint, query: {
+                    "OrderInfos": [order] if query["QueryStartTime"].endswith("06:00:00") else [],
+                },
+            )
+            pull = admin.post(
+                route + "/order-backfill",
+                json={"day": str(business_day), "request_key": tag + "-orders"},
+            )
+            assert pull.status_code == 202, pull.text
+            task_id = pull.json()["id"]
+            assert execute(claim(task_id))
+            with SessionLocal() as db:
+                station = db.get(Station, station_ids[0])
+                assert station.site_state == "maintenance" and station.name == "隔离测试"
+                assert (
+                    db.scalar(select(Connector.status).where(Connector.external_id == gun))
+                    == "charging"
+                )
+                assert (
+                    db.scalar(
+                        select(FaultEvent.status).where(FaultEvent.operator_id == operator_id)
+                    )
+                    == "recovered"
+                )
+                assert (
+                    len(
+                        db.scalars(
+                            select(ChargingOrder).where(ChargingOrder.operator_id == operator_id)
+                        ).all()
+                    )
+                    == 1
+                )
+                energy = db.scalars(
+                    select(EnergyRecord).where(EnergyRecord.station_id == station.id)
+                ).all()
+                assert len(energy) == 1 and energy[0].kwh == Decimal("42.005")
+                assert energy[0].source == order_energy_source(source)
+                assert db.get(SyncTask, task_id).result == {"orders": 1, "changed": 0}
+            version = response.json()["version"]
+            assert (
+                admin.post(
+                    route + "/actions",
+                    json={"version": version, "action": "pause", "note": "联调暂停"},
+                ).status_code
+                == 200
+            )
+            assert (
+                provider.post(
+                    CALLBACK_PATH + "/" + method, json=envelope(wire, late), headers=headers
+                ).status_code
+                == 401
+            )
+    finally:
+        with SessionLocal.begin() as db:
+            for model in (ChargingPushReceipt, ChargingPushChannel, SyncTask):
+                db.execute(delete(model).where(model.operator_id == operator_id))
+            db.execute(delete(EnergyRecord).where(EnergyRecord.station_id == station_ids[0]))
+            equipment = select(Equipment.id).where(Equipment.station_id.in_(station_ids))
+            db.execute(delete(Connector).where(Connector.equipment_id.in_(equipment)))
+            db.execute(delete(Equipment).where(Equipment.station_id.in_(station_ids)))

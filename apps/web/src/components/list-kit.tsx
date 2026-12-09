@@ -308,6 +308,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   confirmLabel = "确认",
+  confirmDisabled = false,
   children,
 }: {
   title?: string;
@@ -316,6 +317,7 @@ export function ConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
   confirmLabel?: string;
+  confirmDisabled?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -333,7 +335,7 @@ export function ConfirmDialog({
           <button type="button" className="outline" disabled={busy} onClick={onCancel}>
             取消
           </button>
-          <button type="button" className="primary" disabled={busy} onClick={onConfirm}>
+          <button type="button" className="primary" disabled={busy || confirmDisabled} onClick={onConfirm}>
             {busy ? "正在处理…" : confirmLabel}
           </button>
         </div>

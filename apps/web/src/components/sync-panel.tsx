@@ -18,6 +18,7 @@ const countLabels: Record<string, string> = {
   equipment: "设备",
   connectors: "枪口",
   orders: "订单",
+  changed: "新增或更新",
   hourly_energy: "分时电量",
   faults: "故障记录",
   runtime_intervals: "运行时段",
@@ -28,9 +29,13 @@ const countLabels: Record<string, string> = {
 export function SyncPanel({
   csrf,
   onOpenInterfaces,
+  onOpenPush,
+  onOpenPushRecords,
 }: {
   csrf: string;
   onOpenInterfaces: () => void;
+  onOpenPush: () => void;
+  onOpenPushRecords: () => void;
 }) {
   const canWrite = useCapability("sync.write");
   const [ending, setEnding] = useState(false);
@@ -212,6 +217,12 @@ export function SyncPanel({
           >
             接口接入记录
           </button>
+          <button type="button" className="outline" disabled={busy || !!pending} onClick={onOpenPush}>
+            推送接入记录
+          </button>
+          <button type="button" className="outline" disabled={busy || !!pending} onClick={onOpenPushRecords}>
+            推送记录
+          </button>
           {canWrite && (source || pending) && (
             <>
               {Object.keys(customerSources).length +
@@ -343,7 +354,7 @@ export function SyncPanel({
           <tbody>
             {tasks.map((t) => (
               <tr key={t.id}>
-                <td>SYNC-{t.id}</td>
+                <td>SYNC-{t.id}{t.purpose === "orders" && <><br /><small>订单补拉 {t.query_day}</small></>}</td>
                 <td>
                   {t.source === "demo" ? "模拟数据" : t.source}
                   <br />

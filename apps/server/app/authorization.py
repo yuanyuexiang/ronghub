@@ -468,5 +468,11 @@ def request_capability(request):
         return "sync.read"
     if head == "charging-interfaces" and len(parts) == 3 and parts[-1] == "review":
         return "sync.write"
+    if parts == ["charging-push", "me"]:
+        return "applications.read" if read else "applications.submit"
+    if parts == ["charging-push", "receipts"] and read:
+        return None  # Handler distinguishes regulator scope from own-company access.
+    if head == "charging-push":
+        return "sync.read" if read else "sync.write"
     # New endpoints require an explicit capability mapping before becoming accessible.
     raise HTTPException(403, "该接口尚未配置授权规则")

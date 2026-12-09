@@ -178,7 +178,7 @@ def sync_config(db, operator_id: int, source: str, purpose: str, version: int | 
     if not company or not company.enabled:
         return None
     row = db.get(ChargingInterface, operator_id)
-    if purpose == "inventory" and (not row or not row.approved_source):
+    if purpose in {"inventory", "orders"} and (not row or not row.approved_source):
         pilot = legacy_config(operator_id)
         return pilot if version is None and pilot and pilot.source == source else None
     if not row or row.version != version:

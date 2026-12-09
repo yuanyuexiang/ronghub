@@ -1,26 +1,36 @@
 """Durable worker for mock data and the configured customer station inventory."""
 
 import argparse
+import logging
 import secrets
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
 
 import httpx
 from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import device_metadata, station_metadata
 from app.alert_period_demo import records as demo_period_records
 from app.alert_period_worker import process_one
 from app.charging_interfaces import configured_source, sync_config
+from app.charging_push import process_one as process_push
+from app.charging_push_data import Order, apply_order, connector_targets, source_time
 from app.config import settings
-from app.customer_charging import ChargingClient, ChargingSyncError, StationPull, pull_stations
+from app.customer_charging import (
+    BEIJING,
+    ChargingClient,
+    ChargingSyncError,
+    StationPull,
+    pull_stations,
+)
 from app.db import SessionLocal
-from app.models import Connector, Equipment, Operator, Station, SyncTask, now
+from app.models import ChargingPushChannel, Connector, Equipment, Operator, Station, SyncTask, now
 
 
 class Adapter(Protocol):
@@ -230,7 +240,7 @@ def lock_sync_source(db, source: str):
 
 def enqueue_once(
     db, operator_id: int, request_key: str, *, source: str = "demo",
-    purpose: str = "inventory", config_version: int | None = None,
+    purpose: str = "inventory", config_version: int | None = None, query_day: date | None = None,
 ):
     same_request = select(SyncTask).where(
         SyncTask.source == source, SyncTask.request_key == request_key
@@ -260,7 +270,7 @@ def enqueue_once(
     task_id = db.scalar(
         insert(SyncTask)
         .values(source=source, operator_id=operator_id, request_key=request_key,
-                purpose=purpose, config_version=config_version)
+                purpose=purpose, config_version=config_version, query_day=query_day)
         .on_conflict_do_nothing(index_elements=["source", "request_key"])
         .returning(SyncTask.id)
     )
@@ -586,6 +596,50 @@ def fetch_customer_inventory(
     return result, anchor
 
 
+def fetch_customer_orders(source, operator_id, config_version, day):
+    with SessionLocal() as db:
+        config = sync_config(db, operator_id, source, "orders", config_version)
+        if config is None or day is None:
+            raise ChargingSyncError("binding")
+    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
+        client = ChargingClient(config, http)
+        records = []
+        for hour in range(0, 24, 6):
+            start = datetime(day.year, day.month, day.day, hour, tzinfo=BEIJING)
+            end = start + timedelta(hours=6, seconds=-1)
+            payload = client.query("query_order_info", {
+                "QueryStartTime": start.strftime("%Y-%m-%d %H:%M:%S"),
+                "QueryEndTime": end.strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            batch = payload.get("OrderInfos")
+            if not isinstance(batch, list) or len(batch) >= 10000:
+                raise ChargingSyncError("payload")
+            try:
+                mapped = [Order.model_validate(row) for row in batch]
+                if any(
+                    row.OperatorID != config.upstream_operator_id
+                    or not start <= source_time(row.EndTime) <= end for row in mapped
+                ):
+                    raise ChargingSyncError("binding")
+            except (TypeError, ValueError):
+                raise ChargingSyncError("payload") from None
+            records.extend(mapped)
+    return records
+
+
+def import_customer_orders(db, source, operator_id, records):
+    channel = db.get(ChargingPushChannel, operator_id, with_for_update=True)
+    if (
+        not channel or channel.status != "active" or channel.source != source
+        or "notification_orderInfo" not in channel.methods
+        or any(row.OperatorID != channel.upstream_operator_id for row in records)
+    ):
+        raise ChargingSyncError("binding")
+    targets = connector_targets(db, channel, [row.ConnectorID for row in records], lock=True)
+    changed = sum(apply_order(db, channel, targets[row.ConnectorID], row) for row in records)
+    return {"orders": len(records), "changed": changed}
+
+
 def execute(claimed, adapter: Adapter | None = None):
     task_id, token, operator_id, source = claimed
     try:
@@ -593,11 +647,13 @@ def execute(claimed, adapter: Adapter | None = None):
         with lease_heartbeat(task_id, token) as lease_lost:
             with SessionLocal() as db:
                 task = db.get(SyncTask, task_id)
-                purpose, config_version = task.purpose, task.config_version
+                purpose, config_version, query_day = task.purpose, task.config_version, task.query_day
                 if source == "demo":
                     require_demo_operator(db, operator_id)
             if source == "demo":
                 records = (adapter or DemoAdapter()).fetch(operator_id)
+            elif purpose == "orders":
+                records = fetch_customer_orders(source, operator_id, config_version, query_day)
             else:
                 pulled, anchor = fetch_customer_inventory(source, operator_id, purpose, config_version)
                 records = pulled.records
@@ -608,11 +664,13 @@ def execute(claimed, adapter: Adapter | None = None):
             if task.status != "running" or task.lease_owner != token or task.lease_until <= now():
                 return False
             db.get(Operator, operator_id, with_for_update=True)
-            if pulled is None:
+            if source == "demo":
                 require_demo_operator(db, operator_id)
                 result = ingest(db, source, operator_id, records)
             elif not sync_config(db, operator_id, source, purpose, config_version):
                 raise ChargingSyncError("binding")
+            elif purpose == "orders":
+                result = import_customer_orders(db, source, operator_id, records)
             elif purpose == "verify":
                 result = {"stations": len(records), "excluded": pulled.excluded, "invalid": pulled.invalid}
             else:
@@ -645,16 +703,29 @@ def execute(claimed, adapter: Adapter | None = None):
         return False
 
 
+def push_worker():
+    while True:
+        try:
+            if process_push():
+                continue
+        except SQLAlchemyError:
+            logging.getLogger(__name__).warning("Charging callback worker could not reach the data store")
+        time.sleep(2)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    if not args.once:
+        threading.Thread(target=push_worker, name="charging-callbacks", daemon=True).start()
     while True:
         task = claim()
         if task:
             execute(task)
         process_one()
         if args.once:
+            process_push()
             break
         if not task:
             time.sleep(2)

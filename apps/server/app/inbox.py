@@ -15,6 +15,7 @@ from app.models import (
     ArticleReply,
     Audit,
     ChargingInterface,
+    ChargingPushChannel,
     HazardAction,
     HazardCase,
     InboxRead,
@@ -115,6 +116,15 @@ def regulation(user, has):
                 .select_from(ChargingInterface)
                 .join(Operator, Operator.id == ChargingInterface.operator_id)
                 .where(ChargingInterface.status == "pending")
+            )
+            yield (
+                entry(
+                    "charging_push", ChargingPushChannel.operator_id, "推送接入待审核",
+                    Operator.name, ChargingPushChannel.submitted_at, task=True,
+                )
+                .select_from(ChargingPushChannel)
+                .join(Operator, Operator.id == ChargingPushChannel.operator_id)
+                .where(ChargingPushChannel.status == "pending")
             )
         if has("accounts.manage"):
             yield entry(
@@ -220,6 +230,25 @@ def operator(user, has):
             "charging_interface.reject": "接口接入申请已退回",
             "charging_interface.pause": "接口接入已暂停",
         }
+        push_results = {
+            "charging_push.open_test": "推送联调已开通",
+            "charging_push.activate": "正式推送已启用",
+            "charging_push.reject": "推送接入申请已退回",
+            "charging_push.pause": "推送接入已暂停",
+            "charging_push.resume": "推送接入已恢复",
+        }
+        yield (
+            entry(
+                "charging_push", Operator.id, case(push_results, value=Audit.action),
+                Operator.name, Audit.created_at, event=Audit.id,
+            )
+            .select_from(Audit)
+            .join(Operator, Operator.id == Audit.object_id)
+            .where(
+                Audit.action.in_(push_results), Audit.created_at >= user.inbox_since,
+                Operator.id == user.operator_id,
+            )
+        )
         yield (
             entry(
                 "charging_interface", Operator.id, case(interface_results, value=Audit.action),

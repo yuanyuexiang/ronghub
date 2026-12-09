@@ -1,7 +1,5 @@
 """Read-only Jiangsu charging data adapter for the first customer operator."""
 
-import base64
-import hmac
 import json
 import time
 from dataclasses import dataclass
@@ -11,11 +9,10 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import httpx
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from app import device_metadata, station_metadata
+from app.charging_wire import ChargingWire
 from app.config import ChargingIntegration
 
 BEIJING = ZoneInfo("Asia/Shanghai")
@@ -70,26 +67,22 @@ class TokenExpired(Exception):
     pass
 
 
-def _json(value: dict) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
 class ChargingClient:
     def __init__(self, config: ChargingIntegration, http: httpx.Client):
         self.config = config
         self.http = http
-        self.cipher = Cipher(
-            algorithms.AES(config.data_secret.get_secret_value().encode()),
-            modes.CBC(config.data_iv.get_secret_value().encode()),
+        self.wire = ChargingWire(
+            config.sig_secret.get_secret_value().encode(),
+            config.data_secret.get_secret_value().encode(),
+            config.data_iv.get_secret_value().encode(),
         )
-        self.signing_key = config.sig_secret.get_secret_value().encode()
         self.token = ""
         self.expires_at = 0.0
         self.stamp = ""
         self.sequence = 0
 
     def _sign(self, value: str) -> str:
-        return hmac.new(self.signing_key, value.encode(), "md5").hexdigest().upper()
+        return self.wire.sign(value)
 
     def _envelope(self, payload: dict) -> dict:
         stamp = datetime.now(BEIJING).strftime("%Y%m%d%H%M%S")
@@ -99,10 +92,7 @@ class ChargingClient:
             raise ChargingSyncError("busy")
         sequence = f"{self.sequence:04d}"
         operator = self.config.client_operator_id
-        pad = padding.PKCS7(128).padder()
-        encrypt = self.cipher.encryptor()
-        raw = pad.update(_json(payload).encode()) + pad.finalize()
-        data = base64.b64encode(encrypt.update(raw) + encrypt.finalize()).decode("ascii")
+        data = self.wire.encrypt(payload)
         return {
             "OperatorID": operator,
             "Data": data,
@@ -150,17 +140,9 @@ class ChargingClient:
             if not all(isinstance(value, str) for value in (data, message, signature)):
                 raise ValueError
             # Confirm the provider's response signing convention against its test vectors.
-            if not signature.isascii() or not hmac.compare_digest(
-                self._sign(f"{ret}{message}{data}"), signature.upper()
-            ):
+            if not self.wire.matches(f"{ret}{message}{data}", signature):
                 raise ChargingSyncError("signature")
-            decrypt = self.cipher.decryptor()
-            decrypted = decrypt.update(base64.b64decode(data, validate=True)) + decrypt.finalize()
-            unpad = padding.PKCS7(128).unpadder()
-            result = json.loads(unpad.update(decrypted) + unpad.finalize(), parse_float=Decimal)
-            if not isinstance(result, dict):
-                raise TypeError
-            return result
+            return self.wire.decrypt(data)
         except (KeyError, TypeError, ValueError) as error:
             raise ChargingSyncError("payload") from error
 

@@ -65,6 +65,8 @@ import { StationDirectory } from "../components/station-directory";
 import { StationDetail } from "../components/station-detail";
 import { SyncPanel } from "../components/sync-panel";
 import { ChargingInterfacePanel } from "../components/charging-interface-panel";
+import { OperatorPushPanel, RegulatorPushPanel } from "../components/charging-push-panel";
+import { ChargingPushRecords } from "../components/charging-push-records";
 import { ApplicationPanel } from "../components/application-panel";
 import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
 import {
@@ -102,6 +104,7 @@ export default function Home() {
       ? "roles"
       : "");
   const [pageRevision, setPageRevision] = useState(0);
+  const [pushOperator, setPushOperator] = useState<number>();
   const [stationEntry, setStationEntry] = useState<{
     id: number;
     name: string;
@@ -504,6 +507,8 @@ export default function Home() {
       "collaboration",
       ...(has("statistics.read") && has("stations.read") ? ["data"] : []),
     ],
+    数据同步: ["interfaces", "push-channels", "push-records"],
+    接口接入: ["push", "both", "push-records"],
     告警中心: ["", "station_metric", "device_charging"],
     公告与通知: [
       "all",
@@ -579,6 +584,9 @@ export default function Home() {
       charging_interface: operator
         ? { tab: "接口接入", label: "接口配置" }
         : { tab: "数据同步", label: "场站数据同步", view: "interfaces" },
+      charging_push: operator
+        ? { tab: "接口接入", label: "接口配置", view: "push" }
+        : { tab: "数据同步", label: "推送接入记录", view: "push-channels" },
       application: {
         tab: "场站申请", label: "场站申请",
         view: !operator && ["commission", "decommission"].includes(notification.application_kind || "")
@@ -1049,22 +1057,66 @@ export default function Home() {
                     }}
                   />
                 ) : tab === "数据同步" ? (
-                  workspaceView === "interfaces" ? (
+                  workspaceView === "push-records" ? (
+                    <ChargingPushRecords
+                      review csrf={me.csrf_token} initialOperator={pushOperator}
+                      onBack={() => navigateWorkspace({ tab, label: "场站数据同步" })}
+                    />
+                  ) : workspaceView === "push-channels" ? (
+                    <div className="business-stack">
+                      <div className="action-row charging-mode-actions">
+                        <button className="outline" onClick={() => navigateWorkspace({ tab, label: "场站数据同步" })}>同步任务</button>
+                        <button className="outline" onClick={() => navigateWorkspace({ tab, label: "场站数据同步", view: "interfaces" })}>拉取接入记录</button>
+                      </div>
+                      <RegulatorPushPanel csrf={me.csrf_token} onRecords={(id) => {
+                        setPushOperator(id);
+                        navigateWorkspace({ tab, label: "推送记录", view: "push-records" });
+                      }} />
+                    </div>
+                  ) : workspaceView === "interfaces" ? (
+                    <div className="business-stack">
+                      <div className="action-row charging-mode-actions">
+                        <button className="outline" onClick={() => navigateWorkspace({ tab, label: "推送接入记录", view: "push-channels" })}>推送接入记录</button>
+                      </div>
                     <ChargingInterfacePanel
                       csrf={me.csrf_token}
                       review
                       onBack={() => navigateWorkspace({ tab, label: "场站数据同步" })}
                     />
+                    </div>
                   ) : (
                     <SyncPanel
                       csrf={me.csrf_token}
                       onOpenInterfaces={() =>
                         navigateWorkspace({ tab, label: "场站数据同步", view: "interfaces" })
                       }
+                      onOpenPush={() => navigateWorkspace({ tab, label: "推送接入记录", view: "push-channels" })}
+                      onOpenPushRecords={() => {
+                        setPushOperator(undefined);
+                        navigateWorkspace({ tab, label: "推送记录", view: "push-records" });
+                      }}
                     />
                   )
                 ) : tab === "接口接入" ? (
-                  <ChargingInterfacePanel csrf={me.csrf_token} review={false} />
+                  workspaceView === "push-records" ? (
+                    <ChargingPushRecords
+                      review={false} csrf={me.csrf_token}
+                      onBack={() => navigateWorkspace({ tab, label: "接口配置", view: "push" })}
+                    />
+                  ) : (
+                    <div className="business-stack">
+                      <div className="action-row charging-mode-actions" role="group" aria-label="接入方式">
+                        {([["", "主动拉取"], ["push", "主动推送"], ["both", "拉取＋推送"]] as const).map(([view, label]) => (
+                          <button key={view} className={workspaceView === view ? "primary" : "outline"}
+                            aria-pressed={workspaceView === view}
+                            onClick={() => navigateWorkspace({ tab, label: "接口配置", view })}>{label}</button>
+                        ))}
+                      </div>
+                      {workspaceView !== "push" && <ChargingInterfacePanel csrf={me.csrf_token} review={false} />}
+                      {workspaceView !== "" && <OperatorPushPanel csrf={me.csrf_token}
+                        onRecords={() => navigateWorkspace({ tab, label: "推送记录", view: "push-records" })} />}
+                    </div>
+                  )
                 ) : tab === "场站申请" ? (
                   <ApplicationPanel
                     initialStation={
