@@ -88,6 +88,10 @@ test("rejected replacement retains the first submitted file and immutable contac
       ).status(),
     ).toBe(200);
     await navigateWorkspace(op, "接入场站管理", false);
+    await expect(op.getByRole("heading", { name: "接入场站管理", level: 1, exact: true }))
+      .toBeVisible();
+    await expect(op.getByRole("heading", { name: "我的场站申请", exact: true }))
+      .toHaveCSS("position", "absolute");
     await op
       .getByLabel("检索申请编号", { exact: true })
       .fill(String(application.id));

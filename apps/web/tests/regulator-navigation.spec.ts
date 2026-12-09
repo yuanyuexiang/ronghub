@@ -371,5 +371,12 @@ test("subsidy statistics keeps only the real third-level menu and station drill-
   await expect(
     page.getByRole("heading", { name: "运营商统计", level: 1, exact: true }),
   ).toBeVisible();
+  const listTitle = page.getByRole("heading", { name: "运营商统计", level: 2, exact: true });
+  await expect(listTitle).toHaveCSS("position", "absolute");
   await expect(nav.locator(".active-group > button")).toContainText("补贴管理");
+  await navigateWorkspace(page, "运营商充电及补贴统计分析", false);
+  await expect(
+    page.getByRole("heading", { name: "运营商充电及补贴统计分析", level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(listTitle).toHaveCSS("position", "absolute");
 });

@@ -1,5 +1,4 @@
 "use client";
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { typedApi, apiError } from "../lib/typed-api";
 export function PasswordPanel({
@@ -114,14 +113,12 @@ export function PasswordPanel({
 }
 export function AdminPasswordReset({
   account,
-  adminUsername,
   csrf,
   minLength,
   onClose,
   onChanged,
 }: {
   account: { id: number; username: string; version: number };
-  adminUsername: string;
   csrf: string;
   minLength: number;
   onClose: () => void;
@@ -134,11 +131,8 @@ export function AdminPasswordReset({
     element?.showModal();
     return () => element?.close();
   }, []);
-  const [password, setPassword] = useState(""),
-    [passwordVisible, setPasswordVisible] = useState(false),
-    [temporary, setTemporary] = useState(""),
+  const [temporary, setTemporary] = useState(""),
     [confirm, setConfirm] = useState(""),
-    [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -157,7 +151,6 @@ export function AdminPasswordReset({
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
-          setPasswordVisible(false);
           setError("");
           if (temporary !== confirm) {
             setError("两次临时密码不一致");
@@ -174,23 +167,12 @@ export function AdminPasswordReset({
                 },
                 body: {
                   version: account.version,
-                  admin_password: password,
                   temporary_password: temporary,
-                  reason,
                 },
               },
             );
-            if (!result.data) {
-              const message = apiError(result.error, "重置失败，请检查输入");
-              if (message === "管理员密码验证失败") {
-                setError(
-                  `管理员密码验证失败，请重新输入 ${adminUsername} 在当前环境的登录密码。`,
-                );
-                return;
-              }
-              throw new Error(message);
-            }
-            setPassword("");
+            if (!result.data)
+              throw new Error(apiError(result.error, "重置失败，请检查输入"));
             setTemporary("");
             setConfirm("");
             await onChanged();
@@ -210,48 +192,9 @@ export function AdminPasswordReset({
             <dd>{account.username}</dd>
           </dl>
           <p className="account-review-note">
-            重置前请核验账号持有人身份。保存后旧会话失效，账号首次登录须修改临时密码。
+            重置后旧会话失效，账号持有人首次登录时须修改临时密码。
           </p>
           <div className="account-reset-fields">
-            <div className="account-reset-current">
-              <label htmlFor={`${titleId}-current-password`}>
-                当前登录密码（{adminUsername}）
-              </label>
-              <div className="account-reset-password-control">
-                <input
-                  id={`${titleId}-current-password`}
-                  type={passwordVisible ? "text" : "password"}
-                  aria-label="重置验证管理员密码"
-                  autoComplete="current-password"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  maxLength={200}
-                  disabled={busy}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError("");
-                  }}
-                />
-                <button
-                  type="button"
-                  className="account-reset-password-toggle"
-                  aria-label={
-                    passwordVisible ? "隐藏管理员密码" : "显示管理员密码"
-                  }
-                  aria-controls={`${titleId}-current-password`}
-                  disabled={busy}
-                  onClick={() => setPasswordVisible((visible) => !visible)}
-                >
-                  {passwordVisible ? (
-                    <EyeOff size={18} aria-hidden="true" />
-                  ) : (
-                    <Eye size={18} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
             <label>
               临时密码
               <input
@@ -278,17 +221,6 @@ export function AdminPasswordReset({
                 disabled={busy}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-              />
-            </label>
-            <label className="account-reset-reason">
-              身份核验与重置依据
-              <input
-                aria-label="密码重置依据"
-                required
-                maxLength={1000}
-                disabled={busy}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
               />
             </label>
           </div>

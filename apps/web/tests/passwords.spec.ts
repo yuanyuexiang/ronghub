@@ -55,27 +55,25 @@ test("admin reset revokes sessions and user must change temporary password befor
     await row.getByRole("button", { name: "重置密码", exact: true }).click();
     const dialog = reg.getByRole("dialog", { name: "重置密码" });
     await expect(dialog).toBeVisible();
-    const adminPassword = reg.getByLabel("重置验证管理员密码");
-    await expect(reg.getByText("当前登录密码（regulator）")).toBeVisible();
-    await adminPassword.fill("incorrect-test-password");
-    await reg.getByRole("button", { name: "显示管理员密码" }).click();
-    await expect(adminPassword).toHaveAttribute("type", "text");
-    await reg.getByRole("button", { name: "隐藏管理员密码" }).click();
-    await expect(adminPassword).toHaveAttribute("type", "password");
+    await expect(dialog.locator("input")).toHaveCount(2);
+    await expect(dialog.getByText(/当前登录密码|身份核验与重置依据/)).toHaveCount(0);
     await reg.getByLabel("账号临时密码", { exact: true }).fill(temporary);
-    await reg.getByLabel("确认账号临时密码", { exact: true }).fill(temporary);
-    await reg.getByLabel("密码重置依据").fill("已通过演示身份资料核验");
+    await reg.getByLabel("确认账号临时密码", { exact: true }).fill(permanent);
     await reg.getByRole("button", { name: "重置并要求首次改密" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText(
-      "管理员密码验证失败，请重新输入 regulator 在当前环境的登录密码。",
-    );
-    await adminPassword.fill(password);
+    await expect(dialog.getByRole("alert")).toHaveText("两次临时密码不一致");
+    expect((await owner.request.get("/api/v1/auth/me")).status()).toBe(200);
+    await reg.getByLabel("确认账号临时密码", { exact: true }).fill(temporary);
     const reset = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/password-reset") && r.request().method() === "POST",
     );
     await reg.getByRole("button", { name: "重置并要求首次改密" }).click();
-    expect((await reset).status()).toBe(200);
+    const response = await reset;
+    expect(response.status()).toBe(200);
+    expect(Object.keys(response.request().postDataJSON()).sort()).toEqual([
+      "temporary_password",
+      "version",
+    ]);
     expect((await owner.request.get("/api/v1/auth/me")).status()).toBe(401);
     await login(owner, fixture.username, temporary);
     await expect(

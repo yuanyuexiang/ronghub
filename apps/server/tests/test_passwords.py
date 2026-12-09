@@ -145,7 +145,7 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
         TestClient(app, client=("reset-op-" + secrets.token_hex(4), 1)) as owner,
     ):
         admin_headers = login(admin, staffnames[0], password)
-        login(owner, names[0], password)
+        owner_headers = login(owner, names[0], password)
         for _ in range(5):
             assert (
                 owner.post(
@@ -166,21 +166,24 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
             tid, version = target.id, target.version
             issuer = db.scalar(select(User).where(User.username == staffnames[0]))
             issuer.allowed_districts = ["不匹配"]
+            issuer_id = issuer.id
         url = f"/api/v1/accounts/{tid}/password-reset"
         body = {
-            "admin_password": password,
             "temporary_password": temporary,
             "version": version,
-            "reason": "已线下核验账号持有人",
         }
         assert admin.post(url, headers=admin_headers, json=body).status_code == 404
         with SessionLocal.begin() as db:
             db.scalar(select(User).where(User.username == staffnames[0])).allowed_districts = [
                 "测试"
             ]
+        assert admin.post(url, json=body).status_code == 403
+        assert owner.post(url, headers=owner_headers, json=body).status_code == 403
         assert (
             admin.post(
-                url, headers=admin_headers, json={**body, "admin_password": "wrong-admin"}
+                f"/api/v1/accounts/{issuer_id}/password-reset",
+                headers=admin_headers,
+                json=body,
             ).status_code
             == 403
         )
@@ -220,6 +223,8 @@ def test_admin_recovery_is_scoped_and_requires_temporary_password_change(
             log = db.scalar(
                 select(Audit).where(Audit.action == "password.reset", Audit.object_id == tid)
             )
+            assert log.user_id == issuer_id
+            assert log.detail["reason"] == "管理员重置临时密码"
             assert temporary not in json.dumps(log.detail)
 
 

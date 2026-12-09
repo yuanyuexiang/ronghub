@@ -343,9 +343,7 @@ function OperatorStatistics() {
   return (
     <>
       <section className="panel record-list subsidy-stat-view" aria-label="运营商统计" hidden={Boolean(drill)}>
-        <div className="panel-title">
-          <h2>运营商统计</h2>
-        </div>
+        <h2 className="sr-only">运营商统计</h2>
         <QueryBar
           busy={loading}
           collapseLabel="隐藏"

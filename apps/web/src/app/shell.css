@@ -141,6 +141,15 @@
     .sidebar-collapsed .workspace-sidebar .navigation-search-trigger {
       width: calc(100% - 2 * var(--space-2));
       margin: var(--space-3) var(--space-2) var(--space-2);
+      border: 0;
+      background: transparent;
+    }
+    .sidebar-collapsed .workspace-sidebar .navigation-search-trigger:is(:hover, :focus-visible) {
+      background: rgb(255 255 255 / 8%);
+    }
+    .sidebar-collapsed .workspace-sidebar .navigation-search-trigger:focus-visible {
+      outline: 2px solid var(--color-on-dark-muted);
+      outline-offset: -2px;
     }
     .sidebar-collapsed .navigation-group-chevron,
     .sidebar-collapsed .navigation-rail-label {

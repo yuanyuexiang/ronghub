@@ -9773,10 +9773,6 @@ export interface components {
         };
         /** ResetInput */
         ResetInput: {
-            /** Admin Password */
-            admin_password: string;
-            /** Reason */
-            reason: string;
             /** Temporary Password */
             temporary_password: string;
             /** Version */

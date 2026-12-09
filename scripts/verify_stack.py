@@ -981,8 +981,8 @@ with SessionLocal.begin() as db:
         staff_original_password = staff_password
         staff_password = secrets.token_urlsafe(24)
         staff_reset = reg.request(f"/api/v1/accounts/{staff_record['id']}/password-reset", {
-            "admin_password": source.values["DEMO_PASSWORD"], "temporary_password": staff_password,
-            "version": staff_record["version"], "reason": "Synthetic restore owner verified",
+            "temporary_password": staff_password,
+            "version": staff_record["version"],
         })
         assert staff_reset == {"ok": True, "user_id": staff_record["id"], "version": staff_record["version"] + 1, "must_change_password": True}
         staff_account.request("/api/v1/auth/me", expected=401)

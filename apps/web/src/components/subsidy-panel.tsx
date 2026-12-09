@@ -639,9 +639,7 @@ export function SubsidyPanel({
           className={`record-pane record-list subsidy-claims-list${isOperator ? " operator-subsidy-list" : ""}`}
           hidden={!!detail}
         >
-          <div className="panel-title">
-            <h2>{routeView === "records" ? "补贴记录查询与导出" : "补贴申请记录"}</h2>
-          </div>
+          <h2 className="sr-only">{routeView === "records" ? "补贴记录查询与导出" : "补贴申请记录"}</h2>
           <QueueFilters
             queue={queue}
             label="补贴"

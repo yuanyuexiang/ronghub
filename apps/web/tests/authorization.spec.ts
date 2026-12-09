@@ -143,12 +143,16 @@ test("configured read-only role hides writes and revokes the prior session", asy
     await expect(op.getByText("undefined", { exact: true })).toHaveCount(0);
     await navigateWorkspace(op, /^(场站申请|接入管理)$/);
     await expect(
-      op.getByRole("heading", { name: "我的场站申请" }),
+      op.getByRole("heading", { name: "接入场站管理", exact: true, level: 1 }),
     ).toBeVisible();
+    await expect(op.getByRole("heading", { name: "我的场站申请", exact: true }))
+      .toHaveCSS("position", "absolute");
     await expect(
       op.getByRole("button", { name: "新增接入申请", exact: true }),
     ).toHaveCount(0);
     await navigateWorkspace(op, "企业资料");
+    await expect(op.getByRole("heading", { name: "本企业资料", exact: true }))
+      .toHaveCSS("position", "absolute");
     await op.getByRole("button", { name: "详情", exact: true }).click();
     await expect(op.getByRole("button", { name: "维护企业资料" })).toHaveCount(
       0,

@@ -183,9 +183,7 @@ export function CompanyPanel({
           hidden={!!detail || reviewing !== null}
         >
           {!isRegulator && (
-            <div className="panel-title">
-              <h2>{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
-            </div>
+            <h2 className="sr-only">{role === "operator" ? "本企业资料" : "运营商企业台账"}</h2>
           )}
           <QueryBar
             busy={busy}

@@ -217,7 +217,7 @@ test("subsidy workspaces separate policy and statistics while protecting the sta
     });
     await expect(
       page.getByRole("heading", { name: "补贴申请记录", exact: true }),
-    ).toBeVisible();
+    ).toHaveCSS("position", "absolute");
     await expect(
       page.getByLabel("补贴场站", { exact: true }),
     ).not.toBeVisible();
@@ -259,7 +259,7 @@ test("subsidy workspaces separate policy and statistics while protecting the sta
       .click();
     await expect(
       page.getByRole("heading", { name: "补贴申请记录", exact: true }),
-    ).toBeVisible();
+    ).toHaveCSS("position", "absolute");
     await navigateWorkspace(page, "补贴统计");
     await expect(
       page.getByRole("region", { name: "补贴统计", exact: true }),

@@ -65,10 +65,8 @@ def test_password_projection_failure_keeps_credentials_sessions_and_enrollment(
             actor, headers, model = reg, rh, PasswordResetResult
             path = f"/api/v1/accounts/{uid}/password-reset"
             body = {
-                "admin_password": password,
                 "temporary_password": replacement,
                 "version": version,
-                "reason": "Verified fixture owner",
             }
         with monkeypatch.context() as patch:
             patch.setattr(model, "model_validate", fail)

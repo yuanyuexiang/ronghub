@@ -17,10 +17,8 @@ class ChangeInput(BaseModel):
 
 
 class ResetInput(BaseModel):
-    admin_password: str = Field(min_length=1, max_length=200, repr=False)
     temporary_password: management.NewPassword
     version: int = Field(ge=1)
-    reason: str = Field(min_length=1, max_length=1000)
 
 
 @router.post("/api/v1/auth/password", response_model=PasswordChanged)
@@ -55,8 +53,6 @@ def reset_password(
     key = management.attempt(db, user.id, "reset")
     mutation_admin(user, db, "accounts.manage")
     management.session_active(db, request, user)
-    if not passwords.verify(body.admin_password, user.password_hash):
-        raise HTTPException(403, "管理员密码验证失败")
     if user_id == user.id:
         raise HTTPException(403, "请通过本人修改密码入口办理")
     target = db.scalar(
@@ -71,10 +67,8 @@ def reset_password(
         raise HTTPException(403, "不能重置权限高于自身的账号")
     if target.version != body.version:
         raise HTTPException(409, "账号已变化，请刷新后重试")
-    if not body.reason.strip():
-        raise HTTPException(422, "请填写已核验身份的重置依据")
     management.set_password(
-        db, user, target, body.temporary_password, True, "password.reset", body.reason.strip(), key
+        db, user, target, body.temporary_password, True, "password.reset", "管理员重置临时密码", key
     )
     result = PasswordResetResult.model_validate(
         {

@@ -708,34 +708,38 @@ export function ApplicationPanel({
             </p>
           )}
 
-          <div className="panel-title">
-            <div>
-              <h2>{role === "operator" ? "我的场站申请" : "场站申请审核"}</h2>
+          {operatorIntake ? (
+            <h2 className="sr-only">我的场站申请</h2>
+          ) : (
+            <div className="panel-title">
+              <div>
+                <h2>场站申请审核</h2>
+              </div>
+              {stationWorkflow && (
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => {
+                    if (applicationView === "queue") {
+                      onBackToAccess();
+                      return;
+                    }
+                    setFocusedStationName("");
+                    setDraft(initialViewQuery);
+                    setQuery({ ...initialViewQuery });
+                    setQueueOpen(false);
+                  }}
+                >
+                  返回场站列表
+                </button>
+              )}
+              {canExport && !listLoading && !error && (
+                <a className="outline" href={applicationExportUrl(query)}>
+                  导出申请清单
+                </a>
+              )}
             </div>
-            {stationWorkflow && (
-              <button
-                type="button"
-                className="outline"
-                onClick={() => {
-                  if (applicationView === "queue") {
-                    onBackToAccess();
-                    return;
-                  }
-                  setFocusedStationName("");
-                  setDraft(initialViewQuery);
-                  setQuery({ ...initialViewQuery });
-                  setQueueOpen(false);
-                }}
-              >
-                返回场站列表
-              </button>
-            )}
-            {canExport && !listLoading && !error && !operatorIntake && (
-              <a className="outline" href={applicationExportUrl(query)}>
-                导出申请清单
-              </a>
-            )}
-          </div>
+          )}
           {operatorIntake ? (
             <QueryBar
               busy={busy || materialBusy || editorBusy || listLoading}

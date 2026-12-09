@@ -1259,7 +1259,6 @@ export function AuthorizationPanel({
             <AdminPasswordReset
               key={`${resetAccount.id}:${resetAccount.version}`}
               account={resetAccount}
-              adminUsername={username}
               csrf={csrf}
               minLength={passwordMinLength}
               onClose={() => setResetAccount(null)}
