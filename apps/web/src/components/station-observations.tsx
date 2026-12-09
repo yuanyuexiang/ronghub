@@ -110,13 +110,21 @@ export function EnergyHistory({
     setError("");
     typedApi
       .GET("/api/v1/stations/{station_id}/energy-history", {
-        params: { path: { station_id: stationId }, query },
+        params: {
+          path: { station_id: stationId },
+          query: { ...query, source: ratingColumns ? undefined : query.source },
+        },
         signal: controller.signal,
         cache: "no-store",
       })
-      .then(({ data, error }) => {
+      .then(({ data, error, response }) => {
         if (controller.signal.aborted) return;
-        if (!data) throw new Error(apiError(error, "历史电量读取失败"));
+        if (!data) {
+          const message = apiError(error, "历史电量读取失败");
+          throw new Error(ratingColumns && response.status === 422
+            ? `${message}。可调整日期范围，或在场站详情的「历史电量」按来源查询`
+            : message);
+        }
         setData(data);
         setDailyPage(1);
         setSelected((old) =>
@@ -133,7 +141,7 @@ export function EnergyHistory({
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [stationId, query, revision]);
+  }, [stationId, query, ratingColumns, revision]);
   const stream = data?.streams.find((s) => s.source === selected);
   const dailyRows = ratingColumns
     ? stream?.days.slice().sort((a, b) => b.day.localeCompare(a.day))
@@ -206,15 +214,17 @@ export function EnergyHistory({
             required
           />
         </label>
-        <label>
-          电量来源（留空查全部）
-          <input
-            aria-label="单站电量来源"
-            value={draft.source}
-            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-            maxLength={50}
-          />
-        </label>
+        {!ratingColumns && (
+          <label>
+            电量来源（留空查全部）
+            <input
+              aria-label="单站电量来源"
+              value={draft.source}
+              onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+              maxLength={50}
+            />
+          </label>
+        )}
         <button className="outline" disabled={busy}>
           查询单站电量
         </button>
@@ -281,7 +291,7 @@ export function EnergyHistory({
                     <tbody>
                       <tr>
                         <td colSpan={6}>
-                          所选日期和来源暂无每日运营记录。
+                          所选日期内暂无每日运营记录。
                         </td>
                       </tr>
                     </tbody>

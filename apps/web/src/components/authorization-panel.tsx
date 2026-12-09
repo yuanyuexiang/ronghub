@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft, CircleCheck, KeyRound, UserRound } from "lucide-react";
 import { useBusinessView } from "./business-view-context";
 import {
   WorkspaceViews,
@@ -198,7 +199,10 @@ export function AuthorizationPanel({
   // Prototype OMp_fLzNF lists accounts awaiting review in the same table, with 审核.
   const [pendingApps, setPendingApps] = useState<ApiSchemas["StaffApplicationRecord"][]>([]);
   const [reviewing, setReviewing] = useState<ApiSchemas["StaffApplicationRecord"] | null>(null);
-  const [reviewNotice, setReviewNotice] = useState("");
+  const [accountNotice, setAccountNotice] = useState<{
+    title: string;
+    detail?: string;
+  } | null>(null);
   const [pendingRevision, setPendingRevision] = useState(0);
   useEffect(() => {
     if (!canAccounts || !globalScope) return;
@@ -256,6 +260,7 @@ export function AuthorizationPanel({
   }
   function openAccount(target: Account, enabled = target.enabled, editScope = false) {
     setError("");
+    setAccountNotice(null);
     setAccount(target);
     setEditingAccountScope(editScope);
     setAccountScope(target.allowed_districts);
@@ -665,7 +670,11 @@ export function AuthorizationPanel({
       )}
       {canAccounts && (
         <section
-          className={showNew || account ? "panel account-settings-panel" : "panel record-list"}
+          className={
+            account
+              ? "panel account-settings-panel account-detail-panel"
+              : showNew ? "panel account-settings-panel" : "panel record-list"
+          }
           hidden={view === "roles" || showRole}
         >
           {!showNew && !account && (
@@ -801,6 +810,15 @@ export function AuthorizationPanel({
               </label>
             </QueryBar>
           )}
+          {!showNew && !account && accountNotice && (
+            <div className="account-feedback account-list-feedback" role="status">
+              <CircleCheck size={18} aria-hidden="true" />
+              <div>
+                <strong>{accountNotice.title}</strong>
+                {accountNotice.detail && <p>{accountNotice.detail}</p>}
+              </div>
+            </div>
+          )}
           {!showNew && !account && (
             <TableToolbar>
               <button
@@ -810,6 +828,7 @@ export function AuthorizationPanel({
                 onClick={() => {
                   if (canLeave()) {
                     setAccount(null);
+                    setAccountNotice(null);
                     setShowNew(true);
                   }
                 }}
@@ -850,16 +869,21 @@ export function AuthorizationPanel({
           {(showNew || account) && (
             <div className="panel-title">
               {account ? (
-                <div className="account-settings-heading">
-                  <h2>{account.username}</h2>
-                  <p>{roleNames[account.role]}账号{editingAccountScope ? " · 数据范围" : ""}</p>
+                <div className="account-detail-identity">
+                  <span className="account-detail-avatar" aria-hidden="true">
+                    <UserRound size={22} />
+                  </span>
+                  <div className="account-settings-heading">
+                    <h2>{account.username}</h2>
+                    <p>{roleNames[account.role]}账号{editingAccountScope ? " · 数据范围" : ""}</p>
+                  </div>
                 </div>
               ) : (
                 <h2>新建业务账号</h2>
               )}
               <button
                 type="button"
-                className="outline"
+                className={account ? "outline account-detail-back" : "outline"}
                 disabled={busy}
                 onClick={() => {
                   if (canLeave()) {
@@ -869,6 +893,7 @@ export function AuthorizationPanel({
                   }
                 }}
               >
+                {account && <ArrowLeft size={16} aria-hidden="true" />}
                 返回账号列表
               </button>
             </div>
@@ -1026,7 +1051,13 @@ export function AuthorizationPanel({
                       <td>—</td>
                       <td className="nowrap">
                         <div className="row-links">
-                          <RowLink label={`审核 ${a.applicant_name}`} onClick={() => setReviewing(a)}>
+                          <RowLink
+                            label={`审核 ${a.applicant_name}`}
+                            onClick={() => {
+                              setAccountNotice(null);
+                              setReviewing(a);
+                            }}
+                          >
                             审核
                           </RowLink>
                         </div>
@@ -1084,7 +1115,10 @@ export function AuthorizationPanel({
                           </RowLink>
                           <RowLink
                             disabled={busy || !manageable}
-                            onClick={() => setResetAccount(u)}
+                            onClick={() => {
+                              setAccountNotice(null);
+                              setResetAccount(u);
+                            }}
                           >
                             重置密码
                           </RowLink>
@@ -1121,11 +1155,6 @@ export function AuthorizationPanel({
             </table>
             {!users.length && <p className="empty">暂无账号</p>}
           </div>
-          {reviewNotice && (
-            <p className="notice" role="status">
-              {reviewNotice}
-            </p>
-          )}
           {reviewing && (
             <AccountReviewDialog
               application={reviewing}
@@ -1133,7 +1162,7 @@ export function AuthorizationPanel({
               onClose={() => setReviewing(null)}
               onDone={(message) => {
                 setReviewing(null);
-                setReviewNotice(message);
+                setAccountNotice({ title: message });
                 setPendingRevision((n) => n + 1);
                 void run(load);
               }}
@@ -1195,6 +1224,15 @@ export function AuthorizationPanel({
                 });
               }}
             >
+              {account.must_change_password && (
+                <div className="account-feedback account-password-status">
+                  <KeyRound size={18} aria-hidden="true" />
+                  <div>
+                    <strong>待首次改密</strong>
+                    <p>该账号下次登录时须修改临时密码。</p>
+                  </div>
+                </div>
+              )}
               {editingAccountScope ? (
                 <DistrictScopeEditor
                   key={account.id}
@@ -1206,7 +1244,7 @@ export function AuthorizationPanel({
               ) : (
                 <div className="account-settings-fields">
                   <label>
-                    关联角色
+                    <span className="account-detail-label">关联角色</span>
                     <RoleSelect
                       label="账号权限角色"
                       options={accountRoles}
@@ -1221,7 +1259,7 @@ export function AuthorizationPanel({
                     )}
                   </label>
                   <label>
-                    账号状态
+                    <span className="account-detail-label">账号状态</span>
                     <select
                       aria-label="账号启用状态"
                       value={enabled ? "enabled" : "disabled"}
@@ -1235,7 +1273,9 @@ export function AuthorizationPanel({
                 </div>
               )}
               <label>
-                变更依据
+                <span className="account-detail-label">
+                  变更依据 <span className="account-detail-required" aria-hidden="true">*</span>
+                </span>
                 <textarea
                   aria-label="账号权限变更依据"
                   disabled={busy}
@@ -1264,7 +1304,10 @@ export function AuthorizationPanel({
               onClose={() => setResetAccount(null)}
               onChanged={async () => {
                 setResetAccount(null);
-                setReviewNotice("密码已重置，该账号首次登录须修改临时密码");
+                setAccountNotice({
+                  title: "密码已重置",
+                  detail: `${resetAccount.username} 下次登录时须修改临时密码。`,
+                });
                 await run(load);
               }}
             />

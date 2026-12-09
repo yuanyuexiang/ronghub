@@ -84,12 +84,15 @@ test("regulator process and both station result workspaces show actual events, p
     await expect(
       reg.getByRole("article", { name: "场站概况与评价结果", exact: true }),
     ).toContainText("暂无已提交评定结果");
-    await reg
-      .getByLabel("单站电量来源", { exact: true })
-      .fill("audit-no-such-source");
+    await expect(reg.getByLabel("单站电量来源", { exact: true })).toHaveCount(0);
+    await reg.getByLabel("单站电量开始日期", { exact: true }).fill("2026-11-02");
+    await reg.getByLabel("单站电量结束日期", { exact: true }).fill("2026-11-02");
     await reg
       .getByRole("button", { name: "查询单站电量", exact: true })
       .click();
+    await expect(reg.getByLabel("单站历史电量", { exact: true })).toContainText(
+      "已应用日期 2026-11-02 至 2026-11-02",
+    );
     await expect(
       reg.getByRole("region", { name: "每日运营数据空表", exact: true }),
     ).toBeVisible();
@@ -207,6 +210,23 @@ test("regulator process and both station result workspaces show actual events, p
       await expect(
         page.getByRole("heading", { name: "每日运营数据", exact: true }),
       ).toBeVisible();
+      await expect(page.getByLabel("单站电量来源", { exact: true })).toHaveCount(0);
+      const energy = page.getByLabel("单站历史电量", { exact: true });
+      await expect(energy).toHaveAttribute("aria-busy", "false");
+      await energy.getByLabel("单站电量开始日期", { exact: true }).fill("2026-11-01");
+      await energy.getByLabel("单站电量结束日期", { exact: true }).fill("2026-11-01");
+      const energyResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === `/api/v1/stations/${fixture.station_id}/energy-history`
+          && url.searchParams.get("start_date") === "2026-11-01"
+          && url.searchParams.get("end_date") === "2026-11-01";
+      });
+      await energy.getByRole("button", { name: "查询单站电量", exact: true }).click();
+      const response = await energyResponse;
+      expect(response.ok()).toBe(true);
+      expect(new URL(response.url()).searchParams.has("source")).toBe(false);
+      await expect(energy.getByLabel("历史电量明细来源", { exact: true })).toHaveValue("browser-test");
+      await expect(energy.getByRole("cell", { name: "42.005", exact: true })).toBeVisible();
       await expect(
         page.getByRole("columnheader", {
           name: "充电时长（小时）",

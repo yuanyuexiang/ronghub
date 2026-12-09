@@ -51,6 +51,10 @@ test("admin reset revokes sessions and user must change temporary password befor
       reg.getByRole("heading", { name: fixture.username, exact: true }),
     ).toBeVisible();
     await expect(reg.getByLabel("重置验证管理员密码")).toHaveCount(0);
+    const changePasswordHint = reg.getByText("该账号下次登录时须修改临时密码。", {
+      exact: true,
+    });
+    await expect(changePasswordHint).toHaveCount(0);
     await reg.getByRole("button", { name: "返回账号列表" }).click();
     await row.getByRole("button", { name: "重置密码", exact: true }).click();
     const dialog = reg.getByRole("dialog", { name: "重置密码" });
@@ -75,6 +79,11 @@ test("admin reset revokes sessions and user must change temporary password befor
       "version",
     ]);
     expect((await owner.request.get("/api/v1/auth/me")).status()).toBe(401);
+    await expect(reg.getByRole("status").filter({ hasText: "密码已重置" })).toBeVisible();
+    await row.getByRole("button", { name: "配置账号权限" }).click();
+    await expect(changePasswordHint).toBeVisible();
+    await expect(reg.getByText("密码已重置", { exact: true })).toHaveCount(0);
+    await reg.getByRole("button", { name: "返回账号列表" }).click();
     await login(owner, fixture.username, temporary);
     await expect(
       owner.getByRole("heading", { name: "首次登录请修改临时密码" }),
@@ -94,6 +103,10 @@ test("admin reset revokes sessions and user must change temporary password befor
       owner.getByRole("heading", { name: "账号登录" }),
     ).toBeVisible();
     await expect(owner.getByRole("status")).toContainText("密码已更新");
+    await reg.getByRole("button", { name: "查询账号", exact: true }).click();
+    await expect(row.getByText("待首次改密", { exact: true })).toHaveCount(0);
+    await row.getByRole("button", { name: "配置账号权限" }).click();
+    await expect(changePasswordHint).toHaveCount(0);
     await login(owner, fixture.username, permanent);
     await expect(
       owner.getByRole("heading", {
