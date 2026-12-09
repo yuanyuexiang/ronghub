@@ -14,6 +14,7 @@ import {
   type AlertWorkspaceView,
 } from "../components/workspace-navigation";
 import { useWorkspaceRoute } from "../components/use-workspace-route";
+import { useWorkspaceSidebar } from "../components/use-workspace-sidebar";
 import { DensityToggle } from "../components/ui/density-toggle";
 import {
   AuthIntro,
@@ -72,6 +73,8 @@ import {
   Eye,
   EyeOff,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
   Zap,
 } from "lucide-react";
@@ -106,7 +109,7 @@ export default function Home() {
   } | null>(null);
   const setWorkspaceView = (view: string) =>
     setSelectedView({ module: tab, view });
-  const [navigationOpen, setNavigationOpen] = useState(false);
+  const sidebar = useWorkspaceSidebar();
   const navigationGuard = useRef<(() => boolean) | null>(null);
   const registerLeaveGuard = useCallback((guard: (() => boolean) | null) => {
     navigationGuard.current = guard;
@@ -147,7 +150,7 @@ export default function Home() {
         !["告警中心", "企业告警", "统计分析"].includes(target)
       )
         setPageRevision((value) => value + 1);
-      setNavigationOpen(false);
+      sidebar.closeDrawer(sidebar.drawerOpen ? "page" : undefined);
     },
   });
   const loadSequence = useRef(0);
@@ -180,6 +183,7 @@ export default function Home() {
   useEffect(() => {
     const expired = () => {
       ++loadSequence.current;
+      sidebar.closeDrawer();
       setMe(null);
       setDetailId(null);
       setStationEntry(null);
@@ -190,7 +194,7 @@ export default function Home() {
     };
     window.addEventListener("ronghub:session-expired", expired);
     return () => window.removeEventListener("ronghub:session-expired", expired);
-  }, []);
+  }, [sidebar.closeDrawer]);
   useEffect(() => {
     typedApi
       .GET("/api/v1/auth/me", { cache: "no-store" })
@@ -284,6 +288,7 @@ export default function Home() {
     });
     if (r.ok) {
       ++loadSequence.current;
+      sidebar.closeDrawer();
       setMe(null);
       setDetailId(null);
       setStationEntry(null);
@@ -544,7 +549,7 @@ export default function Home() {
       (item.alertView ?? "events") === alertView
     ) {
       if (detailId !== null) closeStationDetail();
-      setNavigationOpen(false);
+      sidebar.closeDrawer(sidebar.drawerOpen ? "page" : undefined);
       return;
     }
     if (navigationGuard.current && !navigationGuard.current()) return false;
@@ -564,7 +569,7 @@ export default function Home() {
     setSelectedView({ module: item.tab, view: item.view ?? "" });
     setTab(item.tab);
     setAlertView(item.alertView ?? "events");
-    setNavigationOpen(false);
+    sidebar.closeDrawer(sidebar.drawerOpen ? "page" : undefined);
   }
   function openNotification(notification: InboxItem) {
     const operator = me?.role === "operator";
@@ -639,6 +644,7 @@ export default function Home() {
                 : undefined;
   const moduleTitle = currentItem?.label ?? (tab === "工作台" ? "运营总览" : tab);
   const pageTitle = detailId === null ? moduleTitle : "场站详情";
+  const sidebarAction = sidebar.collapsed ? "展开侧边栏" : "收起侧边栏";
   return (
     <PageRefreshProvider>
       <PermissionProvider
@@ -646,9 +652,14 @@ export default function Home() {
         allowedDistricts={geographicScope}
       >
         <div
-          className={`shell prototype-workspace ${navigationOpen ? "navigation-open" : ""}`}
+          className={`shell prototype-workspace${sidebar.drawerOpen ? " navigation-open" : ""}${sidebar.collapsed ? " sidebar-collapsed" : ""}`}
         >
-          <aside className="workspace-sidebar" aria-label="功能导航">
+          <aside
+            id="workspace-sidebar"
+            ref={sidebar.sidebar}
+            className="workspace-sidebar"
+            aria-label="功能导航"
+          >
             <div className="brand">
               <Zap />
               <div>
@@ -668,22 +679,55 @@ export default function Home() {
               tab={tab}
               alertView={alertView}
               view={workspaceView}
-              onNavigate={navigateWorkspace}
+              collapsed={sidebar.collapsed}
+              onExpand={() => sidebar.setCollapsed(false)}
+              onNavigate={(item) => {
+                const result = navigateWorkspace(item);
+                if (result !== false && sidebar.collapsed) sidebar.closeDrawer("page");
+                return result;
+              }}
             />
             <div className="side-bottom">
-              <ShieldCheck size={16} /> {roles[me.role]} · 授权业务空间
+              <ShieldCheck size={16} aria-hidden="true" />
+              <span>{roles[me.role]} · 授权业务空间</span>
             </div>
           </aside>
+          {sidebar.drawerOpen && (
+            <div
+              className="workspace-navigation-backdrop"
+              aria-hidden="true"
+              onClick={() => sidebar.closeDrawer("toggle")}
+            />
+          )}
           <div className="workspace">
             <header>
               <nav className="workspace-breadcrumb" aria-label="当前位置">
                 <button
-                  className="navigation-mobile-toggle"
-                  aria-label="展开或收起功能导航"
-                  aria-expanded={navigationOpen}
-                  onClick={() => setNavigationOpen((value) => !value)}
+                  type="button"
+                  className="icon-button sidebar-toggle navigation-desktop-toggle"
+                  aria-label={sidebarAction}
+                  title={sidebarAction}
+                  aria-controls="workspace-sidebar"
+                  aria-expanded={!sidebar.collapsed}
+                  onClick={() => sidebar.setCollapsed(!sidebar.collapsed)}
                 >
-                  ☰
+                  {sidebar.collapsed
+                    ? <PanelLeftOpen size={19} aria-hidden="true" />
+                    : <PanelLeftClose size={19} aria-hidden="true" />}
+                </button>
+                <button
+                  ref={sidebar.drawerToggle}
+                  type="button"
+                  className="icon-button sidebar-toggle navigation-mobile-toggle"
+                  aria-label="展开或收起功能导航"
+                  title={sidebar.drawerOpen ? "收起侧边栏" : "展开侧边栏"}
+                  aria-controls="workspace-sidebar"
+                  aria-expanded={sidebar.drawerOpen}
+                  onClick={sidebar.toggleDrawer}
+                >
+                  {sidebar.drawerOpen
+                    ? <PanelLeftClose size={19} aria-hidden="true" />
+                    : <PanelLeftOpen size={19} aria-hidden="true" />}
                 </button>
                 <span>{roles[me.role]}</span>
                 <ChevronRight size={14} aria-hidden="true" />
@@ -699,7 +743,13 @@ export default function Home() {
                     <ChevronRight size={14} aria-hidden="true" />
                   </>
                 )}
-                <h1 id="workspace-page-title" aria-current="page" title={pageTitle}>
+                <h1
+                  ref={sidebar.pageTitle}
+                  id="workspace-page-title"
+                  tabIndex={-1}
+                  aria-current="page"
+                  title={pageTitle}
+                >
                   {pageTitle}
                 </h1>
               </nav>
@@ -728,6 +778,7 @@ export default function Home() {
               className="content"
               aria-labelledby="workspace-page-title"
               hidden={detailId !== null}
+              inert={sidebar.drawerOpen}
             >
               <DuplicateTitleMarker title={moduleTitle} />
               {parentView && (
@@ -1083,7 +1134,7 @@ export default function Home() {
               <p className="footer">福州市充电监管平台 · 场站服务与行业协同</p>
             </main>
             {detailId !== null && (
-              <main className="content" aria-labelledby="workspace-page-title">
+              <main className="content" aria-labelledby="workspace-page-title" inert={sidebar.drawerOpen}>
                 <StationDetail
                   key={detailId}
                   stationId={detailId}

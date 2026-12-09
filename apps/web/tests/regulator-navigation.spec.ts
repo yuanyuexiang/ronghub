@@ -103,6 +103,97 @@ for (const role of ["regulator", "association", "operator"] as const)
       path: `../../.backups/canvas-corrected-${role}-390.png`,
     });
   });
+
+test("desktop sidebar keeps navigation and search usable when collapsed", async ({ page }, testInfo) => {
+  await login(page, "operator_a");
+  const sidebar = page.getByRole("complementary", { name: "功能导航", exact: true });
+  const collapse = page.getByRole("button", { name: "收起侧边栏", exact: true });
+  const expand = page.getByRole("button", { name: "展开侧边栏", exact: true });
+  const search = page.getByRole("textbox", { name: "筛选功能菜单", exact: true });
+  const group = sidebar.getByRole("button", { name: "待办事项模块，展开或收起", exact: true });
+  const label = group.locator(".navigation-rail-label");
+  const notice = sidebar.getByRole("button", { name: "通知", exact: true });
+  const fullWidth = (await sidebar.boundingBox())!.width;
+
+  await search.fill("巡检");
+  await collapse.click();
+  await expect(expand).toBeFocused();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(search).toHaveCount(0);
+  expect((await sidebar.boundingBox())!.width).toBeLessThan(fullWidth / 2);
+  await expect(label).toBeHidden();
+  await group.hover();
+  await expect(label).toBeVisible();
+  expect((await label.boundingBox())!.x).toBeGreaterThanOrEqual(
+    (await sidebar.boundingBox())!.width,
+  );
+  await group.click();
+  await expect(notice).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(notice).toBeHidden();
+  await expect(group).toBeFocused();
+  await group.press("Enter");
+  await notice.click();
+  const heading = page.getByRole("heading", { name: "通知", level: 1, exact: true });
+  await expect(heading).toBeFocused();
+  await expect(sidebar.locator(".active-group > button"))
+    .toHaveAccessibleName("待办事项模块，展开或收起");
+
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(expand).toBeVisible();
+  await page.mouse.move(850, 60);
+  await page.screenshot({ path: testInfo.outputPath("sidebar-collapsed.png") });
+  const query = page.getByLabel("通知标题", { exact: true });
+  await query.fill("尚未查询的通知");
+  await expand.click();
+  await expect(query).toHaveValue("尚未查询的通知");
+  await collapse.click();
+  await expect(query).toHaveValue("尚未查询的通知");
+  await sidebar.getByRole("button", { name: "搜索功能菜单", exact: true }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await page.reload();
+  await expect(collapse).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sidebar-expanded.png") });
+});
+
+test("mobile sidebar closes from Escape, backdrop, and module selection", async ({ page }, testInfo) => {
+  await login(page, "operator_a");
+  await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sidebar = page.getByRole("complementary", { name: "功能导航", exact: true });
+  const toggle = page.getByRole("button", { name: "展开或收起功能导航", exact: true });
+  const search = sidebar.getByRole("textbox", { name: "筛选功能菜单", exact: true });
+  const backdrop = page.locator(".workspace-navigation-backdrop");
+
+  await expect(sidebar).toBeHidden();
+  await toggle.click();
+  await expect(search).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".module-navigation button").first()).toBeFocused();
+  await expect(page.locator("main.content")).toHaveAttribute("inert", "");
+  await expect(backdrop).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sidebar-mobile-drawer.png") });
+  await page.keyboard.press("Escape");
+  await expect(sidebar).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await toggle.click();
+  await backdrop.click({ position: { x: 375, y: 40 } });
+  await expect(sidebar).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await navigateWorkspace(page, "通知");
+  const heading = page.getByRole("heading", { name: "通知", level: 1, exact: true });
+  await expect(heading).toBeFocused();
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator("main.content")).not.toHaveAttribute("inert", "");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(page.getByRole("button", { name: "展开侧边栏", exact: true })).toBeVisible();
+});
+
 test("page actions stay inside their business workspace and auxiliary tools stay out of the sidebar", async ({
   page,
 }) => {

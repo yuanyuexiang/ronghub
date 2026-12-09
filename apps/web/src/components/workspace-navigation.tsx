@@ -492,6 +492,8 @@ export function WorkspaceNavigation({
   view = "",
   onNavigate,
   activeGroup,
+  collapsed,
+  onExpand,
 }: {
   groups: NavigationGroup[];
   activeGroup?: string;
@@ -499,6 +501,8 @@ export function WorkspaceNavigation({
   alertView: AlertWorkspaceView;
   view?: string;
   onNavigate: (i: NavigationItem) => boolean | void;
+  collapsed: boolean;
+  onExpand: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [opened, setOpened] = useState<string[]>([]);
@@ -506,7 +510,19 @@ export function WorkspaceNavigation({
     Record<string, { left: number; top: number }>
   >({});
   const root = useRef<HTMLElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
   const triggers = useRef<Record<string, HTMLButtonElement>>({});
+  const query = collapsed ? "" : search.trim();
+  useEffect(() => {
+    setOpened([]);
+    if (collapsed) {
+      setSearch("");
+    } else if (focusSearch.current) {
+      focusSearch.current = false;
+      searchInput.current?.focus();
+    }
+  }, [collapsed]);
   useEffect(() => {
     if (!opened.length) return;
     const outside = (e: PointerEvent) => {
@@ -564,7 +580,7 @@ export function WorkspaceNavigation({
   ): NavigationItem[] {
     return items.flatMap((i) => {
       const children = filterItems(i.children ?? [], parent + " " + i.label);
-      return `${parent} ${i.label}`.includes(search.trim()) || children.length
+      return `${parent} ${i.label}`.includes(query) || children.length
         ? [{ ...i, children }]
         : [];
     });
@@ -573,7 +589,7 @@ export function WorkspaceNavigation({
     return items.map((i) => {
       const key = path + "/" + i.label;
       const branch = !!i.children?.length;
-      const expanded = !!search || opened.includes(key);
+      const expanded = !!query || opened.includes(key);
       const selected = navigationMatches(i, tab, alertView, view);
       return (
         <div className="navigation-entry" key={key}>
@@ -606,26 +622,42 @@ export function WorkspaceNavigation({
   const matches = groups
     .map((g) => ({ ...g, items: filterItems(g.items, g.label) }))
     .filter(
-      (g) => g.items.length || (g.entry && g.label.includes(search.trim())),
+      (g) => g.items.length || (g.entry && g.label.includes(query)),
     );
   return (
     <>
-      <label className="navigation-search">
-        <Search size={15} />
-        <input
-          aria-label="筛选功能菜单"
-          placeholder="搜索功能菜单"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
+      {collapsed ? (
+        <button
+          type="button"
+          className="navigation-group-toggle navigation-search-trigger"
+          aria-label="搜索功能菜单"
+          onClick={() => {
+            focusSearch.current = true;
+            onExpand();
+          }}
+        >
+          <Search size={20} aria-hidden="true" />
+          <span className="navigation-rail-label" aria-hidden="true">搜索功能菜单</span>
+        </button>
+      ) : (
+        <label className="navigation-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            ref={searchInput}
+            aria-label="筛选功能菜单"
+            placeholder="搜索功能菜单"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+      )}
       <nav
         ref={root}
-        className={`module-navigation ${search ? "navigation-searching" : ""}`}
+        className={`module-navigation ${query ? "navigation-searching" : ""}`}
         aria-label="业务模块导航"
       >
         {matches.map((g) => {
-          const expanded = !!search || opened.includes(g.label);
+          const expanded = !!query || opened.includes(g.label);
           const Icon = g.icon === Folder && expanded ? FolderOpen : g.icon;
           const active = g.label === activeGroup;
           if (g.entry)
@@ -636,6 +668,7 @@ export function WorkspaceNavigation({
               >
                 <button
                   className={`navigation-group-toggle navigation-top-link ${active ? "selected" : ""}`}
+                  aria-label={g.label}
                   aria-current={
                     navigationMatches(g.entry, tab, alertView, view)
                       ? "page"
@@ -644,7 +677,7 @@ export function WorkspaceNavigation({
                   onClick={() => navigate(g.entry!)}
                 >
                   <Icon size={17} aria-hidden="true" />
-                  <span>{g.label}</span>
+                  <span className="navigation-rail-label">{g.label}</span>
                 </button>
               </section>
             );
@@ -662,8 +695,8 @@ export function WorkspaceNavigation({
                 }
               >
                 <Icon size={17} aria-hidden="true" />
-                <span>{g.label}</span>
-                <ChevronRight size={14} />
+                <span className="navigation-rail-label">{g.label}</span>
+                <ChevronRight className="navigation-group-chevron" size={14} aria-hidden="true" />
               </button>
               <div
                 className="navigation-flyout"
