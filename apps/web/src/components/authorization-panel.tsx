@@ -1220,7 +1220,8 @@ export function AuthorizationPanel({
                           <RowLink
                             danger
                             disabled={busy || !manageable}
-                            onClick={() => {
+                            onClick={(event) => {
+                              event.currentTarget.focus();
                               setError("");
                               setRemovingAccount(u);
                             }}
