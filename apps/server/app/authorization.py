@@ -460,6 +460,8 @@ def request_capability(request):
         if request.method == "POST" and len(parts) == 3 and parts[-1] == "acknowledge":
             return "alerts.acknowledge"
         raise HTTPException(403, "告警接口未配置动作权限")
+    if parts == ["sync", "tasks", "me"]:
+        return "applications.read" if read else "applications.submit"
     if head == "sync":
         return head + (".read" if read else ".write")
     if parts == ["charging-interfaces", "me"]:

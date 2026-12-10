@@ -1,22 +1,27 @@
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.charging_interfaces import service_origin, sync_config
+from app.authorization import authorize_business_write, require
+from app.charging_interfaces import configured_source, service_origin, sync_config
 from app.config import settings
 from app.contracts import OperatorList
 from app.customer_charging import ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import ChargingInterface
-from app.operational_contracts import SyncAccepted, SyncTaskList
+from app.models import Audit, ChargingInterface, Operator, SyncTask
+from app.operational_contracts import SyncAccepted, SyncTaskItem, SyncTaskList
 from app.reporting import SnapshotDB
+from app.scopes import require_global
 
 router = APIRouter()
 
 
-class SyncInput(BaseModel):
-    operator_id: int
+class SyncRequest(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
+
+
+class SyncInput(SyncRequest):
+    operator_id: int
     source: str = Field(default="demo", min_length=1, max_length=50)
 
 
@@ -37,11 +42,104 @@ class SyncOperatorChoices(OperatorList):
     demo_excluded_operator_ids: list[int]
 
 
-@router.post("/api/v1/sync/tasks", status_code=202, response_model=SyncAccepted)
-def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
-    from app.models import Audit, Operator
+class OwnStationSync(BaseModel):
+    available: bool
+    task: SyncTaskItem | None = None
+
+
+def task_item(task: SyncTask) -> SyncTaskItem:
+    return SyncTaskItem(
+        id=task.id,
+        request_key=task.request_key,
+        source=task.source,
+        status=task.status,
+        operator_id=task.operator_id,
+        purpose=task.purpose,
+        query_day=task.query_day.isoformat() if task.query_day else None,
+        attempts=task.attempts,
+        error=task.error,
+        result=task.result,
+        created_at=task.created_at.isoformat(),
+        completed_at=task.completed_at.isoformat() if task.completed_at else None,
+    )
+
+
+def submit_task(db, user, operator_id, source, request_key, config_version):
     from app.sync import enqueue_once
 
+    try:
+        task, created = enqueue_once(
+            db, operator_id, request_key, source=source, config_version=config_version
+        )
+    except ChargingSyncError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, "请求标识冲突") from exc
+    if task.operator_id != operator_id or task.purpose != "inventory":
+        raise HTTPException(409, "请求标识已用于其他同步任务")
+    if created:
+        db.add(
+            Audit(
+                user_id=user.id, action="sync.enqueue", object_id=task.id, detail={"source": source}
+            )
+        )
+    db.commit()
+    return task
+
+
+def own_operator_id(db, user) -> int:
+    if user.role != "operator" or user.operator_id is None:
+        raise HTTPException(403, "仅运营商可同步本企业台账")
+    require_global(user)
+    require(db, user, "stations.read")
+    return user.operator_id
+
+
+def own_inventory_binding(db, operator_id):
+    source = configured_source(db, operator_id)
+    if not source:
+        return None
+    row = db.get(ChargingInterface, operator_id)
+    version = row.version if row and row.approved_source else None
+    if sync_config(db, operator_id, source, "inventory", version):
+        return source, version
+    return None
+
+
+@router.get("/api/v1/sync/tasks/me", response_model=OwnStationSync)
+def own_station_sync(user: SnapshotActor, db: SnapshotDB):
+    operator_id = own_operator_id(db, user)
+    binding = own_inventory_binding(db, operator_id)
+    if binding is None:
+        return OwnStationSync(available=False)
+    source, _ = binding
+    task = db.scalar(
+        select(SyncTask)
+        .where(
+            SyncTask.operator_id == operator_id,
+            SyncTask.source == source,
+            SyncTask.purpose == "inventory",
+        )
+        .order_by(SyncTask.id.desc())
+        .limit(1)
+    )
+    return OwnStationSync(available=True, task=task_item(task) if task else None)
+
+
+@router.post("/api/v1/sync/tasks/me", status_code=202, response_model=SyncTaskItem)
+def create_own_station_sync(body: SyncRequest, user: Actor, db: DB, request: Request):
+    authorize_business_write(db, user, request, "applications.submit")
+    operator_id = own_operator_id(db, user)
+    db.get(Operator, operator_id, with_for_update=True)
+    binding = own_inventory_binding(db, operator_id)
+    if binding is None:
+        raise HTTPException(409, "本企业的电站拉取接口未启用")
+    source, version = binding
+    return task_item(submit_task(db, user, operator_id, source, body.request_key, version))
+
+
+@router.post("/api/v1/sync/tasks", status_code=202, response_model=SyncAccepted)
+def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
     if user.role != "regulator":
         raise HTTPException(403, "仅监管人员可管理同步")
     operator = db.get(Operator, body.operator_id, with_for_update=True)
@@ -56,27 +154,9 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
         config_version = row.version if row and row.approved_source else None
         if not sync_config(db, operator.id, body.source, "inventory", config_version):
             raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
-    try:
-        task, created = enqueue_once(
-            db, body.operator_id, body.request_key, source=body.source, config_version=config_version
-        )
-    except ChargingSyncError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(409, "请求标识冲突") from exc
-    if created:
-        db.add(
-            Audit(
-                user_id=user.id,
-                action="sync.enqueue",
-                object_id=task.id,
-                detail={"source": body.source},
-            )
-        )
-    result = SyncAccepted.model_validate({"id": task.id, "status": task.status})
-    db.commit()
+    task = submit_task(db, user, body.operator_id, body.source, body.request_key, config_version)
     response.headers["Cache-Control"] = "no-store"
-    return result
+    return SyncAccepted(id=task.id, status=task.status)
 
 
 @router.get("/api/v1/sync/tasks", response_model=SyncTaskList)
@@ -87,46 +167,26 @@ def sync_tasks(
     request_key: str | None = Query(None, min_length=8, max_length=100),
 ):
     response.headers["Cache-Control"] = "no-store"
-    from app.models import SyncTask
-
     if user.role != "regulator":
         raise HTTPException(403, "仅监管人员可管理同步")
     stmt = select(SyncTask).where(SyncTask.purpose.in_(["inventory", "orders"]))
     if request_key is not None:
         stmt = stmt.where(SyncTask.request_key == request_key)
     rows = db.scalars(stmt.order_by(SyncTask.id.desc()).limit(50))
-    return {
-        "items": [
-            {
-                "id": t.id,
-                "request_key": t.request_key,
-                "source": t.source,
-                "status": t.status,
-                "operator_id": t.operator_id,
-                "purpose": t.purpose,
-                "query_day": t.query_day.isoformat() if t.query_day else None,
-                "attempts": t.attempts,
-                "error": t.error,
-                "result": t.result,
-                "created_at": t.created_at.isoformat(),
-                "completed_at": t.completed_at.isoformat() if t.completed_at else None,
-            }
-            for t in rows
-        ]
-    }
+    return SyncTaskList(items=[task_item(task) for task in rows])
 
 
 @router.get("/api/v1/sync/operators", response_model=SyncOperatorChoices)
 def operator_choices(user: SnapshotActor, db: SnapshotDB, response: Response):
-    from app.models import Operator
-
     if user.role != "regulator":
         raise HTTPException(403, "仅监管人员可管理同步")
     response.headers["Cache-Control"] = "no-store"
     integration = settings.charging_integration
     customer = db.get(Operator, integration.local_operator_id) if integration else None
     customer_interface = None
-    rows = db.scalars(select(ChargingInterface).where(ChargingInterface.approved_source.is_not(None))).all()
+    rows = db.scalars(
+        select(ChargingInterface).where(ChargingInterface.approved_source.is_not(None))
+    ).all()
     excluded = {row.operator_id for row in rows}
     sources = {}
     if integration and customer and customer.id not in excluded:

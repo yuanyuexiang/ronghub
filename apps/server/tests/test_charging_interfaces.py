@@ -45,6 +45,8 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
     monkeypatch.setattr("app.sync.pull_stations", lambda *_args: batch)
     endpoint = "/api/v1/charging-interfaces"
     own = endpoint + "/me"
+    own_sync = "/api/v1/sync/tasks/me"
+    sync_request = {"request_key": f"operator-{tag}"}
     submission = {
         "version": 0,
         "base_url": address,
@@ -90,10 +92,13 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             operator, other, regulator, association = clients
             company = operator.get(own).json()
             assert company["submission_enabled"] and company["interface"] is None
-            assert company["operator_name"] == operator.get(
-                f"/api/v1/stations/{station_ids[0]}"
-            ).json()["operator_name"]
+            assert (
+                company["operator_name"]
+                == operator.get(f"/api/v1/stations/{station_ids[0]}").json()["operator_name"]
+            )
             assert other.get(own).json()["operator_name"] != company["operator_name"]
+            assert operator.get(own_sync).json() == {"available": False, "task": None}
+            assert operator.post(own_sync, json=sync_request).status_code == 409
 
             def review(action, version, note="", target=operator_id):
                 return regulator.post(
@@ -158,11 +163,41 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             overview = operator.get("/api/v1/dashboard/operator-overview").json()
             assert overview["customer_inventory"]["stations"] == 1
 
+            assert operator.get(own_sync).json()["available"] is True
+            assert other.get(own_sync).json() == {"available": False, "task": None}
+            assert (
+                other.post(
+                    own_sync, json={**sync_request, "operator_id": operator_id, "source": source}
+                ).status_code
+                == 409
+            )
+            assert association.get(own_sync).status_code == 403
+            assert (
+                operator.post(
+                    own_sync, json=sync_request, headers={"x-csrf-token": "invalid"}
+                ).status_code
+                == 403
+            )
+            manual = operator.post(own_sync, json={**sync_request, "operator_id": other_id})
+            assert manual.status_code == 202, manual.text
+            assert manual.json()["operator_id"] == operator_id
+            task_id = manual.json()["id"]
+            assert operator.post(own_sync, json=sync_request).json()["id"] == task_id
+            assert (
+                operator.post(own_sync, json={"request_key": f"another-{tag}"}).status_code == 409
+            )
+            run_sync("inventory")
+            latest = operator.get(own_sync).json()["task"]
+            assert latest["id"] == task_id and latest["status"] == "succeeded"
+            assert latest["result"]["stations"] == 1
+
             assert other.post(own, json=submission).status_code == 200
             response = review("verify", 1, target=other_id)
             assert response.status_code == 409 and "归属" in response.text
             assert review("pause", 3, "暂停测试").status_code == 409
             assert review("pause", 4, "暂停测试").json()["status"] == "paused"
+            assert operator.get(own_sync).json() == {"available": False, "task": None}
+            assert operator.post(own_sync, json={"request_key": f"paused-{tag}"}).status_code == 409
             response = regulator.post(
                 "/api/v1/sync/tasks",
                 json={"operator_id": operator_id, "source": source, "request_key": tag},

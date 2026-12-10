@@ -10,7 +10,8 @@ import {
 import { stationTypes } from "./station-map-types";
 import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { useCapability } from "./permissions";
+import { useCapability, useGlobalScope } from "./permissions";
+import { StationSyncAction } from "./station-sync-action";
 import { StationPicker } from "./station-picker";
 import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { AccessProgress } from "./access-progress";
@@ -171,6 +172,7 @@ export function ApplicationPanel({
   const showDirectory = stationWorkflow && !queueOpen;
   const progressOnly = role === "operator" && applicationView === "progress";
   const operatorIntake = role === "operator" && !progressOnly;
+  const globalScope = useGlobalScope();
   const [pageSize, setPageSize] = useState(operatorIntake ? 10 : 20);
   const canCreate = useCapability("applications.create"),
     canEdit = useCapability("applications.edit"),
@@ -987,6 +989,12 @@ export function ApplicationPanel({
                 >
                   新增接入申请
                 </button>
+              )}
+              {canSubmit && canSource && globalScope && (
+                <StationSyncAction
+                  csrf={csrf}
+                  disabled={busy || materialBusy || editorBusy || listLoading}
+                />
               )}
               {onOpenInterface && (
                 <button type="button" className="outline" onClick={onOpenInterface}>
