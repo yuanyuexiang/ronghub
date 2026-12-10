@@ -4779,8 +4779,12 @@
     }
   }
 
-  .role-list-frame {
+  .table-list-end {
     margin-block-end: var(--panel-content-inset);
+  }
+  .compact-list-table :is(th, td),
+  .record-list > :is(.table-wrap, .table-scroll, .record-table-frame) > table :is(th, td) {
+    padding-block: var(--space-2);
   }
   table.fit-table.role-list-table {
     min-width: 36rem;
@@ -4797,9 +4801,6 @@
   }
   .role-list-table th.role-list-actions {
     width: 12.25rem;
-  }
-  .role-list-table :is(th, td) {
-    padding-block: var(--space-2);
   }
   .role-list-table td:nth-child(3) {
     font-variant-numeric: tabular-nums;

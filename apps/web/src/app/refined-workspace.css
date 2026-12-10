@@ -1109,7 +1109,7 @@
 
   .rating-category-card {
     min-width: 0;
-    padding: 0 var(--panel-content-inset, 24px) var(--space-4);
+    padding: 0 var(--panel-content-inset) var(--panel-content-inset);
   }
 
   .rating-category-card > header {
@@ -1139,18 +1139,30 @@
   }
 
   .rating-category-card .indicator-catalogue-table {
-    min-width: 740px;
+    min-width: 42rem;
     table-layout: fixed;
   }
 
+  .indicator-catalogue-table .indicator-actions-column {
+    width: 4.5rem;
+  }
+
+  .indicator-catalogue-table .indicator-actions-column.editable {
+    width: 8.5rem;
+  }
+
   .rating-category-card .indicator-catalogue-table :is(th, td) {
-    padding: 10px 12px;
+    padding-inline: var(--space-3);
     overflow-wrap: anywhere;
+  }
+
+  .indicator-catalogue-table td:nth-child(6) {
+    font-variant-numeric: tabular-nums;
   }
 
   @media (max-width: 599px) {
     .rating-category-card {
-      padding-inline: var(--space-4);
+      --panel-content-inset: var(--space-4);
     }
   }
 

@@ -242,8 +242,8 @@ export function OrdersPanel() {
       )}
       {data && (
         <>
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap" role="region" aria-label="充电订单列表" tabIndex={0}>
+            <table className="compact-list-table">
               <thead>
                 <tr>
                   {[

@@ -581,13 +581,13 @@ export function AuthorizationPanel({
             <p className="muted application-list-note">区域账号可使用共享角色，修改由全域账号办理。</p>
           )}
           <div
-            className="table-wrap role-list-frame"
+            className="table-wrap table-list-end"
             hidden={showRole}
             role="region"
             aria-label="角色列表"
             tabIndex={0}
           >
-            <table className="fit-table role-list-table">
+            <table className="fit-table compact-list-table role-list-table">
               <thead>
                 <tr>
                   <th>角色名称</th>

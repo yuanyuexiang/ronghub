@@ -290,8 +290,8 @@ export function FaultsPanel() {
               ))}
             </div>
           )}
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap" role="region" aria-label="故障事件列表" tabIndex={0}>
+            <table className="compact-list-table">
               <thead>
                 <tr>
                   {[

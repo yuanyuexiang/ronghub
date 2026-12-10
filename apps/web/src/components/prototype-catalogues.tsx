@@ -278,15 +278,24 @@ export function RatingIndicatorCatalogue({
                   ) : null}
                 </header>
                 {members.length ? (
-                  <div className="table-wrap">
+                  <div
+                    className="table-wrap"
+                    role="region"
+                    aria-label={`${title}指标表格`}
+                    tabIndex={0}
+                  >
                     <table
-                      className="indicator-catalogue-table"
+                      className="compact-list-table indicator-catalogue-table"
                       aria-label={`${title}指标`}
                     >
                       <colgroup>
-                        {[24, 10, 13, 13, 9, 13, 18].map((width, index) => (
-                          <col key={index} style={{ width: `${width}%` }} />
+                        <col />
+                        {[11, 15, 16, 10, 13].map((width) => (
+                          <col key={width} style={{ width: `${width}%` }} />
                         ))}
+                        <col
+                          className={configure ? "indicator-actions-column editable" : "indicator-actions-column"}
+                        />
                       </colgroup>
                       <thead>
                         <tr>
@@ -307,7 +316,7 @@ export function RatingIndicatorCatalogue({
                             isActive(indicator) && active.length === 1;
                           return (
                             <tr key={indicator.code}>
-                              <td>{indicator.name}</td>
+                              <td className="record-list-key">{indicator.name}</td>
                               <td className="numeric-cell">
                                 {configuredWeight(indicator.weight)}
                               </td>
@@ -322,10 +331,8 @@ export function RatingIndicatorCatalogue({
                               <td>{indicatorStatus(indicator)}</td>
                               <td>{indicator.effective_from ?? "未留存"}</td>
                               <td>
-                                <div className="record-row-actions">
-                                  <button
-                                    type="button"
-                                    className="outline"
+                                <div className="row-links">
+                                  <RowLink
                                     onClick={() =>
                                       setDetailCode(
                                         `${standard.id}:${indicator.code}`,
@@ -333,12 +340,10 @@ export function RatingIndicatorCatalogue({
                                     }
                                   >
                                     详情
-                                  </button>
+                                  </RowLink>
                                   {configure && (
                                     <>
-                                      <button
-                                        type="button"
-                                        className="outline"
+                                      <RowLink
                                         disabled={busy}
                                         onClick={() =>
                                           configure(standard, {
@@ -348,10 +353,9 @@ export function RatingIndicatorCatalogue({
                                         }
                                       >
                                         修改
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="outline"
+                                      </RowLink>
+                                      <RowLink
+                                        danger
                                         disabled={busy || soleActive}
                                         title={
                                           soleActive
@@ -366,7 +370,7 @@ export function RatingIndicatorCatalogue({
                                         }
                                       >
                                         删除
-                                      </button>
+                                      </RowLink>
                                     </>
                                   )}
                                 </div>

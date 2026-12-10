@@ -377,8 +377,8 @@ function ReportResults({
         )}
       </div>
       {chart}
-      <div className="table-wrap">
-        <table className="fit-table" aria-label={title}>
+      <div className="table-wrap" role="region" aria-label={`${title}表格`} tabIndex={0}>
+        <table className="fit-table compact-list-table" aria-label={title}>
           <thead>
             <tr>
               {columns.map((column, index) => (

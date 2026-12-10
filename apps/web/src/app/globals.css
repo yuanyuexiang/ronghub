@@ -1189,6 +1189,7 @@
   .faults-panel table {
     table-layout: fixed;
     width: 100%;
+    min-width: 56rem;
   }
   .faults-panel th,
   .faults-panel td {

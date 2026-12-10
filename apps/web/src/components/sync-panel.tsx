@@ -334,8 +334,13 @@ export function SyncPanel({
           </div>
         </aside>
       )}
-      <div className="table-wrap">
-        <table>
+      <div
+        className="table-wrap table-list-end"
+        role="region"
+        aria-label="同步任务列表"
+        tabIndex={0}
+      >
+        <table className="compact-list-table">
           <thead>
             <tr>
               {[
@@ -354,7 +359,7 @@ export function SyncPanel({
           <tbody>
             {tasks.map((t) => (
               <tr key={t.id}>
-                <td>SYNC-{t.id}{t.purpose === "orders" && <><br /><small>订单补拉 {t.query_day}</small></>}</td>
+                <td className="record-list-key">SYNC-{t.id}{t.purpose === "orders" && <><br /><small>订单补拉 {t.query_day}</small></>}</td>
                 <td>
                   {t.source === "demo" ? "模拟数据" : t.source}
                   <br />
