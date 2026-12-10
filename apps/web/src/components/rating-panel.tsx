@@ -407,21 +407,23 @@ export function RatingPanel({
     Object.entries(reviewScores).some(
       ([code, value]) => value !== String(detail.current_scores?.[code] ?? ""),
     );
-  const canLeave = useWorkspaceLeave(
-    Boolean(
-      dirty ||
-      Object.keys(intakeFiles).length > 0 ||
+  const recordDirty = Boolean(
+    dirty ||
       reviewDirty ||
       comment.trim() ||
       continuationNote.trim() ||
-      (detail && validUntil !== (detail.valid_until ?? "")) ||
-      showBuilder,
-    ),
+      (detail && validUntil !== (detail.valid_until ?? "")),
+  );
+  const canLeave = useWorkspaceLeave(
+    recordDirty || Object.keys(intakeFiles).length > 0 || showBuilder,
     busy || materialBusy,
     registerLeaveGuard,
   );
+  // Closing an opened record keeps the new-declaration form and its staged files, so only
+  // the record's own unsaved edits call for a prompt there.
+  const canCloseRecord = useWorkspaceLeave(recordDirty, busy || materialBusy);
   function closeDetail() {
-    if (canLeave()) {
+    if (detail ? canCloseRecord() : canLeave()) {
       if (view === "create") setView("applications");
       setDetail(null);
       setComment("");

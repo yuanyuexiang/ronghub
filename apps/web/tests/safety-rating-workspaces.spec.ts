@@ -129,7 +129,8 @@ test("safety details preserve paged queries and protect unsaved replies and ackn
     await expect(
       pagerTotal(reg, 25),
     ).toBeVisible();
-    await reg.getByRole("button", { name: "告警下一页", exact: true }).click();
+    // Ten alerts per page: the earliest of the 25 is on the third page.
+    await reg.getByRole("button", { name: "第3页", exact: true }).click();
     await reg
       .getByRole("row")
       .filter({

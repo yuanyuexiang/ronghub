@@ -112,10 +112,9 @@ test("subsidy and rating queues reach historical details and filter exact record
         })
         .getByRole("button", { name: detailButton, exact: true })
         .click();
+      // The detail heading names the record type; its number leads the summary line.
       await expect(
-        page.getByRole("heading", {
-          name: new RegExp(`^${prefix}-${oldest} ·`),
-        }),
+        page.getByText(new RegExp(`^${prefix}-${oldest} ·`)),
       ).toBeVisible();
       await returnToBusinessList(page, label);
       await page.getByLabel(`${label}检索编号`).fill(String(oldest));

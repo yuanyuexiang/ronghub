@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { navigateWorkspace, test, expect, type Page, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -200,12 +200,12 @@ test("station flow keeps distinct clocks and real application/action pages witho
       `申请流转动作 ${fixture.flow_application_id}`,
       { exact: true },
     );
-    await expect(actions).toContainText("第1页 · 共26条动作");
+    await expectPager(actions, "流转动作分页", 1, 26, "条动作");
     await expect(actions).toContainText("审核通过");
     await actions
       .getByRole("button", { name: "流转动作下一页", exact: true })
       .click();
-    await expect(actions).toContainText("第2页 · 共26条动作");
+    await expectPager(actions, "流转动作分页", 2, 26, "条动作");
     await actions
       .getByRole("button", { name: "流转动作下一页", exact: true })
       .click();
@@ -224,7 +224,7 @@ test("station flow keeps distinct clocks and real application/action pages witho
     await expect(
       records.getByRole("button", { name: "第3页", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(actions).toContainText("第3页 · 共26条动作");
+    await expectPager(actions, "流转动作分页", 3, 26, "条动作");
     await dialog.screenshot({
       path: "test-results/station-history-flow-desktop.png",
     });

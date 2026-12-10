@@ -1,7 +1,7 @@
 "use client";
 import { useBusinessView } from "./business-view-context";
 import { useEffect, useRef, useState } from "react";
-import { ConfirmDialog } from "./list-kit";
+import { ConfirmDialog, Pager } from "./list-kit";
 import { alertLevelLabel } from "../lib/alert-labels";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability, useGlobalScope } from "./permissions";
@@ -444,25 +444,16 @@ export function AlertConfiguration({
             </table>
             {!data.items.length && <p className="empty">没有匹配的分级规则</p>}
           </div>
-          <div className="alert-config-pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page <= 1}
-              onClick={() => setQuery({ ...query, page: query.page - 1 })}
-            >
-              分级规则上一页
-            </button>
-            <span>
-              第{data.page}页 · 共{data.total}条
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page * data.page_size >= data.total}
-              onClick={() => setQuery({ ...query, page: query.page + 1 })}
-            >
-              分级规则下一页
-            </button>
-          </div>
+          <Pager
+            label="分级规则分页"
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={busy}
+            prevLabel="分级规则上一页"
+            nextLabel="分级规则下一页"
+            onPage={(page) => setQuery({ ...query, page })}
+          />
         </>
       )}
       {selected && (

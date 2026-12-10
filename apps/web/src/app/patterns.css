@@ -253,41 +253,6 @@
 }
 
 @layer patterns {
-  /* Hand-written 上一页 / 下一页 controls (kept for their accessible names) look like Pager's steps. */
-  :where(.prototype-workspace) button.pager-step-text {
-    width: auto;
-    min-height: 30px;
-    height: 30px;
-    margin: 0;
-    padding: 0 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-ink-700);
-    font-size: var(--text-dense);
-    font-weight: var(--weight-medium);
-  }
-  :where(.prototype-workspace) button.pager-step-text:not(:disabled):hover {
-    border-color: var(--color-primary-200);
-    background: var(--color-primary-50);
-    color: var(--color-primary-700);
-  }
-  :where(.prototype-workspace) button.pager-step-text:disabled {
-    border-color: var(--color-border);
-    background: var(--color-canvas);
-    color: var(--color-ink-400);
-  }
-  :where(.prototype-workspace) :has(> button.pager-step-text) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    color: var(--color-ink-500);
-    font-size: var(--text-dense);
-  }
-}
-
-@layer patterns {
   /* 5.8 Fact lists ("字段：值") on detail and review pages: quiet labels, readable values. */
   :where(.prototype-workspace, .modal)
     :is(.station-facts, .review-facts, .reply-facts, .account-review-facts, .record-summary-grid)
@@ -313,36 +278,9 @@
     padding-block: 0;
   }
 
-  /* Hand-written pagination rows: steps, page-size select, jump box and 前往 share 32px. */
-  :where(.prototype-workspace) button.pager-step-text {
-    height: var(--control-height-sm);
-    min-height: var(--control-height-sm);
-  }
-  :where(.prototype-workspace) :has(> button.pager-step-text) :is(select, input:not([type="checkbox"]):not([type="radio"])),
-  :where(.prototype-workspace) :has(> button.pager-step-text) button:not(.pager-step-text) {
-    height: var(--control-height-sm);
-    min-height: var(--control-height-sm);
-    padding-block: 0;
-  }
-
 }
 
 @layer patterns {
-  /* Page size and page jump (components/page-size-and-jump.tsx): caption and control on one line,
-     centred with the neighbouring pagination buttons. */
-  .page-size-control,
-  .page-jump-control,
-  .page-jump-control label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-    white-space: nowrap;
-  }
-  .page-size-control select {
-    min-width: 96px;
-  }
-
   /* Phones: composite fields match the 44px touch height of plain inputs. */
   @media (max-width: 599px) {
     :where(.workspace main.content) .multi-select > button[role="combobox"],

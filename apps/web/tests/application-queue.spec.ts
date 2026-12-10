@@ -1,4 +1,4 @@
-import { navigateWorkspace, pagerTotal, test, expect } from "./fixtures";
+import { navigateWorkspace, pagerTotal, test, expect, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pickStation } from "./station";
@@ -36,14 +36,14 @@ test("application queue reaches history with combined filters and resets after c
       page.getByRole("button", { name: "查询申请", exact: true }),
     ).toBeEnabled();
     await page.getByRole("button", { name: "查询申请", exact: true }).click();
-    await expect(page.getByText("申请第1页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 1);
     await expect(pagerTotal(page, 25)).toBeVisible();
     await page.getByRole("button", { name: "申请下一页", exact: true }).click();
-    await expect(page.getByText("申请第2页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 2);
     await expect(pagerTotal(page, 25)).toBeVisible();
     // The enterprise list shows ten a page: the oldest of 25 is on page 3.
     await page.getByRole("button", { name: "申请下一页", exact: true }).click();
-    await expect(page.getByText("申请第3页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 3);
     await expect(pagerTotal(page, 25)).toBeVisible();
     const oldest = fixture.application_ids[0];
     await page
@@ -63,11 +63,11 @@ test("application queue reaches history with combined filters and resets after c
     await page
       .getByRole("button", { name: "← 返回申请列表", exact: true })
       .click();
-    await expect(page.getByText("申请第3页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 3);
     await expect(pagerTotal(page, 25)).toBeVisible();
     await page.getByLabel("检索申请编号").fill(String(oldest));
     await page.getByRole("button", { name: "查询申请", exact: true }).click();
-    await expect(page.getByText("申请第1页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 1);
     await expect(pagerTotal(page, 1)).toBeVisible();
     await expect(
       page.getByRole("heading", {
@@ -125,7 +125,7 @@ test("application queue reaches history with combined filters and resets after c
     await page.getByLabel("检索申请场站或企业").fill(fixture.name);
     await page.getByLabel("筛选申请状态").selectOption("draft");
     await page.getByRole("button", { name: "查询申请", exact: true }).click();
-    await expect(page.getByText("申请第1页", { exact: true })).toBeVisible();
+    await expectPager(page, "申请分页", 1);
     await expect(pagerTotal(page, 1)).toBeVisible();
     await page.screenshot({
       path: "test-results/application-queue.png",

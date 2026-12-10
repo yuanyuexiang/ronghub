@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -71,9 +71,7 @@ test("historical runtime keeps independent axes, unknown gaps and clipped comple
     expect(new URL((await response).url()).searchParams.get("start_at")).toBe(
       "2026-11-01T00:00:00.000Z",
     );
-    await expect(
-      page.getByText("运行记录第1页 · 共26个区间", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "运行记录分页", 1, 26, "个区间");
     const connection = page.getByLabel("演示连接状态覆盖", { exact: true }),
       operation = page.getByLabel("演示业务状态覆盖", { exact: true });
     await expect(connection).toContainText(
@@ -92,9 +90,7 @@ test("historical runtime keeps independent axes, unknown gaps and clipped comple
     await page
       .getByRole("button", { name: "运行记录下一页", exact: true })
       .click();
-    await expect(
-      page.getByText("运行记录第2页 · 共26个区间", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "运行记录分页", 2, 26, "个区间");
     await expect(page.locator("tbody tr")).toHaveCount(6);
     await page
       .getByLabel("历史运行开始时间", { exact: true })
@@ -117,9 +113,7 @@ test("historical runtime keeps independent axes, unknown gaps and clipped comple
     await page
       .getByRole("button", { name: "查询历史运行", exact: true })
       .click();
-    await expect(
-      page.getByText("运行记录第1页 · 共1个区间", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "运行记录分页", 1, 1, "个区间");
     await expect(connection).toContainText("已上送3,600秒");
     await expect(operation).toContainText("已上送0秒");
     await expect(operation).toContainText("暂无占比");
@@ -135,9 +129,7 @@ test("historical runtime keeps independent axes, unknown gaps and clipped comple
     await page
       .getByRole("button", { name: "查询历史运行", exact: true })
       .click();
-    await expect(
-      page.getByText("运行记录第1页 · 共2个区间", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "运行记录分页", 1, 2, "个区间");
     await expect(connection).toContainText("已上送15秒");
     await expect(operation).toContainText("已上送15秒");
     await page.screenshot({

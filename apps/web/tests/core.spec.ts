@@ -280,9 +280,10 @@ test("operator material submission and regulator approval across browser context
     expect((await updated).status()).toBe(200);
     await expect(submit).toBeEnabled();
     await submit.click();
+    // Prototype VX2WaA7Ljjn shows a submitted application to the operator as 审核中.
     await expect(
       op.getByRole("region", { name: "申请详情工作区", exact: true }),
-    ).toContainText("待审核");
+    ).toContainText("审核中");
     await expect(op.getByLabel("上传申请材料")).toHaveCount(0);
     await navigateWorkspace(reg, "运营总览与多维度数据筛选");
     await reg.getByRole("button", { name: /^接入审核 / }).click();

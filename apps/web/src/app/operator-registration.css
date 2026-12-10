@@ -392,12 +392,15 @@
     min-height: 36px;
     padding-block: 0;
   }
+  /* Chinese words stay whole; a date and its time fold at the space only when the
+     table would otherwise push 操作 out of view. */
   :where(.workspace main.content) .company-table :is(th, td) {
     padding-inline: 8px;
-    white-space: nowrap;
+    white-space: normal;
+    word-break: keep-all;
   }
   :where(.workspace main.content) .company-table td:first-child {
-    white-space: normal;
+    word-break: normal;
     min-width: 150px;
   }
   .company-table td .action-row {

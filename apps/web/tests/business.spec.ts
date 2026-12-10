@@ -737,7 +737,7 @@ test("alert samples merge, recover and remain visible to the owning enterprise",
     const row = reg.getByRole("row").filter({
       has: reg.getByTitle(`ALERT-${opened.event_id}`, { exact: true }),
     });
-    await expect(row).toContainText("持续异常");
+    await expect(row).toContainText("持续离线");
     const merged = await sample("50");
     expect(merged.event_id).toBe(opened.event_id);
     expect(merged.outcome).toBe("merged");

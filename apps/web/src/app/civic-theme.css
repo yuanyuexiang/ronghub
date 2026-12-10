@@ -162,7 +162,6 @@
       .business-form button,
       .application-filters button,
       .directory-filter-actions button,
-      .publication-pagination button,
       .hazard-panel button,
       .search button
     ) {
@@ -183,7 +182,6 @@
       .business-form button,
       .application-filters button,
       .directory-filter-actions button,
-      .publication-pagination button,
       .hazard-panel button,
       .search button
     ):not(:disabled):hover {
@@ -338,11 +336,6 @@
   body .prototype-workspace .red {
     color: var(--civic-danger);
     background: var(--color-danger-bg);
-  }
-  body .prototype-workspace .publication-pagination {
-    padding: 16px 20px;
-    font-size: var(--text-dense);
-    color: var(--civic-secondary);
   }
 
   /* Overview hierarchy: equal importance is expressed through a shared card treatment. */

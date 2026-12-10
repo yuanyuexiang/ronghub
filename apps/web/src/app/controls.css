@@ -260,10 +260,7 @@
   :where(.workspace main.content)
     :is(
       .pagination,
-      .application-pagination,
       .picker-pages,
-      .publication-pagination,
-      .device-pagination,
       .alert-config-pagination
     ) {
     display: flex;
@@ -276,10 +273,7 @@
   :where(.workspace main.content)
     :is(
       .pagination,
-      .application-pagination,
       .picker-pages,
-      .publication-pagination,
-      .device-pagination,
       .alert-config-pagination
     )
     button {
@@ -607,9 +601,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  :where(.prototype-workspace)
-    .station-ranking
-    .publication-pagination {
+  :where(.prototype-workspace) .station-ranking > .pager {
     padding-inline: var(--ranking-gutter);
   }
   :where(.prototype-workspace)

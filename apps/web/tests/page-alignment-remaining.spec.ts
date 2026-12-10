@@ -375,8 +375,11 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
   await expect(
     page.getByRole("button", { name: "监管通知", exact: true }),
   ).toBeVisible();
+  // No loading or error notice remains; the pager's own total is a status too.
   await expect(
-    page.getByLabel("昨日电量排名", { exact: true }).getByRole("status"),
+    page
+      .getByLabel("昨日电量排名", { exact: true })
+      .locator('[role="status"]:not(.pager-total)'),
   ).toHaveCount(0);
   await page.screenshot({
     path: "../../.backups/remaining-operator-overview.png",

@@ -383,7 +383,7 @@ test("operator station rows open the correct intake paths and preserve station s
     await expect(
       page.getByRole("heading", { name: `APP-${record.id} · 场站接入` }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "关闭详情", exact: true }).click();
+    await page.getByRole("button", { name: "← 返回申请列表", exact: true }).click();
     await expect(
       page.getByRole("row").filter({ hasText: `APP-${record.id}` }),
     ).toContainText("无提交记录");
@@ -400,9 +400,9 @@ test("operator station rows open the correct intake paths and preserve station s
     await expect(page.getByLabel("申请场站", { exact: true })).toHaveValue(
       String(operating.station_id),
     );
-    await expect(page.getByLabel("申请类型", { exact: true })).toHaveValue(
-      "change",
-    );
+    await expect(
+      page.getByRole("combobox", { name: "申请类型", exact: true }),
+    ).toHaveValue("change");
 
     await (
       await showStation(operating.name)

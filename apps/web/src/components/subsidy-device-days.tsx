@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { QueryBar, TableToolbar } from "./list-kit";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 import { StationPicker } from "./station-picker";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
@@ -340,25 +340,17 @@ export function SubsidyDeviceDays() {
               当前条件下没有已上报设备日记录；不代表零电量或零故障。
             </p>
           )}
-          <div className="pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={exporting || data.page <= 1}
-              onClick={() => setApplied({ ...applied!, page: data.page - 1 })}
-            >
-              设备日观测上一页
-            </button>
-            <span>
-              第{data.page}页 · 共{data.total}条设备日观测
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={exporting || data.page * data.page_size >= data.total}
-              onClick={() => setApplied({ ...applied!, page: data.page + 1 })}
-            >
-              设备日观测下一页
-            </button>
-          </div>
+          <Pager
+            label="设备日观测分页"
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={exporting}
+            unit="条设备日观测"
+            prevLabel="设备日观测上一页"
+            nextLabel="设备日观测下一页"
+            onPage={(page) => setApplied({ ...applied!, page })}
+          />
         </>
       )}
     </section>

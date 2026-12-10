@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ConfirmDialog, RowLink } from "./list-kit";
+import { ConfirmDialog, Pager, RowLink } from "./list-kit";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 type Preference = ApiSchemas["PreferenceResponse"];
@@ -418,25 +418,17 @@ export function AlertNotifications({
                   <p className="empty">没有匹配的接收人</p>
                 )}
               </div>
-              <div className="notification-pagination">
-                <button
-                  className="outline pager-step-text"
-                  disabled={busy || query.page <= 1}
-                  onClick={() => setQuery({ ...query, page: query.page - 1 })}
-                >
-                  接收人上一页
-                </button>
-                <span>
-                  第{contacts.page}页 · 共{contacts.total}人
-                </span>
-                <button
-                  className="outline pager-step-text"
-                  disabled={busy || query.page * 20 >= contacts.total}
-                  onClick={() => setQuery({ ...query, page: query.page + 1 })}
-                >
-                  接收人下一页
-                </button>
-              </div>
+              <Pager
+                label="接收人分页"
+                page={query.page}
+                pageSize={20}
+                total={contacts.total}
+                busy={busy}
+                unit="人"
+                prevLabel="接收人上一页"
+                nextLabel="接收人下一页"
+                onPage={(page) => setQuery({ ...query, page })}
+              />
             </>
           )}
           </div>
@@ -673,36 +665,16 @@ export function AlertNotifications({
                       </p>
                     )}
                   </div>
-                  <div className="notification-pagination">
-                    <button
-                      className="outline pager-step-text"
-                      disabled={historyQuery.page <= 1}
-                      onClick={() =>
-                        setHistoryQuery({
-                          ...historyQuery,
-                          page: historyQuery.page - 1,
-                        })
-                      }
-                    >
-                      通知记录上一页
-                    </button>
-                    <span>第{historyQuery.page}页</span>
-                    <button
-                      className="outline pager-step-text"
-                      disabled={
-                        historyQuery.page * 20 >=
-                        Math.max(routes.total, deliveries.total)
-                      }
-                      onClick={() =>
-                        setHistoryQuery({
-                          ...historyQuery,
-                          page: historyQuery.page + 1,
-                        })
-                      }
-                    >
-                      通知记录下一页
-                    </button>
-                  </div>
+                  <Pager
+                    label="通知记录分页"
+                    page={historyQuery.page}
+                    pageSize={20}
+                    total={Math.max(routes.total, deliveries.total)}
+                    showTotal={false}
+                    prevLabel="通知记录上一页"
+                    nextLabel="通知记录下一页"
+                    onPage={(page) => setHistoryQuery({ ...historyQuery, page })}
+                  />
                 </>
               )}
             </>

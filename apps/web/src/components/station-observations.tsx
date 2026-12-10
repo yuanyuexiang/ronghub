@@ -486,29 +486,17 @@ function ActionHistory({
           {!data.items.length && (
             <p className="empty">未留存动作记录，不从当前状态补造办理过程。</p>
           )}
-          <div className="device-pagination">
-            <small>
-              第{data.page}页 · 共{data.total}条动作
-            </small>
-            <div>
-              <button
-                className="outline pager-step-text"
-                aria-label="流转动作上一页"
-                disabled={busy || page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页
-              </button>
-              <button
-                className="outline pager-step-text"
-                aria-label="流转动作下一页"
-                disabled={busy || page * 10 >= data.total}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页
-              </button>
-            </div>
-          </div>
+          <Pager
+            label="流转动作分页"
+            page={page}
+            pageSize={10}
+            total={data.total}
+            busy={busy}
+            unit="条动作"
+            prevLabel="流转动作上一页"
+            nextLabel="流转动作下一页"
+            onPage={setPage}
+          />
         </>
       )}
     </div>

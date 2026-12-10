@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, Page } from "./fixtures";
+import { navigateWorkspace, test, expect, Page, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -62,9 +62,7 @@ test("order summary shows partial metric coverage and pages equipment groups wit
     await operator
       .getByRole("button", { name: "查询订单汇总", exact: true })
       .click();
-    await expect(
-      operator.getByText("汇总第1页 · 共1组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(operator, "汇总分页", 1, 1, "组");
     const station = operator.getByRole("row").filter({
       has: operator.getByRole("cell").filter({ hasText: fixture.name }),
     });
@@ -87,9 +85,7 @@ test("order summary shows partial metric coverage and pages equipment groups wit
     await operator
       .getByRole("button", { name: "查询订单汇总", exact: true })
       .click();
-    await expect(
-      operator.getByText("汇总第1页 · 共25组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(operator, "汇总分页", 1, 25, "组");
     const missing = operator.getByRole("row").filter({
       has: operator.getByText("browser-equipment-000", { exact: true }),
     });
@@ -97,9 +93,7 @@ test("order summary shows partial metric coverage and pages equipment groups wit
     await operator
       .getByRole("button", { name: "汇总下一页", exact: true })
       .click();
-    await expect(
-      operator.getByText("汇总第2页 · 共25组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(operator, "汇总分页", 2, 25, "组");
     await expect(operator.getByRole("row")).toHaveCount(6);
     await operator.screenshot({
       path: "test-results/order-summary-equipment.png",

@@ -112,7 +112,7 @@ test("module URLs restore authorized routes with Back and Forward", async ({
   await navigateWorkspace(page, /^(统计分析|充电量统计)$/);
   await page.goBack();
   await expect(
-    page.getByRole("region", { name: "全部监管协议", exact: true }),
+    page.getByRole("region", { name: "监管协议阅读区", exact: true }),
   ).toBeVisible();
   await page.goForward();
   await expect(
@@ -120,7 +120,7 @@ test("module URLs restore authorized routes with Back and Forward", async ({
   ).toBeVisible();
   await page.goto(saved);
   await expect(
-    page.getByRole("region", { name: "全部监管协议", exact: true }),
+    page.getByRole("region", { name: "监管协议阅读区", exact: true }),
   ).toBeVisible();
 });
 test("content editor hides the list and protects unsaved text", async ({
@@ -196,9 +196,10 @@ test("association evaluation process and data entries respect its business bound
   ).toBeVisible();
   await navigateWorkspace(page, /^(数据支撑评价|数据支撑查看)$/);
   await expect(
+    // The page title sits at the end of the top-bar breadcrumb.
     page.getByRole("heading", {
       name: /^(数据支撑评价|数据支撑查看)$/,
-      level: 2,
+      level: 1,
       exact: true,
     }),
   ).toBeVisible();

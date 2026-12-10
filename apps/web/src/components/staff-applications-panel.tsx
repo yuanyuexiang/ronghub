@@ -9,7 +9,7 @@ import { usePageRefresh } from "./page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { AccountReviewDialog } from "./account-review-dialog";
-import { QueryBar } from "./list-kit";
+import { Pager, QueryBar } from "./list-kit";
 const roles = { regulator: "监管工作人员", association: "协会工作人员" };
 const statuses = { pending: "待审核", approved: "已开通", rejected: "已驳回" };
 export function StaffApplicationsPanel({
@@ -223,25 +223,16 @@ export function StaffApplicationsPanel({
               </table>
             </div>
             {!data.total && <p className="empty">暂无符合条件的人员账号申请</p>}
-            <div className="business-form">
-              <button
-                className="outline"
-                disabled={loading || query.page <= 1}
-                onClick={() => setQuery({ ...query, page: query.page - 1 })}
-              >
-                上一页人员申请
-              </button>
-              <span>
-                第{query.page}页 · 共{data.total}条
-              </span>
-              <button
-                className="outline"
-                disabled={loading || query.page * 20 >= data.total}
-                onClick={() => setQuery({ ...query, page: query.page + 1 })}
-              >
-                下一页人员申请
-              </button>
-            </div>
+            <Pager
+              label="人员申请分页"
+              page={query.page}
+              pageSize={20}
+              total={data.total}
+              busy={loading}
+              prevLabel="上一页人员申请"
+              nextLabel="下一页人员申请"
+              onPage={(page) => setQuery({ ...query, page })}
+            />
           </>
         )}
       </section>

@@ -1,7 +1,7 @@
 "use client";
 import { requestKey } from "../lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ConfirmDialog } from "./list-kit";
+import { ConfirmDialog, Pager } from "./list-kit";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
@@ -354,29 +354,15 @@ export function ConfiguredObservations({
               筛选观测规则
             </button>
           </div>
-          <div className="action-row">
-            <button
-              className="outline pager-step-text"
-              disabled={ruleQuery.page <= 1}
-              onClick={() =>
-                setRuleQuery({ ...ruleQuery, page: ruleQuery.page - 1 })
-              }
-            >
-              观测规则上一页
-            </button>
-            <small>
-              {ruleQuery.page}页 / {ruleTotal}条
-            </small>
-            <button
-              className="outline pager-step-text"
-              disabled={ruleQuery.page * 20 >= ruleTotal}
-              onClick={() =>
-                setRuleQuery({ ...ruleQuery, page: ruleQuery.page + 1 })
-              }
-            >
-              观测规则下一页
-            </button>
-          </div>
+          <Pager
+            label="观测规则分页"
+            page={ruleQuery.page}
+            pageSize={20}
+            total={ruleTotal}
+            prevLabel="观测规则上一页"
+            nextLabel="观测规则下一页"
+            onPage={(page) => setRuleQuery({ ...ruleQuery, page })}
+          />
         </div>
         {canWrite && rule && (
           <>
@@ -427,35 +413,15 @@ export function ConfiguredObservations({
                     筛选观测设备
                   </button>
                 </div>
-                <div className="action-row">
-                  <button
-                    className="outline pager-step-text"
-                    disabled={equipmentQuery.page <= 1}
-                    onClick={() =>
-                      setEquipmentQuery({
-                        ...equipmentQuery,
-                        page: equipmentQuery.page - 1,
-                      })
-                    }
-                  >
-                    观测设备上一页
-                  </button>
-                  <small>
-                    {equipmentQuery.page}页 / {equipmentTotal}条
-                  </small>
-                  <button
-                    className="outline pager-step-text"
-                    disabled={equipmentQuery.page * 20 >= equipmentTotal}
-                    onClick={() =>
-                      setEquipmentQuery({
-                        ...equipmentQuery,
-                        page: equipmentQuery.page + 1,
-                      })
-                    }
-                  >
-                    观测设备下一页
-                  </button>
-                </div>
+                <Pager
+                  label="观测设备分页"
+                  page={equipmentQuery.page}
+                  pageSize={20}
+                  total={equipmentTotal}
+                  prevLabel="观测设备上一页"
+                  nextLabel="观测设备下一页"
+                  onPage={(page) => setEquipmentQuery({ ...equipmentQuery, page })}
+                />
               </div>
             )}
             <label>
@@ -687,25 +653,15 @@ export function ConfiguredObservations({
               <p className="empty">该范围没有独立观测记录</p>
             )}
           </div>
-          <div className="configured-observations-actions">
-            <button
-              className="outline pager-step-text"
-              disabled={query.page <= 1}
-              onClick={() => setQuery({ ...query, page: query.page - 1 })}
-            >
-              独立观测上一页
-            </button>
-            <span>
-              第{data.page}页 · 共{data.total}条
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={query.page * 20 >= data.total}
-              onClick={() => setQuery({ ...query, page: query.page + 1 })}
-            >
-              独立观测下一页
-            </button>
-          </div>
+          <Pager
+            label="独立观测分页"
+            page={query.page}
+            pageSize={20}
+            total={data.total}
+            prevLabel="独立观测上一页"
+            nextLabel="独立观测下一页"
+            onPage={(page) => setQuery({ ...query, page })}
+          />
         </>
       )}
     </section>

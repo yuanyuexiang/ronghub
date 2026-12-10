@@ -194,7 +194,7 @@
     color: var(--civic-secondary, var(--color-ink-600));
     font-size: var(--text-dense);
   }
-  :where(.workspace main.content) :is(.pager, .application-pagination) .pager-total {
+  :where(.workspace main.content) .pager .pager-total {
     margin-inline-end: auto;
     color: var(--color-ink-500);
     font-size: var(--text-dense);
@@ -4703,7 +4703,7 @@
       font-weight: var(--weight-semibold);
       overflow-wrap: anywhere;
     }
-    & > table .numeric-cell > span {
+    & > table .numeric-cell > span:not(.station-ranking-unit) {
       display: inline;
     }
   }

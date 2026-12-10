@@ -5,10 +5,10 @@ import { SingleRuntimePanel } from "./runtime-panel";
 import { QualityPanel } from "./quality-panel";
 import { ChargingSubsidyReport } from "./charging-subsidy-report";
 import { usePageRefresh } from "./page-refresh";
-import { PageSizeAndJump } from "./page-size-and-jump";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { useEffect, useState } from "react";
+import { Pager } from "./list-kit";
 type Report = ApiSchemas["EnergyStatistics"];
 const labels: Record<string, string> = {
   utilization: "利用率",
@@ -143,36 +143,17 @@ export function StatisticsPanel({ role }: { role: string }) {
   );
   const totalGroups = data?.dimension_ranking.length ?? 0;
   const pagination = (
-    <div className="publication-pagination">
-      <button
-        className="outline pager-step-text"
-        disabled={page <= 1}
-        onClick={() => setPage(page - 1)}
-      >
-        上一页
-      </button>
-      <span>
-        第{page}页 · 共{totalGroups}条
-      </span>
-      <button
-        className="outline pager-step-text"
-        disabled={page * pageSize >= totalGroups}
-        onClick={() => setPage(page + 1)}
-      >
-        下一页
-      </button>
-      <PageSizeAndJump
-        page={page}
-        pageSize={pageSize}
-        total={totalGroups}
-        busy={loading}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
-    </div>
+    <Pager
+      page={page}
+      pageSize={pageSize}
+      total={totalGroups}
+      busy={loading}
+      onPage={setPage}
+      onPageSize={(size) => {
+        setPageSize(size);
+        setPage(1);
+      }}
+    />
   );
   const ranking = data && (
     <section className="panel">

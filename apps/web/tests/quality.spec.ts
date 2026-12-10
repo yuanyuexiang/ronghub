@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -136,14 +136,10 @@ test("regional and enterprise quality keeps empty stations, observed cohorts and
     await page
       .getByRole("button", { name: "查询质量观测", exact: true })
       .click();
-    await expect(
-      page.getByText("质量第1页 · 共26组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "质量分页", 1, 26, "组");
     await expect(page.locator(".quality-panel tbody tr")).toHaveCount(20);
     await page.getByRole("button", { name: "质量下一页", exact: true }).click();
-    await expect(
-      page.getByText("质量第2页 · 共26组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "质量分页", 2, 26, "组");
     await expect(page.locator(".quality-panel tbody tr")).toHaveCount(6);
     await page
       .getByLabel("质量站企名称筛选", { exact: true })
@@ -172,9 +168,7 @@ test("regional and enterprise quality keeps empty stations, observed cohorts and
     await page
       .getByRole("button", { name: "查询质量观测", exact: true })
       .click();
-    await expect(
-      page.getByText("质量第1页 · 共1组", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "质量分页", 1, 1, "组");
     await expect(page.locator(".quality-panel .runtime-applied")).toContainText(
       "按当前运营企业",
     );

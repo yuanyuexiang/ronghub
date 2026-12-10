@@ -29,7 +29,7 @@ const MapCanvas = dynamic(() => import("./station-map-canvas"), {
   loading: () => <p className="empty">正在加载地图组件…</p>,
 });
 import { hasBasemap, basemapName } from "./station-map-config";
-import { MultiSelect } from "./list-kit";
+import { MultiSelect, Pager } from "./list-kit";
 const empty = {
   q: "",
   district: "",
@@ -856,24 +856,16 @@ export function StationMapPanel({
                 {!rows.length && !loading && (
                   <p className="empty">当前范围没有场站</p>
                 )}
-                <div className="action-row">
-                  <button
-                    className="outline pager-step-text"
-                    aria-label="地图列表上一页"
-                    disabled={page <= 1 || loading}
-                    onClick={() => setPage((p) => p - 1)}
-                  >
-                    上一页
-                  </button>
-                  <button
-                    className="outline pager-step-text"
-                    aria-label="地图列表下一页"
-                    disabled={page * 20 >= total || loading}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    下一页
-                  </button>
-                </div>
+                <Pager
+                  label="地图列表分页"
+                  page={page}
+                  pageSize={20}
+                  total={total}
+                  busy={loading}
+                  prevLabel="地图列表上一页"
+                  nextLabel="地图列表下一页"
+                  onPage={setPage}
+                />
               </>
             )}
           </div>

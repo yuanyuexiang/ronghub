@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { businessStates, stationTypes } from "./station-map-types";
+import { Pager } from "./list-kit";
 type Profile = ApiSchemas["SourceProfile"];
 type Content = ApiSchemas["ReviewContent"];
 export type ApplicationReviewState = {
@@ -431,29 +432,16 @@ export function ApplicationEvidencePanel({
                   </button>
                 ))}
               </div>
-              <div className="device-pagination">
-                <small>
-                  送审版本第{submissions.page}页 · 共{submissions.total}次提交
-                </small>
-                <div>
-                  <button
-                    className="outline pager-step-text"
-                    aria-label="送审版本上一页"
-                    disabled={page <= 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    上一页
-                  </button>
-                  <button
-                    className="outline pager-step-text"
-                    aria-label="送审版本下一页"
-                    disabled={page * 10 >= submissions.total}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    下一页
-                  </button>
-                </div>
-              </div>
+              <Pager
+                label="送审版本分页"
+                page={page}
+                pageSize={10}
+                total={submissions.total}
+                unit="次提交"
+                prevLabel="送审版本上一页"
+                nextLabel="送审版本下一页"
+                onPage={setPage}
+              />
             </>
           )}
           {snapshotError && (

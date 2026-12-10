@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { navigateWorkspace, test, expect, type Page, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -98,9 +98,7 @@ test("worker device days distinguish zero and missing with scoped applied-query 
     expect(response.status()).toBe(200);
     const payload = await response.json();
     expect(payload.total).toBe(3);
-    await expect(
-      section.getByText("第1页 · 共3条设备日观测", { exact: true }),
-    ).toBeVisible();
+    await expectPager(section, "设备日观测分页", 1, 3, "条设备日观测");
     const zero = section.getByRole("row").filter({ hasText: "2026-11-02" });
     await expect(zero.getByRole("cell").nth(3)).toContainText("0.000000");
     await expect(zero).toContainText("完整日计量");
@@ -169,9 +167,7 @@ test("worker device days distinguish zero and missing with scoped applied-query 
     ).toHaveCount(0);
     await owner.unroute("**/api/v1/subsidy/device-days?**");
     await owner.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await expect(
-      section.getByText("第1页 · 共3条设备日观测", { exact: true }),
-    ).toBeVisible();
+    await expectPager(section, "设备日观测分页", 1, 3, "条设备日观测");
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));
   }

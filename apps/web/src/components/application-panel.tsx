@@ -1,6 +1,5 @@
 "use client";
 import { StationDirectory } from "./station-directory";
-import { PageSizeAndJump } from "./page-size-and-jump";
 import { useBusinessView, useInboxTarget } from "./business-view-context";
 import { useRecordFocus } from "./use-record-focus";
 import {
@@ -13,7 +12,7 @@ import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { StationPicker } from "./station-picker";
-import { QueryBar, RowLink, TableToolbar } from "./list-kit";
+import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { AccessProgress } from "./access-progress";
 import { AccessReview } from "./access-review";
 import { DraftEditor } from "./draft-editor";
@@ -1208,53 +1207,25 @@ export function ApplicationPanel({
               <p className="empty">当前条件下没有申请记录</p>
             )}
           </div>
-          <div className="action-row application-pagination" role="navigation" aria-label="申请分页">
-            {!listLoading && !error && (
-              <span className="pager-total" role="status">共 {total} 条</span>
-            )}
-            <button
-              className="outline pager-step-text"
-              disabled={
-                busy ||
-                materialBusy ||
-                editorBusy ||
-                listLoading ||
-                query.page === 1
-              }
-              onClick={() => setQuery({ ...query, page: query.page - 1 })}
-            >
-              申请上一页
-            </button>
-            <span>
-              申请第{query.page}页
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={
-                busy ||
-                materialBusy ||
-                editorBusy ||
-                listLoading ||
-                query.page * pageSize >= total
-              }
-              onClick={() => setQuery({ ...query, page: query.page + 1 })}
-            >
-              申请下一页
-            </button>
-            {operatorIntake && (
-              <PageSizeAndJump
-                page={query.page}
-                pageSize={pageSize}
-                total={total}
-                busy={busy || materialBusy || editorBusy || listLoading}
-                onPageChange={(page) => setQuery({ ...query, page })}
-                onPageSizeChange={(size) => {
-                  setPageSize(size);
-                  setQuery({ ...query, page: 1 });
-                }}
-              />
-            )}
-          </div>
+          <Pager
+            label="申请分页"
+            page={query.page}
+            pageSize={pageSize}
+            total={total}
+            busy={busy || materialBusy || editorBusy || listLoading}
+            showTotal={!listLoading && !error}
+            prevLabel="申请上一页"
+            nextLabel="申请下一页"
+            onPage={(page) => setQuery({ ...query, page })}
+            onPageSize={
+              operatorIntake
+                ? (size) => {
+                    setPageSize(size);
+                    setQuery({ ...query, page: 1 });
+                  }
+                : undefined
+            }
+          />
         </div>
         {detail && role !== "operator" && (
           <div

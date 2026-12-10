@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import { navigateWorkspace, test, expect, type Page, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -89,7 +89,7 @@ test("multi-company notice creates independent records and isolates enterprise r
     await reg
       .getByRole("button", { name: "查询通知记录", exact: true })
       .click();
-    await expect(reg.getByText("第1页 · 共2条", { exact: true })).toBeVisible();
+    await expectPager(reg, "通知记录分页", 1, 2);
     for (const page of [own, other]) {
       await expect(
         page.getByRole("heading", { name: "逐企业通知记录" }),
@@ -144,6 +144,8 @@ test("multi-company notice creates independent records and isolates enterprise r
     await own.keyboard.press("Escape");
     await expect(linkInput).toHaveCount(0);
     await expect(dialog).toBeVisible();
+    // Closing the link box hands focus back to the reply on the next frame; Esc then targets the dialog.
+    await expect(editor).toBeFocused();
     own.once("dialog", (prompt) => prompt.dismiss());
     await own.keyboard.press("Escape");
     await expect(editor).toHaveText("未保存的回复");
@@ -212,9 +214,7 @@ test("multi-company notice creates independent records and isolates enterprise r
     const records = reg.locator("section.panel").filter({
       has: reg.getByRole("heading", { name: "逐企业通知记录", exact: true }),
     });
-    await expect(
-      records.getByText("第1页 · 共1条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(records, "通知记录分页", 1, 1);
     await expect(
       records.getByRole("cell", { name: "演示运营商甲", exact: true }),
     ).toBeVisible();
@@ -246,9 +246,7 @@ test("multi-company notice creates independent records and isolates enterprise r
     await expect(reg.getByLabel("通知记录回复", { exact: true })).toHaveValue(
       "true",
     );
-    await expect(
-      records.getByText("第1页 · 共1条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(records, "通知记录分页", 1, 1);
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
     execFileSync(

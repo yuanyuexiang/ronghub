@@ -1013,7 +1013,7 @@ export function AuthorizationPanel({
             aria-label="账号列表"
             tabIndex={0}
           >
-            <table className="fit-table">
+            <table className="fit-table account-table">
               <thead>
                 <tr>
                   {[

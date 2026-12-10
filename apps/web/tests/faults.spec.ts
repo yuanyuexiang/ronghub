@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect } from "./fixtures";
+import { navigateWorkspace, test, expect, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -46,17 +46,13 @@ test("source fault histories keep lifecycle, recovered sample averages and compl
     expect(new URL((await response).url()).searchParams.get("start_at")).toBe(
       "2026-11-01T00:00:00.000Z",
     );
-    await expect(
-      page.getByText("故障第1页 · 共25条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "故障分页", 1, 25);
     const summary = page.getByLabel("故障源内观测汇总");
     await expect(summary).toContainText("观测25件 · 未恢复8 · 已恢复9 · 未知8");
     await expect(summary).toContainText("已恢复样本平均经过时长：30");
     await expect(page.locator("tbody tr")).toHaveCount(20);
     await page.getByRole("button", { name: "故障下一页", exact: true }).click();
-    await expect(
-      page.getByText("故障第2页 · 共25条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "故障分页", 2, 25);
     await expect(page.locator("tbody tr")).toHaveCount(5);
     await page
       .getByLabel("故障检索名称", { exact: true })
@@ -76,9 +72,7 @@ test("source fault histories keep lifecycle, recovered sample averages and compl
       .getByLabel("故障筛选状态", { exact: true })
       .selectOption("active");
     await page.getByRole("button", { name: "查询故障", exact: true }).click();
-    await expect(
-      page.getByText("故障第1页 · 共8条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(page, "故障分页", 1, 8);
     await expect(summary).toContainText("暂无样本");
     await expect(page.locator("tbody")).toContainText("暂无恢复时间");
     await page.screenshot({

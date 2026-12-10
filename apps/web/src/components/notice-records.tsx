@@ -1,7 +1,7 @@
 "use client";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
-import { QueryBar, TableToolbar } from "./list-kit";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 
@@ -247,27 +247,16 @@ export function NoticeRecords({
                 </table>
               </div>
               {!data.total && <p className="empty">暂无符合条件的逐企业记录</p>}
-              <div className="pagination">
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={loading || query.page <= 1}
-                  onClick={() => setQuery({ ...query, page: query.page - 1 })}
-                >
-                  上一页通知记录
-                </button>
-                <span>
-                  第{query.page}页 · 共{data.total}条
-                </span>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={loading || query.page * 20 >= data.total}
-                  onClick={() => setQuery({ ...query, page: query.page + 1 })}
-                >
-                  下一页通知记录
-                </button>
-              </div>
+              <Pager
+                label="通知记录分页"
+                page={query.page}
+                pageSize={20}
+                total={data.total}
+                busy={loading}
+                prevLabel="上一页通知记录"
+                nextLabel="下一页通知记录"
+                onPage={(page) => setQuery({ ...query, page })}
+              />
             </>
           )}
         </>

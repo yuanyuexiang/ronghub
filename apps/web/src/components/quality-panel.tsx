@@ -1,6 +1,6 @@
 "use client";
 
-import { TableToolbar } from "./list-kit";
+import { Pager, TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -723,33 +723,17 @@ export function QualityPanel({
               </table>
             </div>
           )}
-          <div className="action-row application-pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page <= 1}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page - 1 } : current,
-                )
-              }
-            >
-              质量上一页
-            </button>
-            <span>
-              质量第{data.page}页 · 共{data.total}组
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page * data.page_size >= data.total}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page + 1 } : current,
-                )
-              }
-            >
-              质量下一页
-            </button>
-          </div>
+          <Pager
+            label="质量分页"
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={busy}
+            unit="组"
+            prevLabel="质量上一页"
+            nextLabel="质量下一页"
+            onPage={(page) => setQuery((current) => current ? { ...current, page } : current)}
+          />
           {focusedGroup && focusedStream && (
             <section className="runtime-stream quality-details">
               <h3>

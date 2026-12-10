@@ -3,7 +3,7 @@ import { usePageRefresh } from "./page-refresh";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
-import { QueryBar } from "./list-kit";
+import { Pager, QueryBar } from "./list-kit";
 
 type Filters = {
   q: string;
@@ -354,29 +354,16 @@ export function FaultsPanel() {
           {!data.items.length && (
             <p className="empty">当前条件下没有故障记录</p>
           )}
-          <div className="action-row application-pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page <= 1}
-              onClick={() =>
-                setQuery((current) => ({ ...current, page: current.page - 1 }))
-              }
-            >
-              故障上一页
-            </button>
-            <span>
-              故障第{data.page}页 · 共{data.total}条
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page * data.page_size >= data.total}
-              onClick={() =>
-                setQuery((current) => ({ ...current, page: current.page + 1 }))
-              }
-            >
-              故障下一页
-            </button>
-          </div>
+          <Pager
+            label="故障分页"
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={busy}
+            prevLabel="故障上一页"
+            nextLabel="故障下一页"
+            onPage={(page) => setQuery((current) => ({ ...current, page }))}
+          />
         </>
       )}
     </section>

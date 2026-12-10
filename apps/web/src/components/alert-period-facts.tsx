@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { StationPicker } from "./station-picker";
+import { Pager } from "./list-kit";
 type Fact = ApiSchemas["PeriodFactResponse"];
 const quality: Record<string, string> = {
   incomplete_members: "设备集合未完整返回",
@@ -176,25 +177,12 @@ export function AlertPeriodFacts() {
                     暂无匹配的独立周期来源；演示同步任务完成后可查询。
                   </p>
                 )}
-                <div className="alert-config-pagination">
-                  <span>
-                    共 {data.total} 条 · 第 {query.page} 页
-                  </span>
-                  <button
-                    className="outline pager-step-text"
-                    disabled={query.page <= 1}
-                    onClick={() => setQuery({ ...query, page: query.page - 1 })}
-                  >
-                    上一页
-                  </button>
-                  <button
-                    className="outline pager-step-text"
-                    disabled={query.page * data.page_size >= data.total}
-                    onClick={() => setQuery({ ...query, page: query.page + 1 })}
-                  >
-                    下一页
-                  </button>
-                </div>
+                <Pager
+                  page={query.page}
+                  pageSize={data.page_size}
+                  total={data.total}
+                  onPage={(page) => setQuery({ ...query, page })}
+                />
               </>
             )
           )}

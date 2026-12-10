@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
-import { QueryBar, TableToolbar } from "./list-kit";
+import { Pager, QueryBar, TableToolbar } from "./list-kit";
 import { StationPicker } from "./station-picker";
 
 type Dimension = ApiSchemas["StatisticPage"]["dimension"];
@@ -479,35 +479,17 @@ export function SubsidyStatistics() {
                 </tbody>
               </table>
             </div>
-            <div className="subsidy-statistics-pagination">
-              <button
-                className="pager-step-text"
-                type="button"
-                disabled={loading || exporting || data.page <= 1}
-                onClick={() =>
-                  setApplied(applied && { ...applied, page: applied.page - 1 })
-                }
-              >
-                补贴统计上一页
-              </button>
-              <span>
-                补贴统计第{data.page}页 · 共{data.total}组
-              </span>
-              <button
-                className="pager-step-text"
-                type="button"
-                disabled={
-                  loading ||
-                  exporting ||
-                  data.page * data.page_size >= data.total
-                }
-                onClick={() =>
-                  setApplied(applied && { ...applied, page: applied.page + 1 })
-                }
-              >
-                补贴统计下一页
-              </button>
-            </div>
+            <Pager
+              label="补贴统计分页"
+              page={data.page}
+              pageSize={data.page_size}
+              total={data.total}
+              busy={loading || exporting}
+              unit="组"
+              prevLabel="补贴统计上一页"
+              nextLabel="补贴统计下一页"
+              onPage={(page) => setApplied(applied && { ...applied, page })}
+            />
             <p className="muted">{data.notice}</p>
           </>
         )}

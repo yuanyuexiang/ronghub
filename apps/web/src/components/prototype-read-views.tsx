@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { trimDecimal } from "../lib/decimal-text";
 import { usePageRefresh } from "./page-refresh";
-import { PageSizeAndJump } from "./page-size-and-jump";
 import { Pager, QueryBar, TableToolbar } from "./list-kit";
 import { useCapability } from "./permissions";
 function useRead<T>(
@@ -59,35 +58,14 @@ function Pages({
   onPageSizeChange?: (pageSize: number) => void;
 }) {
   return (
-    <div className="publication-pagination">
-      <button
-        className="outline pager-step-text"
-        disabled={disabled || page <= 1}
-        onClick={() => onChange(page - 1)}
-      >
-        上一页
-      </button>
-      <span>
-        第{page}页 · 共{total}条
-      </span>
-      <button
-        className="outline pager-step-text"
-        disabled={disabled || page * pageSize >= total}
-        onClick={() => onChange(page + 1)}
-      >
-        下一页
-      </button>
-      {onPageSizeChange && (
-        <PageSizeAndJump
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          busy={disabled}
-          onPageChange={onChange}
-          onPageSizeChange={onPageSizeChange}
-        />
-      )}
-    </div>
+    <Pager
+      page={page}
+      pageSize={pageSize}
+      total={total}
+      busy={disabled}
+      onPage={onChange}
+      onPageSize={onPageSizeChange}
+    />
   );
 }
 function Feedback({ error, loading }: { error: string; loading: boolean }) {
@@ -534,25 +512,16 @@ export function StationRanking({
       {!loading && data?.total === 0 && (
         <p className="empty">昨日/今日暂无电量记录或已完成订单</p>
       )}
-      <div className="publication-pagination">
-        <button
-          className="outline pager-step-text"
-          disabled={loading || page <= 1}
-          onClick={() => onPage(page - 1)}
-        >
-          排名上一页
-        </button>
-        <span>
-          第{page}页 · 共{data?.total ?? 0}条
-        </span>
-        <button
-          className="outline pager-step-text"
-          disabled={loading || page * 5 >= (data?.total ?? 0)}
-          onClick={() => onPage(page + 1)}
-        >
-          排名下一页
-        </button>
-      </div>
+      <Pager
+        label="排名分页"
+        page={page}
+        pageSize={5}
+        total={data?.total ?? 0}
+        busy={loading}
+        prevLabel="排名上一页"
+        nextLabel="排名下一页"
+        onPage={onPage}
+      />
     </section>
   );
 }

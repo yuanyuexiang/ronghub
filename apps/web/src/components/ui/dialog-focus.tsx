@@ -7,7 +7,8 @@ import { useEffect } from "react";
  * how each dialog renders:
  * - when a dialog opens and its own code has not placed focus inside, focus moves to its
  *   first field (or first button);
- * - Tab and Shift+Tab stay inside the topmost dialog;
+ * - Tab and Shift+Tab stay inside the topmost dialog, and focus moved outside it (for example
+ *   by a page behind the dialog focusing its own heading) returns to the dialog;
  * - Esc presses the dialog's own 取消 button or icon-only 关闭 button when it has one;
  * - when the dialog closes and focus has been lost, it returns to the control that opened it.
  */
@@ -26,6 +27,13 @@ function topmostDialog(): HTMLElement | null {
 
 function focusables(dialog: HTMLElement) {
   return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible);
+}
+
+/** Focus the dialog's first field, else its first control, else the dialog itself. */
+function focusInside(dialog: HTMLElement) {
+  const items = focusables(dialog);
+  const field = items.find((el) => el.matches("input, select, textarea"));
+  (field ?? items[0] ?? dialog).focus({ preventScroll: true });
 }
 
 /** The dialog's dismiss control: a 取消 button, or an icon-only button labelled 关闭…. */
@@ -54,9 +62,7 @@ export function DialogFocus() {
         // Let the dialog's own effects run first; only step in when focus stayed outside.
         requestAnimationFrame(() => {
           if (!dialog.isConnected || dialog.contains(document.activeElement)) return;
-          const items = focusables(dialog);
-          const field = items.find((el) => el.matches("input, select, textarea"));
-          (field ?? items[0] ?? dialog).focus({ preventScroll: true });
+          focusInside(dialog);
         });
       }
       for (const dialog of [...known]) {
@@ -65,17 +71,23 @@ export function DialogFocus() {
         const opener = openers.get(dialog);
         requestAnimationFrame(() => {
           const lost = !document.activeElement || document.activeElement === document.body;
-          if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+          // A trigger hidden since (a list row behind an opened record) is left to the page.
+          if (lost && opener?.isConnected && visible(opener)) opener.focus({ preventScroll: true });
         });
       }
     };
 
     const onKey = (event: KeyboardEvent) => {
       const dialog = topmostDialog();
-      if (!dialog || event.defaultPrevented) return;
+      if (!dialog) return;
+      const target = event.target instanceof Element ? event.target : null;
+      // ProseMirror (the rich editor) calls preventDefault on every Esc typed into its text,
+      // without acting on it; that alone must not stop Esc from closing the dialog.
+      const editorEscape =
+        event.key === "Escape" && target instanceof HTMLElement && target.isContentEditable;
+      if (event.defaultPrevented && !editorEscape) return;
       if (event.key === "Escape") {
         // An open list inside the dialog closes first.
-        const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('[aria-expanded="true"], [role="listbox"], [role="menu"]')) return;
         const close = closeButton(dialog);
         if (close) {
@@ -102,13 +114,25 @@ export function DialogFocus() {
       }
     };
 
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const open = [...document.querySelectorAll<HTMLElement>(DIALOG)].filter(visible);
+      // Only focus that left every open dialog is brought back; moving between stacked dialogs is fine.
+      if (open.length && !open.some((dialog) => dialog.contains(target))) focusInside(open[open.length - 1]);
+    };
+
     const observer = new MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role", "aria-modal", "hidden"] });
-    document.addEventListener("keydown", onKey);
+    // On window, after React's handlers at the document root: a control that handles a key
+    // itself and stops propagation (the editor's link box closing on Esc) keeps it.
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
     sync();
     return () => {
       observer.disconnect();
-      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
     };
   }, []);
   return null;

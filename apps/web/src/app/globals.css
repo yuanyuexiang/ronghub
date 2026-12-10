@@ -722,34 +722,6 @@
     letter-spacing: 2px;
   }
 
-  .publication-pagination {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 14px;
-    padding: 0 24px 24px;
-    flex-wrap: wrap;
-  }
-  .page-size-control,
-  .page-jump-control label {
-    display: grid;
-    gap: 4px;
-    font-size: var(--text-caption);
-  }
-  .page-size-control select {
-    min-width: 104px;
-  }
-  .page-jump-control {
-    align-items: end;
-    margin: 0;
-  }
-  .business-form :is(.page-size-control, .page-jump-control label) {
-    min-width: 0;
-  }
-  .page-jump-control input {
-    width: 72px;
-    min-width: 0;
-  }
   .report-download {
     color: inherit;
     text-decoration: none;
@@ -1012,11 +984,6 @@
   }
   .application-list-note {
     padding: 0 24px;
-  }
-  .application-pagination {
-    padding: 0 24px 24px;
-    align-items: center;
-    flex-wrap: wrap;
   }
   @media (max-width: 1023px) {
     .application-filters {
@@ -2262,20 +2229,6 @@
     margin-top: 8px;
     color: var(--color-ink-500);
   }
-  .subsidy-statistics-pagination {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 16px 0;
-    flex-wrap: wrap;
-  }
-  .subsidy-statistics-pagination button {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    padding: 10px 14px;
-    color: inherit;
-  }
 
   .alert-config-notice,
   .alert-config-search,
@@ -2481,8 +2434,7 @@
     margin-top: 0;
     width: auto;
   }
-  .notification-search,
-  .notification-pagination {
+  .notification-search {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -3234,8 +3186,7 @@
     background: var(--color-surface);
     color: var(--color-navy-800);
   }
-  .device-card-title,
-  .device-pagination {
+  .device-card-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -3248,16 +3199,6 @@
   .device-card-title > span {
     color: var(--color-ink-500);
     font-size: var(--text-caption);
-  }
-  .device-pagination {
-    margin-top: 12px;
-  }
-  .device-pagination > div {
-    display: flex;
-    gap: 8px;
-  }
-  .device-pagination small {
-    color: var(--color-ink-500);
   }
   .device-terminal-table {
     overflow-x: auto;
@@ -3460,8 +3401,7 @@
     border-radius: var(--radius-xs);
   }
 
-  .inspection-plans > .plan-list-filters,
-  .inspection-plans > .device-pagination {
+  .inspection-plans > .plan-list-filters {
     margin: 16px 24px;
   }
   .plan-list-filters,
@@ -5928,7 +5868,6 @@
   .rating-process-panel .business-form button,
   .rating-result-panel .business-form button { width: auto; margin: 0; }
   .rating-process-panel > .outline { margin: 0 24px 20px; }
-  .rating-process-panel .publication-pagination { padding-top: 20px; }
   .rating-process-panel th, .rating-process-panel td { white-space: nowrap; }
   .rating-process-panel .table-wrap { margin-bottom: 0; }
 
@@ -5978,7 +5917,6 @@
   .ledger-notice summary { cursor:pointer; }
   .subsidy-ledger td { white-space:nowrap; }
   .subsidy-ledger td small { display:block; margin-top:5px; color:var(--color-ink-500); }
-  .subsidy-ledger .publication-pagination { padding-top:20px; }
   @media (max-width: 599px) {
    .rating-station-card { grid-template-columns:1fr; margin:0 16px 20px; padding:16px; }
    .rating-station-grade { border-left:0; border-top:1px solid var(--color-primary-100); }
@@ -6099,7 +6037,6 @@
   .prototype-collaboration .application-filters select,
   .prototype-collaboration .application-filters button { min-height:36px; height:36px; }
   .prototype-collaboration .application-list-note { padding:0; font-size:var(--text-caption); margin:8px 0; }
-  .prototype-collaboration .application-pagination { padding:12px 0 0; }
   .operator-home-map .map-filter-panel > summary { cursor:pointer; color:var(--brand); font-weight:var(--weight-semibold); }
   @media (max-width: 599px) { .prototype-collaboration .application-filters > button { flex:1 1 100%; } }
   .operator-overview-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,340px); gap:20px; align-items:start; }
@@ -6115,8 +6052,6 @@
   .operator-overview-main table td { white-space:normal; overflow-wrap:anywhere; padding:10px 6px; }
   .operator-overview-main table th:first-child { width:38px; }
   .operator-overview-main table th:nth-child(2) { width:32%; }
-  .operator-overview-main .publication-pagination { gap:6px; padding:12px 6px; font-size:var(--text-caption); }
-  .operator-overview-main .publication-pagination button { padding:7px; font-size:var(--text-caption); }
 
   /* Customer portal: query-first bulletin, independent identity selection. */
   .corrected-public-portal .portal-brand strong,

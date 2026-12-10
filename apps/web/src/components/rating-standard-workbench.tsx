@@ -7,6 +7,7 @@ import {
 } from "./rating-standard-form";
 import { usePageRefresh } from "./page-refresh";
 import { submissionTime } from "./business-queue";
+import { Pager } from "./list-kit";
 type Draft = ApiSchemas["RatingDraftDetail"];
 type Summary = ApiSchemas["RatingDraftSummary"];
 type Standard = ApiSchemas["RatingStandardResponse"];
@@ -360,25 +361,16 @@ export function RatingStandardWorkbench({
                   <p className="empty">当前查询没有标准草稿</p>
                 )}
               </div>
-              <div className="business-form">
-                <button
-                  className="outline pager-step-text"
-                  disabled={locked || query.page === 1}
-                  onClick={() => setQuery({ ...query, page: query.page - 1 })}
-                >
-                  标准草稿上一页
-                </button>
-                <span>
-                  第{query.page}页 · 共{page?.total ?? 0}条
-                </span>
-                <button
-                  className="outline pager-step-text"
-                  disabled={locked || query.page * 10 >= (page?.total ?? 0)}
-                  onClick={() => setQuery({ ...query, page: query.page + 1 })}
-                >
-                  标准草稿下一页
-                </button>
-              </div>
+              <Pager
+                label="标准草稿分页"
+                page={query.page}
+                pageSize={10}
+                total={page?.total ?? 0}
+                busy={locked}
+                prevLabel="标准草稿上一页"
+                nextLabel="标准草稿下一页"
+                onPage={(next) => setQuery({ ...query, page: next })}
+              />
             </>
           )
         )}

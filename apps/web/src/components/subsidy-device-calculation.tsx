@@ -4,6 +4,7 @@ import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
 import type { paths } from "@ronghub/api-schema";
+import { Pager } from "./list-kit";
 
 type Filters = NonNullable<
   paths["/api/v1/subsidy/claims/{claim_id}/device-lines"]["get"]["parameters"]["query"]
@@ -297,25 +298,16 @@ export function SubsidyDeviceCalculation({
             </table>
           </div>
           {!data.total && <p className="empty">当前条件没有设备核算结果</p>}
-          <div className="pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={page <= 1}
-              onClick={() => setQuery({ ...query, page: page - 1 })}
-            >
-              设备核算上一页
-            </button>
-            <span>
-              设备核算第{data.page}页 · 共{data.total}行
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={page * data.page_size >= data.total}
-              onClick={() => setQuery({ ...query, page: page + 1 })}
-            >
-              设备核算下一页
-            </button>
-          </div>
+          <Pager
+            label="设备核算分页"
+            page={page}
+            pageSize={data.page_size}
+            total={data.total}
+            unit="行"
+            prevLabel="设备核算上一页"
+            nextLabel="设备核算下一页"
+            onPage={(next) => setQuery({ ...query, page: next })}
+          />
         </>
       )}
     </section>

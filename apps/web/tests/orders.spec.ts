@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, Page } from "./fixtures";
+import { navigateWorkspace, test, expect, Page, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -55,15 +55,11 @@ test("operator pages source orders, preserves unknown fields and exports the ful
     await operator
       .getByRole("button", { name: "查询订单", exact: true })
       .click();
-    await expect(
-      operator.getByText("订单第1页 · 共25条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(operator, "订单分页", 1, 25);
     await operator
       .getByRole("button", { name: "订单下一页", exact: true })
       .click();
-    await expect(
-      operator.getByText("订单第2页 · 共25条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(operator, "订单分页", 2, 25);
     await expect(operator.getByRole("row")).toHaveCount(6);
     const unknown = operator.getByRole("row").filter({
       has: operator.getByRole("cell").filter({

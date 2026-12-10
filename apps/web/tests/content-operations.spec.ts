@@ -1,4 +1,4 @@
-import { navigateWorkspace, test, expect, pagerTotal } from "./fixtures";
+import { navigateWorkspace, test, expect, pagerTotal, expectPager } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -143,9 +143,7 @@ test("content batch keeps cross-page versions, preserves deleted history and exp
     const records = page.locator("section.panel").filter({
       has: page.getByRole("heading", { name: "逐企业通知记录", exact: true }),
     });
-    await expect(
-      records.getByText("第1页 · 共2条", { exact: true }),
-    ).toBeVisible();
+    await expectPager(records, "通知记录分页", 1, 2);
     const recordsExport = await page.request.get(
       (await records
         .getByRole("link", { name: "导出当前查询通知记录", exact: true })

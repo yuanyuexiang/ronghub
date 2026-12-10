@@ -334,6 +334,7 @@
 - 全站统一 `Pager`：`共 N 条 · 每页条数 · 页码 · 前往 N 页`（现状另有 52 处「上一页 / 下一页」文字按钮）。
 - 保留各处现有的上一页、下一页可访问名称（如「综合下一页」），通过 `prevLabel / nextLabel` 传入。
 - 2026-12-06 实施：自写的「×× 上一页 / ×× 下一页」按钮共 48 个，其文字和「第 N 页 · 共 M 条」被 33 处用例引用，暂保留结构，统一加 `pager-step-text` 类使外观与 `Pager` 一致；新页面一律用 `Pager`。
+- 2026-12-10 实施：工作台内 25 处自写分页全部改用 `Pager`，`pager-step-text` 与 `page-size-and-jump.tsx` 删除。保留原按钮无障碍名称（`prevLabel` / `nextLabel`），用 `label` 给每个分页独立名称，用 `unit` 保留计量单位；用例改用 `tests/fixtures.ts` 的 `expectPager`。公开门户和弹窗内小型选择器不在此列。
 
 ### 5.6 页签
 

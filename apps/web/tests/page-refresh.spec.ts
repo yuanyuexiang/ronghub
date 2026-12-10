@@ -100,9 +100,7 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         .getByRole("button", { name: detailButton, exact: true })
         .click();
       await expect(
-        page.getByRole("heading", {
-          name: new RegExp(`^${prefix}-${ids[0]} ·`),
-        }),
+        page.getByText(new RegExp(`^${prefix}-${ids[0]} ·`)),
       ).toBeVisible();
 
       let release = () => {},
@@ -194,9 +192,7 @@ test("global refresh keeps applied queries, pages, dirty forms and details while
         "not-applied-search",
       );
       await expect(
-        page.getByRole("heading", {
-          name: new RegExp(`^${prefix}-${ids[0]} ·`),
-        }),
+        page.getByText(new RegExp(`^${prefix}-${ids[0]} ·`)),
       ).toBeVisible();
       if (label === "补贴")
         await expect(

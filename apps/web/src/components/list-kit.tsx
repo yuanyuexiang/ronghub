@@ -156,6 +156,8 @@ export function Pager({
   prevLabel = "上一页",
   nextLabel = "下一页",
   sizes = [10, 40, 100],
+  label = "分页",
+  unit = "条",
 }: {
   page: number;
   pageSize: number;
@@ -167,14 +169,18 @@ export function Pager({
   prevLabel?: string;
   nextLabel?: string;
   sizes?: number[];
+  /** Accessible name of the pager; give each pager on a screen its own. */
+  label?: string;
+  /** Counting word after the total, e.g. 组 or 个区间. */
+  unit?: string;
 }) {
   const last = Math.max(1, Math.ceil(total / pageSize));
   const [jump, setJump] = useState("");
   return (
-    <nav className="pager" aria-label="分页">
+    <nav className="pager" aria-label={label}>
       {showTotal && (
         <span className="pager-total" role="status">
-          共 {total} 条
+          共 {total} {unit}
         </span>
       )}
       {onPageSize && (

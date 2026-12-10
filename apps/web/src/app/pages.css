@@ -143,9 +143,6 @@
     float: none;
     margin: 0 0 var(--space-1);
   }
-  .record-list > .application-pagination {
-    justify-content: flex-end;
-  }
 
   .station-overview-summary .overview-card {
     padding: var(--space-5) var(--panel-content-inset, 24px);
@@ -531,5 +528,21 @@
     .statistics-trend {
       padding: var(--space-3);
     }
+  }
+}
+
+@layer pages {
+  /* 账号管理: names stay readable and row actions fold rather than pushing 操作 out of view. */
+  :where(.workspace main.content) table.account-table > tbody > tr > td:nth-child(2) {
+    min-width: 5em;
+  }
+  :where(.workspace main.content) table.account-table > tbody > tr > td:last-child {
+    min-width: 10em;
+    white-space: normal;
+  }
+  :where(.workspace main.content) table.account-table > tbody > tr > td:last-child > .row-links {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
   }
 }

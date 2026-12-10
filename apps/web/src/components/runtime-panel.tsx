@@ -1,6 +1,6 @@
 "use client";
 
-import { TableToolbar } from "./list-kit";
+import { Pager, TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -358,33 +358,17 @@ export function SingleRuntimePanel() {
               </table>
             </div>
           )}
-          <div className="action-row application-pagination">
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page <= 1}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page - 1 } : current,
-                )
-              }
-            >
-              运行记录上一页
-            </button>
-            <span>
-              运行记录第{data.page}页 · 共{data.total}个区间
-            </span>
-            <button
-              className="outline pager-step-text"
-              disabled={busy || data.page * data.page_size >= data.total}
-              onClick={() =>
-                setQuery((current) =>
-                  current ? { ...current, page: current.page + 1 } : current,
-                )
-              }
-            >
-              运行记录下一页
-            </button>
-          </div>
+          <Pager
+            label="运行记录分页"
+            page={data.page}
+            pageSize={data.page_size}
+            total={data.total}
+            busy={busy}
+            unit="个区间"
+            prevLabel="运行记录上一页"
+            nextLabel="运行记录下一页"
+            onPage={(page) => setQuery((current) => current ? { ...current, page } : current)}
+          />
         </>
       )}
     </section>

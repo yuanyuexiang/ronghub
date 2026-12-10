@@ -259,6 +259,22 @@ export function pagerTotal(scope: Page | Locator, total: number) {
     .filter({ hasText: new RegExp(`^共 ${total} 条$`) });
 }
 
+/** The pager named `name` marks `page` as current and, when given, shows `total` in `unit`. */
+export async function expectPager(
+  scope: Page | Locator,
+  name: string,
+  page: number,
+  total?: number,
+  unit = "条",
+) {
+  const pager = scope.getByRole("navigation", { name, exact: true });
+  await expect(
+    pager.getByRole("button", { name: `第${page}页`, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  if (total !== undefined)
+    await expect(pager.locator(".pager-total")).toHaveText(`共 ${total} ${unit}`);
+}
+
 /** Unfold the query bar's conditions beyond the prototype's own. */
 export async function expandQuery(scope: Page | Locator) {
   const toggle = scope
