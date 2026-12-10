@@ -3411,6 +3411,25 @@
   .account-review-actions button {
     min-width: 76px;
   }
+  .account-delete-dialog {
+    width: min(400px, calc(100% - 32px));
+  }
+  .account-delete-dialog .account-review-body {
+    gap: var(--space-3);
+  }
+  .account-delete-dialog .account-review-body p {
+    margin: 0;
+    color: var(--color-ink-700);
+  }
+  .account-delete-dialog .account-review-actions button.danger:not(:disabled) {
+    background: var(--color-danger-solid);
+    border-color: var(--color-danger-solid);
+    color: var(--color-on-primary);
+  }
+  .account-delete-dialog .account-review-actions button.danger:not(:disabled):hover {
+    background: var(--color-danger-fg);
+    border-color: var(--color-danger-fg);
+  }
 
   .staff-role-picker {
     grid-column: 1 / -1;

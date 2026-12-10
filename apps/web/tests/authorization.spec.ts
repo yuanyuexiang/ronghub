@@ -13,6 +13,50 @@ async function login(page: Page, username: string) {
     page.getByRole("heading", { name: /^(可视化一张图|运营总览|接入汇总|多维度数据筛选)$/ }),
   ).toBeVisible();
 }
+
+test("account deletion keeps actions aligned and focuses cancel", async ({ page }, testInfo) => {
+  await login(page, "regulator");
+  await navigateWorkspace(page, "账号管理");
+  await page.getByLabel("搜索账号", { exact: true }).fill("operator_a");
+  await page.getByRole("button", { name: "查询账号", exact: true }).click();
+  const row = page.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "operator_a", exact: true }),
+  });
+  const remove = row.getByRole("button", { name: "删除", exact: true });
+  const dialog = page.getByRole("alertdialog", { name: "删除账号", exact: true });
+  const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+  const confirm = dialog.getByRole("button", { name: "确认删除", exact: true });
+
+  let deleteRequests = 0;
+  await page.route(/\/api\/v1\/accounts\/\d+\?version=/, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deleteRequests += 1;
+    await route.fulfill({ status: 409, json: { detail: "账号状态已更新" } });
+  });
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await remove.click();
+    await expect(cancel).toBeFocused();
+    await expect(dialog).toHaveAccessibleDescription(/operator_a.*无法登录/);
+    const [left, right] = await Promise.all([cancel.boundingBox(), confirm.boundingBox()]);
+    expect(left!.height).toBe(right!.height);
+    expect(left!.y).toBe(right!.y);
+    expect(right!.width).toBeLessThan(left!.width * 2);
+    await dialog.screenshot({ path: testInfo.outputPath(`account-delete-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(remove).toBeFocused();
+  }
+  expect(deleteRequests).toBe(0);
+  await remove.click();
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toHaveText("账号状态已更新");
+  expect(deleteRequests).toBe(1);
+  await cancel.click();
+  await expect(row).toBeVisible();
+});
+
 test("configured read-only role hides writes and revokes the prior session", async ({
   browser,
 }) => {

@@ -15,7 +15,7 @@ import { typedApi, type ApiSchemas } from "../lib/typed-api";
 import { AccountReviewDialog } from "./account-review-dialog";
 import { RolePermissionsEditor } from "./role-permissions-editor";
 import { RoleSelect, roleNames } from "./role-select";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { useCapability, useGlobalScope, useDistrictScope } from "./permissions";
 type Profile = ApiSchemas["RoleProfileResponse"] &
   Partial<ApiSchemas["RoleCatalogItem"]>;
@@ -61,6 +61,87 @@ function accountQuery(
         : undefined,
   };
 }
+
+function AccountDeleteDialog({
+  username,
+  busy,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  username: string;
+  busy: boolean;
+  error: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const detailsId = useId();
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  function cancel() {
+    if (busy) return;
+    dialog.current?.close();
+    onCancel();
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="account-review-dialog account-delete-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={detailsId}
+      onCancel={(event) => {
+        event.preventDefault();
+        cancel();
+      }}
+    >
+      <div className="account-review-form">
+        <header className="account-review-header">
+          <h2 id={titleId}>删除账号</h2>
+        </header>
+        <div className="account-review-body" id={detailsId}>
+          <dl className="account-review-facts">
+            <dt>待删除账号</dt>
+            <dd>{username}</dd>
+          </dl>
+          <p>删除后账号无法登录，业务记录和操作日志将保留。</p>
+        </div>
+        <footer className="account-review-footer">
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="account-review-actions">
+            <button
+              type="button"
+              className="outline"
+              autoFocus
+              disabled={busy}
+              onClick={cancel}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={onConfirm}
+            >
+              {busy ? "正在删除…" : "确认删除"}
+            </button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+  );
+}
+
 export function AuthorizationPanel({
   csrf,
   username,
@@ -1169,11 +1250,10 @@ export function AuthorizationPanel({
             />
           )}
           {removingAccount && (
-            <ConfirmDialog
-              title="删除账号"
-              message={`确定删除账号「${removingAccount.username}」？删除后该账号将无法登录，已有业务记录和操作日志将保留。`}
+            <AccountDeleteDialog
+              username={removingAccount.username}
               busy={busy}
-              confirmLabel="确认删除"
+              error={error}
               onCancel={() => {
                 setRemovingAccount(null);
                 setError("");
@@ -1189,9 +1269,7 @@ export function AuthorizationPanel({
                   }
                 });
               }}
-            >
-              {error && <p className="error" role="alert">{error}</p>}
-            </ConfirmDialog>
+            />
           )}
           {!showNew && !account && (
             <Pager
