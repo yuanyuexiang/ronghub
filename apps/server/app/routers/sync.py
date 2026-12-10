@@ -64,7 +64,7 @@ def task_item(task: SyncTask) -> SyncTaskItem:
     )
 
 
-def submit_task(db, user, operator_id, source, request_key, config_version):
+def enqueue_task(db, user, operator_id, source, request_key, config_version):
     from app.sync import enqueue_once
 
     try:
@@ -83,7 +83,6 @@ def submit_task(db, user, operator_id, source, request_key, config_version):
                 user_id=user.id, action="sync.enqueue", object_id=task.id, detail={"source": source}
             )
         )
-    db.commit()
     return task
 
 
@@ -135,7 +134,10 @@ def create_own_station_sync(body: SyncRequest, user: Actor, db: DB, request: Req
     if binding is None:
         raise HTTPException(409, "本企业的电站拉取接口未启用")
     source, version = binding
-    return task_item(submit_task(db, user, operator_id, source, body.request_key, version))
+    task = enqueue_task(db, user, operator_id, source, body.request_key, version)
+    result = task_item(task)
+    db.commit()
+    return result
 
 
 @router.post("/api/v1/sync/tasks", status_code=202, response_model=SyncAccepted)
@@ -154,9 +156,11 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
         config_version = row.version if row and row.approved_source else None
         if not sync_config(db, operator.id, body.source, "inventory", config_version):
             raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
-    task = submit_task(db, user, body.operator_id, body.source, body.request_key, config_version)
+    task = enqueue_task(db, user, body.operator_id, body.source, body.request_key, config_version)
+    result = SyncAccepted.model_validate({"id": task.id, "status": task.status})
+    db.commit()
     response.headers["Cache-Control"] = "no-store"
-    return SyncAccepted(id=task.id, status=task.status)
+    return result
 
 
 @router.get("/api/v1/sync/tasks", response_model=SyncTaskList)

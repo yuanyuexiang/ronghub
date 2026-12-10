@@ -181,6 +181,25 @@ def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch
     }
     assert operator.get("/api/v1/sync/operators").status_code == 403
 
+    rejected_key = secrets.token_hex(16)
+    with monkeypatch.context() as patch:
+        patch.setattr("app.routers.sync.task_item", fail)
+        response = operator.post(
+            "/api/v1/sync/tasks/me",
+            headers=case["headers"][2],
+            json={"request_key": rejected_key},
+        )
+        assert response.status_code == 500
+    with SessionLocal() as db:
+        owner = select(User.id).where(User.operator_id == customer.local_operator_id)
+        assert db.scalar(select(SyncTask.id).where(SyncTask.request_key == rejected_key)) is None
+        assert (
+            db.scalar(
+                select(Audit.id).where(Audit.user_id.in_(owner), Audit.action == "sync.enqueue")
+            )
+            is None
+        )
+
     def post(client, header_index, source, operator_id, key):
         return client.post(
             "/api/v1/sync/tasks",
