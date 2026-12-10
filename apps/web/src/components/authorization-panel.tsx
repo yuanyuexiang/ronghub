@@ -580,21 +580,28 @@ export function AuthorizationPanel({
           {!showRole && !globalScope && (
             <p className="muted application-list-note">区域账号可使用共享角色，修改由全域账号办理。</p>
           )}
-          <div className="table-wrap" hidden={showRole}>
-            <table className="fit-table">
+          <div
+            className="table-wrap role-list-frame"
+            hidden={showRole}
+            role="region"
+            aria-label="角色列表"
+            tabIndex={0}
+          >
+            <table className="fit-table role-list-table">
               <thead>
                 <tr>
                   <th>角色名称</th>
                   <th>角色类型</th>
                   <th>修改时间</th>
                   <th>修改人</th>
-                  <th>操作</th>
+                  <th className="role-list-actions">操作</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleRoles.map((p) => (
                   <tr key={p.id}>
                     <td
+                      className="record-list-key"
                       title={`${p.permissions
                         .map((k) => catalog.find((c) => c.code === k)?.name || k)
                         .join("、")}（V${p.version}${
@@ -608,7 +615,7 @@ export function AuthorizationPanel({
                     <td className="nowrap">{roleNames[p.base_role]}</td>
                     <td>{p.modified_at ? clock.format(new Date(p.modified_at)) : "—"}</td>
                     <td>{p.modified_by ?? "—"}</td>
-                    <td className="nowrap">
+                    <td className="role-list-actions">
                       <div className="row-links">
                         <RowLink disabled={busy || !globalScope} onClick={() => startRole(p, true)}>
                           详情

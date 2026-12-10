@@ -4778,4 +4778,44 @@
       gap: var(--space-3);
     }
   }
+
+  .role-list-frame {
+    margin-block-end: var(--panel-content-inset);
+  }
+  table.fit-table.role-list-table {
+    min-width: 36rem;
+    table-layout: fixed;
+  }
+  .role-list-table th:nth-child(2) {
+    width: 14%;
+  }
+  .role-list-table th:nth-child(3) {
+    width: 21%;
+  }
+  .role-list-table th:nth-child(4) {
+    width: 16%;
+  }
+  .role-list-table th.role-list-actions {
+    width: 12.25rem;
+  }
+  .role-list-table :is(th, td) {
+    padding-block: var(--space-2);
+  }
+  .role-list-table td:nth-child(3) {
+    font-variant-numeric: tabular-nums;
+  }
+  .role-list-table td:nth-child(4) {
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 1023px) {
+    .role-list-table th.role-list-actions {
+      width: 8rem;
+    }
+    .role-list-table .role-list-actions .row-links {
+      display: inline-grid;
+      grid-template-columns: repeat(2, max-content);
+      justify-items: start;
+      row-gap: var(--space-1);
+    }
+  }
 }
