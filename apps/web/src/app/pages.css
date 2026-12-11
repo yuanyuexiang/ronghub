@@ -5,6 +5,172 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
+  .business-record-detail.rating-evidence-record {
+    --rating-evidence-inset: var(--panel-content-inset, 24px);
+    padding: 0 var(--rating-evidence-inset) var(--rating-evidence-inset);
+  }
+  .rating-evidence-record > .panel-title {
+    align-items: center;
+    flex-flow: row wrap;
+    gap: var(--space-3) var(--space-5);
+    margin: 0 calc(-1 * var(--rating-evidence-inset)) var(--space-4);
+    padding: var(--space-4) var(--rating-evidence-inset);
+  }
+  .rating-evidence-heading {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+  .rating-evidence-heading h2,
+  .rating-evidence-heading p {
+    margin: 0;
+  }
+  .rating-evidence-heading p {
+    margin-top: var(--space-1);
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+    overflow-wrap: anywhere;
+  }
+  .rating-evidence-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+  }
+  .rating-evidence-actions > :is(a, button) {
+    min-height: 36px;
+    padding: 7px 12px;
+    white-space: nowrap;
+  }
+  .rating-evidence-record .rating-score-summary {
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+  }
+  .rating-evidence-record .rating-score-summary > div {
+    align-content: start;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-subtle);
+  }
+  .rating-evidence-record .rating-score-summary > div:first-child {
+    background: var(--color-primary-50);
+    border-color: var(--color-primary-100);
+  }
+  .rating-evidence-record .rating-score-summary strong {
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  .rating-evidence-effective {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .rating-evidence-record .rating-submission-info {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-4);
+    background: var(--color-surface);
+  }
+  .rating-evidence-record .rating-submission-info h3 {
+    margin-bottom: var(--space-3);
+  }
+  .rating-evidence-record .rating-submission-info dl {
+    gap: var(--space-3) var(--space-5);
+  }
+  .rating-evidence-record .rating-submission-info dt {
+    margin-bottom: var(--space-1);
+  }
+  .rating-evidence-record .rating-submission-info > p {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .rating-evidence-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .rating-evidence-side {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-4);
+  }
+  .rating-evidence-section,
+  .rating-evidence-side > .materials {
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    overflow-wrap: anywhere;
+  }
+  .rating-evidence-section > h3,
+  .rating-evidence-side > .materials > h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-body);
+  }
+  .rating-evidence-section > p {
+    margin: 0 0 var(--space-2);
+  }
+  .rating-evidence-section > :last-child {
+    margin-bottom: 0;
+  }
+  .rating-evidence-expiry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    color: var(--color-ink-500);
+    font-size: var(--text-caption);
+  }
+  .rating-evidence-expiry strong {
+    color: var(--color-ink-900);
+    font-variant-numeric: tabular-nums;
+  }
+  .rating-evidence-section .rating-indicator-group {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface-subtle);
+  }
+  .rating-evidence-section .rating-indicator-group > p {
+    margin: 0 0 var(--space-2);
+  }
+  .rating-evidence-section .rating-indicator-group .score-field {
+    padding: var(--space-2) 0;
+  }
+  .rating-evidence-section .rating-indicator-group .score-field:last-child {
+    border-bottom: 0;
+  }
+  @media (max-width: 900px) {
+    .rating-evidence-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 599px) {
+    .business-record-detail.rating-evidence-record {
+      --rating-evidence-inset: var(--space-3);
+    }
+    .rating-evidence-actions {
+      justify-content: flex-start;
+      margin-inline-start: 0;
+    }
+    .rating-evidence-record .rating-score-summary {
+      gap: var(--space-2);
+    }
+    .rating-evidence-record .rating-score-summary > div {
+      padding: var(--space-2);
+    }
+    .rating-evidence-record .rating-submission-info dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-3);
+    }
+  }
+}
+
+@layer pages {
   .business-record-detail.notice-detail {
     padding: 0;
   }

@@ -35,6 +35,7 @@ import { StationSelect } from "./station-select";
 import { stationTypes } from "./station-map-types";
 import type { RatingStandardFocus } from "./rating-standard-form";
 import { RatingStandardWorkbench } from "./rating-standard-workbench";
+import { StatusTag } from "./ui/status-tag";
 type Standard = ApiSchemas["RatingStandardResponse"];
 type Application = ApiSchemas["RatingApplicationDetail"];
 const ratingFieldNames: Record<string, string> = {
@@ -1566,51 +1567,54 @@ export function RatingPanel({
         )}
         {detail && role === "regulator" && (
           <div
-            className="record-detail business-record-detail"
+            className="record-detail business-record-detail rating-evidence-record"
             aria-label="星级申报详情"
           >
             <div className="panel-title">
-              <div>
+              <div className="rating-evidence-heading">
                 <h2>RATE-{detail.id} · 评价依据</h2>
                 <p>
                   {statuses[detail.status]} · {detail.calculation.basis}
                 </p>
               </div>
-              {detail.has_report && (
-                <a
-                  className="outline report-download"
-                  href={`/api/v1/ratings/applications/${detail.id}/report`}
-                >
-                  下载评价报告
-                </a>
-              )}
-              {canDataSupport && (
+              <div className="rating-evidence-actions" role="group" aria-label="评价详情操作">
+                {detail.has_report && (
+                  <a
+                    className="outline report-download"
+                    href={`/api/v1/ratings/applications/${detail.id}/report`}
+                  >
+                    下载评价报告
+                  </a>
+                )}
+                {canDataSupport && (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy || materialBusy}
+                    onClick={() => {
+                      if (!canLeave()) return;
+                      setDataEntry({
+                        id: detail.station_id,
+                        name: detail.station_name,
+                        returnView: view,
+                        reopenId: detail.id,
+                      });
+                      setDetail(null);
+                      setView("data");
+                    }}
+                  >
+                    场站运营数据
+                  </button>
+                )}
                 <button
                   type="button"
                   className="outline"
                   disabled={busy || materialBusy}
-                  onClick={() => {
-                    if (!canLeave()) return;
-                    setDataEntry({
-                      id: detail.station_id,
-                      name: detail.station_name,
-                      returnView: view,
-                      reopenId: detail.id,
-                    });
-                    setDetail(null);
-                    setView("data");
-                  }}
+                  onClick={closeDetail}
                 >
-                  场站运营数据
+                  关闭评价详情
                 </button>
-              )}
-              <button
-                className="outline"
-                disabled={busy || materialBusy}
-                onClick={closeDetail}
-              >
-                关闭评价详情
-              </button>
+              </div>
             </div>
             <div className="rating-score-summary" aria-label="评审结果概况">
               <div>
@@ -1633,18 +1637,22 @@ export function RatingPanel({
               </div>
               <div>
                 <span>当前有效星级</span>
-                <strong>
-                  {detail.effective_stars == null
-                    ? "待确认"
-                    : `${detail.effective_stars} 星`}
-                </strong>
-                <small>{resultStates[detail.result_state]}</small>
+                <div className="rating-evidence-effective">
+                  <strong>
+                    {detail.effective_stars == null
+                      ? "待确认"
+                      : `${detail.effective_stars} 星`}
+                  </strong>
+                  <StatusTag tone={detail.result_state === "valid" ? "success" : "neutral"}>
+                    {resultStates[detail.result_state]}
+                  </StatusTag>
+                </div>
               </div>
             </div>
             {submissionInfo}
-            <div className="detail-grid">
-              <div>
-                <section className="materials">
+            <div className="rating-evidence-grid">
+              <div className="rating-evidence-side">
+                <section className="rating-evidence-section">
                   <h3>{kinds[detail.kind]} · 申报依据</h3>
                   {detail.before_result?.id != null && (
                     <p>
@@ -1653,18 +1661,11 @@ export function RatingPanel({
                       {detail.before_result.valid_until ?? "未确认"}
                     </p>
                   )}
-                  <p>
-                    当前结果：{resultStates[detail.result_state]} · 有效星级{" "}
-                    {detail.effective_stars ?? "待确认"} · 有效期至{" "}
-                    {detail.valid_until ?? "待确认"}
-                  </p>
                   <p>{detail.evidence_note || "未填写"}</p>
-                  <b>
-                    评审总分 {detail.calculation.total ?? "缺失待核实"} ·{" "}
-                    {detail.calculation.stars === null
-                      ? "未定级"
-                      : `评定${detail.calculation.stars}星`}
-                  </b>
+                  <p className="rating-evidence-expiry">
+                    <span>有效期至</span>
+                    <strong>{detail.valid_until ?? "待确认"}</strong>
+                  </p>
                 </section>
                 <RatingMaterials
                   key={detail.id}
@@ -1676,20 +1677,23 @@ export function RatingPanel({
                   parentBusy={busy || !!dirty}
                   onBusy={setMaterialBusy}
                 />
-                {detail.calculation.categories?.map((c) => (
-                  <p key={c.code}>
-                    {c.name} · 分类权重 {c.weight} · 得分{" "}
-                    {c.score ?? "数据未齐"}
-                  </p>
-                ))}
-                <h3>评定过程</h3>
-                {ratingTimeline}
+                <section className="rating-evidence-section">
+                  <h3>评定过程</h3>
+                  {ratingTimeline}
+                </section>
               </div>
-              <div>
+              <section className="rating-evidence-section">
                 <h3>指标与复核</h3>
                 {calculationNotes}
                 {indicatorGroups}
-              </div>
+                {detail.calculation.categories?.filter((category) =>
+                  !detail.rule_snapshot.categories?.some(({ code }) => code === category.code),
+                ).map((category) => (
+                  <p key={category.code}>
+                    {category.name} · 分类权重 {category.weight} · 得分 {category.score ?? "数据未齐"}
+                  </p>
+                ))}
+              </section>
             </div>
           </div>
         )}
