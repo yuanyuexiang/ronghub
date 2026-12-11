@@ -196,7 +196,7 @@ export function OperatorRegistration() {
               审核结果将以短信通知至 {receipt.contact_phone_masked}
               。审核通过后，登录账号为该手机号，初始密码随短信发送，首次登录需修改密码。
             </p>
-            <Link className="primary" href="/?entry=operator">
+            <Link className="primary" href="/">
               返回登录
             </Link>
           </section>
@@ -250,7 +250,7 @@ export function OperatorRegistration() {
                     codeNotice.text.includes("登录") && (
                       <>
                         {" "}
-                        <Link href="/?entry=operator">前往登录</Link>
+                        <Link href="/">前往登录</Link>
                       </>
                     )}
                 </p>
@@ -391,7 +391,7 @@ export function OperatorRegistration() {
               <p className="muted">当前未开放企业注册。</p>
             )}
             <div className="register-actions">
-              <Link className="outline" href="/?entry=operator">
+              <Link className="outline" href="/">
                 返回登录
               </Link>
               <button

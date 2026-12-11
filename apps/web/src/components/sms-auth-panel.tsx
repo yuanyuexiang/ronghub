@@ -3,10 +3,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { LoginCaptcha } from "./login-captcha";
-import { AuthShell, useLoginEntry } from "./auth-shell";
+import { AuthShell } from "./auth-shell";
+import { loginQuery } from "../lib/login-query";
 
 export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
-  const { entry } = useLoginEntry();
+  const [loginSearch, setLoginSearch] = useState("");
+  useEffect(() => {
+    setLoginSearch(loginQuery(new URLSearchParams(window.location.search)));
+  }, []);
   const [options, setOptions] = useState<ApiSchemas["SmsAuthOptions"] | null>(
     null,
   );
@@ -81,7 +85,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
         });
         if (!data) throw new Error(apiError(error, "短信登录失败"));
         setCode("");
-        window.location.assign(`/?entry=${entry}`);
+        window.location.assign(`/${loginSearch}`);
       } else {
         if (password !== confirmation) throw new Error("两次新密码不一致");
         const { data, error } = await typedApi.POST(
@@ -110,7 +114,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
         } catch {
           /* Storage is optional; credential replacement already succeeded. */
         }
-        window.location.assign(`/?entry=${entry}`);
+        window.location.assign(`/${loginSearch}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "操作失败");
@@ -120,7 +124,7 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
     }
   }
   return (
-    <AuthShell entry={entry}>
+    <AuthShell>
       <div className="auth-sms">
       <section className="panel">
         <div className="panel-title">
@@ -279,8 +283,8 @@ export function SmsAuthPanel({ purpose }: { purpose: "login" | "recovery" }) {
             )}
           </form>
           <div className="auth-sms-links">
-            <Link href={`/?entry=${entry}`}>返回账号密码登录</Link>
-            <Link href={`${purpose === "login" ? "/recover" : "/sms-login"}?entry=${entry}`}>
+            <Link href={`/${loginSearch}`}>返回账号密码登录</Link>
+            <Link href={`${purpose === "login" ? "/recover" : "/sms-login"}${loginSearch}`}>
               {purpose === "login" ? "找回密码" : "短信验证码登录"}
             </Link>
           </div>

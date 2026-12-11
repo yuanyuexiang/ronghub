@@ -10,7 +10,7 @@ async function noOverflow(page: Page) {
     ),
   ).toBe(true);
 }
-test("portal puts the applied query in the bulletin masthead and keeps identity selection separate", async ({
+test("portal puts the applied query in the bulletin masthead and links directly to sign-in", async ({
   page,
 }) => {
   const first = page.waitForResponse(
@@ -63,14 +63,12 @@ test("portal puts the applied query in the bulletin masthead and keeps identity 
     .getByRole("link", { name: "站点公示 · 登录查看", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("站点公示需登录后查看");
-  const cards = page.locator(".portal-login-choices > div > a");
-  expect(
-    await cards.evaluateAll((nodes) =>
-      nodes.map((n) =>
-        new URL((n as HTMLAnchorElement).href).searchParams.get("entry"),
-      ),
-    ),
-  ).toEqual(["regulator", "operator", "association"]);
+  await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "选择您的业务入口" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "短信验证码登录", exact: true }))
+    .toHaveAttribute("href", "/sms-login?service=publications");
+  await expect(page.getByRole("link", { name: "忘记密码？", exact: true }))
+    .toHaveAttribute("href", "/recover?service=publications");
   await noOverflow(page);
   await page.screenshot({
     path: "../../.backups/portal-corrected-entry-390.png",
@@ -82,103 +80,52 @@ test("portal puts the applied query in the bulletin masthead and keeps identity 
     fullPage: true,
   });
 });
-test("all three identity choices retain login context and return navigation without granting identity", async ({
-  page,
-}) => {
-  for (const name of ["监管", "运营商", "协会"]) {
-    await page.goto("/portal/login");
-    await page
-      .getByRole("link", { name: `进入${name}端登录`, exact: false })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "账号登录", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(`${name}端登录 · 登录后按账号实际授权进入工作台`, {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 900 });
-    await noOverflow(page);
-    await page.setViewportSize({ width: 1440, height: 1000 });
+test("old login links lead to one form and keep account application links", async ({ page }) => {
+  for (const path of ["/portal/login", "/?entry=regulator", "/?entry=operator", "/?entry=association"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("region", { name: "福州市充电监管平台介绍", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "申请注册运营商账号", exact: true }))
+      .toHaveAttribute("href", "/register");
+    await expect(page.getByRole("link", { name: "申请工作人员账号", exact: true }))
+      .toHaveAttribute("href", "/staff-register");
     expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
-    await page
-      .getByRole("navigation", { name: "登录返回导航" })
-      .getByRole("link", { name: "返回门户", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "充电资讯与公告", exact: true }),
-    ).toBeVisible();
   }
+  await page.getByRole("link", { name: "返回资讯门户", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "充电资讯与公告", exact: true })).toBeVisible();
   await page.goto("/portal?page_size=11");
-  await expect(
-    page.getByRole("heading", { name: "页面参数无效", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "页面参数无效", exact: true })).toBeVisible();
 });
 
-test("each side opens its own prototype login page with its own registration path", async ({
-  page,
-}) => {
-  const sides = [
-    {
-      entry: "regulator",
-      brand: "福州监管平台",
-      title: "充电设施全生命周期数字化监管",
-      tag: "投运核销",
-      register: "申请注册监管账号",
-      href: "/staff-register?role=regulator",
-    },
-    {
-      entry: "operator",
-      brand: "充电设施运营服务平台",
-      title: "充电运营企业一站式服务平台",
-      tag: "补贴申报",
-      register: "申请注册运营商账号",
-      href: "/register",
-    },
-    {
-      entry: "association",
-      brand: "充电设施星级评价服务平台",
-      title: "充换电场站星级评价服务平台",
-      tag: "专家评审",
-      register: "申请注册协会账号",
-      href: "/staff-register?role=association",
-    },
-  ];
-  for (const side of sides) {
-    await page.goto(`/?entry=${side.entry}`);
-    const intro = page.getByRole("region", { name: `${side.brand}介绍`, exact: true });
-    await expect(intro.getByRole("heading", { level: 1 })).toHaveText(side.title);
-    await expect(intro.getByRole("listitem").filter({ hasText: side.tag })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: side.register, exact: true }),
-    ).toHaveAttribute("href", side.href);
-    for (const other of sides.filter((item) => item !== side))
-      await expect(
-        page.getByRole("link", { name: other.register, exact: true }),
-      ).toHaveCount(0);
-    await expect(
-      page.getByText("协会内部账号，没有协会账号请向监管管理员申请。", { exact: true }),
-    ).toHaveCount(side.entry === "association" ? 1 : 0);
-  }
-  await page.getByRole("link", { name: "申请注册协会账号", exact: true }).click();
-  await expect(page.getByLabel("工作人员申请身份", { exact: true })).toHaveValue(
-    "association",
-  );
-  await expect(
-    page.getByRole("region", { name: "充电设施星级评价服务平台介绍", exact: true }),
-  ).toBeVisible();
-
-  // An operator who signs in from the plain address sees the operator page after signing out.
-  await page.goto("/");
-  await page.getByLabel("账号", { exact: true }).fill("operator_a");
+async function signIn(page: Page, account: string) {
+  await page.getByLabel("账号", { exact: true }).fill(account);
   await page.getByLabel("密码", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "登录平台" }).click();
-  await page.getByRole("button", { name: "退出登录" }).click();
-  await expect(
-    page.getByRole("region", { name: "充电设施运营服务平台介绍", exact: true }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "登录平台", exact: true }).click();
+}
+
+for (const [account, publicationTitle] of [
+  ["regulator", "公示查询查看"],
+  ["association", "公示查询服务"],
+  ["operator_a", "评价结果与公示"],
+]) {
+  test(`unified login resumes station publications for ${account}`, async ({ page }) => {
+    await page.goto("/portal/login?service=publications");
+    await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
+    await signIn(page, account);
+    await expect(page.getByRole("heading", { name: publicationTitle, level: 1, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/view=publications$/);
+  });
+}
+
+test("a legacy role hint and a restricted bookmark cannot change the signed-in workspace", async ({ page }) => {
+  const query = new URLSearchParams({ entry: "regulator", module: "权限与账号", view: "accounts" });
+  await page.goto(`/?${query}`);
+  await signIn(page, "operator_a");
+  await expect(page.getByRole("heading", { name: "接入汇总", level: 1, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
   await page.setViewportSize({ width: 390, height: 900 });
   await noOverflow(page);
 });

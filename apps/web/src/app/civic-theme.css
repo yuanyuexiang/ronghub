@@ -551,23 +551,6 @@
   body .corrected-public-portal .portal-footer {
     background: var(--color-navy-800);
   }
-  body .corrected-entry-page {
-    background: var(--color-navy-800);
-  }
-  body .corrected-entry-page .portal-login-choices {
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-3);
-  }
-  body .corrected-entry-page .portal-login-choices > div > a {
-    background: var(--color-surface-subtle);
-    border-color: var(--civic-border);
-    border-radius: var(--radius-md);
-  }
-  body .corrected-entry-page .portal-login-choices > div > a:hover {
-    background: var(--civic-tint);
-    border-color: #91ade0;
-    transform: none;
-  }
   body .login .intro {
     background: var(--civic-navy);
   }

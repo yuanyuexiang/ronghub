@@ -43,7 +43,7 @@
 
 从实际路由生成OpenAPI与前端类型，使用方式和未完成范围见[API契约说明](docs/api/README.md)。在 `apps/web` 运行 `pnpm api:generate` 更新，`pnpm api:check` 检查漂移。
 
-公开资讯门户：http://127.0.0.1:3080/portal；统一入口：/portal/login。现有内容默认不公开，匿名公开需要显式许可及独立权限。试用步骤和正式条件见[本地模拟阶段交接](docs/project/本地模拟阶段交接.md)。
+公开资讯门户为 `http://127.0.0.1:3080/portal`，统一登录在根地址 `/`，旧入口 `/portal/login` 自动跳转。现有内容默认不公开，匿名公开需要显式许可及独立权限。试用步骤和正式条件见[本地模拟阶段交接](docs/project/本地模拟阶段交接.md)。
 
 ## 服务器演示部署
 

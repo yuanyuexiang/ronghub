@@ -152,31 +152,18 @@ test("content editor hides the list and protects unsaved text", async ({
   ).toBeVisible();
 });
 
-test("public role entries retain presentation context without authorizing a role", async ({
-  page,
-}) => {
-  await page.goto("/portal/login");
-  for (const [role, name] of [
-    ["regulator", "进入监管端登录"],
-    ["association", "进入协会端登录"],
-    ["operator", "进入运营商端登录"],
-  ]) {
-    await expect(
-      page.getByRole("link", { name: new RegExp(name) }),
-    ).toHaveAttribute("href", `/?entry=${role}`);
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({
-    path: "../../.backups/batch567-current-public-entry-390.png",
-    fullPage: true,
-  });
-  await page.getByRole("link", { name: /进入协会端登录/ }).click();
-  await expect(
-    page.getByText("协会端登录 · 登录后按账号实际授权进入工作台", {
-      exact: true,
-    }),
-  ).toBeVisible();
+test("the former selection link keeps a workspace bookmark through login", async ({ page }) => {
+  const query = new URLSearchParams({ module: "星级评价", view: "standards" });
+  await page.goto(`/portal/login?${query}`);
+  await expect(page.getByRole("heading", { name: "账号登录", exact: true })).toBeVisible();
   expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
+  await page.getByRole("link", { name: "短信验证码登录", exact: true }).click();
+  await page.getByRole("link", { name: "返回账号密码登录", exact: true }).click();
+  await page.getByLabel("账号", { exact: true }).fill("association");
+  await page.getByLabel("密码", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "登录平台", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "评价标准管理", exact: true, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/view=standards$/);
 });
 test("association evaluation process and data entries respect its business boundary", async ({
   page,

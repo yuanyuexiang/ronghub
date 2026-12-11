@@ -182,17 +182,13 @@ test("anonymous portal requires explicit public consent, serves frozen images an
       fullPage: true,
     });
     await anonymous
-      .getByRole("link", { name: "管理员登录", exact: true })
+      .getByRole("link", { name: "平台登录", exact: true })
       .click();
-    await expect(
-      anonymous.getByRole("heading", { name: "选择您的业务入口", exact: true }),
-    ).toBeVisible();
-    await anonymous.getByRole("link", { name: /进入协会端登录/ }).click();
     await expect(
       anonymous.getByRole("heading", { name: "账号登录", exact: true }),
     ).toBeVisible();
     await anonymous
-      .getByRole("link", { name: "查看公开资讯公告", exact: true })
+      .getByRole("link", { name: "返回资讯门户", exact: true })
       .click();
     await expect(
       anonymous.getByRole("heading", { name: "充电资讯与公告", exact: true }),

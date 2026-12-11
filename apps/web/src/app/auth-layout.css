@@ -39,18 +39,10 @@
     color: #d9e5f2;
   }
 
-  .auth-layout .intro-tags {
-    margin-top: 20px;
-  }
-
-  .auth-layout .intro-tags li {
-    background: rgb(12 31 52 / 55%);
-  }
-
   .account-login > .login-form {
     display: grid;
-    grid-template: auto 1fr / minmax(0, 384px);
-    align-items: start;
+    grid-template-columns: minmax(0, 400px);
+    align-items: center;
     padding: clamp(24px, 3.8vh, 40px) var(--auth-panel-gutter);
   }
 
@@ -75,12 +67,7 @@
     padding-block: 0;
   }
 
-  .account-login .login-return-links {
-    position: static;
-    gap: 12px;
-  }
-
-  .account-login .login-return-links a,
+  .account-login .login-sms-link,
   .account-login .login-secondary-links a,
   .account-login .login-options a {
     color: var(--color-primary-700);
@@ -88,11 +75,9 @@
     text-underline-offset: 3px;
   }
 
-  .account-login .login-return-links a {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 30px;
+  .account-login .login-sms-link {
+    justify-self: center;
+    font-size: var(--text-dense);
   }
 
   .account-login a:hover {
@@ -111,7 +96,7 @@
     margin-bottom: 6px;
   }
 
-  .account-login .login-heading h2 {
+  .account-login .login-heading h1 {
     margin: 0 0 8px;
     font-size: clamp(1.85rem, 2.75vw, 2.5rem);
     line-height: 1.2;
@@ -228,8 +213,8 @@
   .account-login .login-secondary-links {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px 16px;
+    justify-content: center;
+    gap: 10px 14px;
     margin: 0;
     padding-top: 14px;
     border-top: 1px solid var(--color-border);

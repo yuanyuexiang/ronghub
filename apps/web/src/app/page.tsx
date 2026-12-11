@@ -15,13 +15,7 @@ import {
 } from "../components/workspace-navigation";
 import { useWorkspaceRoute } from "../components/use-workspace-route";
 import { useWorkspaceSidebar } from "../components/use-workspace-sidebar";
-import {
-  AuthIntro,
-  LOGIN_ENTRIES,
-  asLoginEntry,
-  rememberLoginEntry,
-  useLoginEntry,
-} from "../components/auth-shell";
+import { AuthIntro } from "../components/auth-shell";
 import { DuplicateTitleMarker } from "../components/ui/duplicate-title";
 import { InboxBell, type InboxItem } from "../components/inbox-bell";
 import { BusinessViewProvider } from "../components/business-view-context";
@@ -29,6 +23,7 @@ import { DashboardOperations } from "../components/dashboard-operations";
 import { RegulatorOverview, StationSummary } from "../components/regulator-overview";
 import { LoginCaptcha } from "../components/login-captcha";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { loginQuery } from "../lib/login-query";
 import { MonitoringWorkspace } from "../components/prototype-read-views";
 import { OperatorWorkbench } from "../components/operator-workbench";
 import { RuntimePanel } from "../components/runtime-panel";
@@ -159,8 +154,17 @@ export default function Home() {
   const [busy, setBusy] = useState(false),
     [initialUsername, setInitialUsername] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const { entry: loginEntry, setEntry: setLoginEntry } = useLoginEntry();
+  const [loginSearch, setLoginSearch] = useState("");
   const [rememberUser, setRememberUser] = useState(false);
+  useEffect(() => {
+    if (loading || me) return;
+    const params = new URLSearchParams(window.location.search);
+    const search = loginQuery(params);
+    setLoginSearch(search);
+    if (params.has("entry")) {
+      window.history.replaceState(window.history.state, "", `/${search}`);
+    }
+  }, [loading, me]);
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(REMEMBERED_USER_KEY);
@@ -263,9 +267,6 @@ export default function Home() {
       const actor = identity.data;
       if (!actor)
         throw new Error(apiError(identity.error, "登录身份读取失败，请重试"));
-      rememberLoginEntry(actor.role);
-      const actorEntry = asLoginEntry(actor.role);
-      if (actorEntry) setLoginEntry(actorEntry);
       try {
         if (rememberUser) window.localStorage.setItem(REMEMBERED_USER_KEY, username);
         else window.localStorage.removeItem(REMEMBERED_USER_KEY);
@@ -297,33 +298,22 @@ export default function Home() {
       setSummary(null);
       if (!rememberUser) setInitialUsername("");
       setTab("工作台");
+      window.history.replaceState(window.history.state, "", "/");
     } else setError("退出失败，请重试");
   }
-  if (loading) return <main className="center">正在连接监管工作台…</main>;
+  if (loading) return <main className="center">正在连接平台…</main>;
   if (!me)
     return (
       <main className="login auth-layout account-login">
-        <AuthIntro entry={loginEntry} titleAs="h1" />
+        <AuthIntro />
         <section className="login-form" aria-labelledby="account-login-title">
-          <nav className="login-return-links" aria-label="登录返回导航">
-            <Link href="/portal">
-              <ArrowLeft size={16} aria-hidden="true" />
-              返回门户
-            </Link>
-            <Link href="/portal/login">
-              切换登录入口
-              <ChevronRight size={15} aria-hidden="true" />
-            </Link>
-          </nav>
           <form method="post" onSubmit={login}>
             <div className="login-heading">
-              <h2 id="account-login-title">账号登录</h2>
-              <p>
-                {LOGIN_ENTRIES[loginEntry].label}登录 · 登录后按账号实际授权进入工作台
-              </p>
+              <h1 id="account-login-title">账号登录</h1>
+              <p>使用平台账号登录，进入对应工作台。</p>
             </div>
-            {LOGIN_ENTRIES[loginEntry].note && (
-              <p className="login-entry-note">{LOGIN_ENTRIES[loginEntry].note}</p>
+            {new URLSearchParams(loginSearch).get("service") === "publications" && (
+              <p className="login-entry-note" role="status">站点公示需登录后查看。</p>
             )}
             {authNotice && <p className="login-entry-note" role="status">{authNotice}</p>}
             <label>
@@ -376,7 +366,7 @@ export default function Home() {
                 />
                 记住账号
               </label>
-              <Link href={`/recover?entry=${loginEntry}`}>忘记密码？</Link>
+              <Link href={`/recover${loginSearch}`}>忘记密码？</Link>
             </div>
             {error && (
               <div role="alert" className="error">
@@ -386,12 +376,13 @@ export default function Home() {
             <button className="primary" disabled={busy || !captcha}>
               {busy ? "正在登录…" : "登录平台"}
             </button>
-            <nav className="login-secondary-links" aria-label="其他登录服务">
-              <Link href={`/sms-login?entry=${loginEntry}`}>短信验证码登录</Link>
-              <Link href={LOGIN_ENTRIES[loginEntry].register.href}>
-                {LOGIN_ENTRIES[loginEntry].register.text}
-              </Link>
-              <Link href="/portal">查看公开资讯公告</Link>
+            <Link className="login-sms-link" href={`/sms-login${loginSearch}`}>
+              短信验证码登录
+            </Link>
+            <nav className="login-secondary-links" aria-label="账号申请与资讯门户">
+              <Link href="/register">申请注册运营商账号</Link>
+              <Link href="/staff-register">申请工作人员账号</Link>
+              <Link href="/portal">返回资讯门户</Link>
             </nav>
           </form>
         </section>

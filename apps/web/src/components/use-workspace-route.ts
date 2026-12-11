@@ -40,7 +40,10 @@ export function useWorkspaceRoute({
     }
     const read = () => {
       const params = new URLSearchParams(window.location.search);
-      const requestedModule = params.get("module") ?? defaultModule;
+      const publicationModule = params.get("service") === "publications"
+        ? allowed.current.find((module) => allowedViews.current[module]?.includes("publications"))
+        : undefined;
+      const requestedModule = params.get("module") ?? publicationModule ?? defaultModule;
       const legacyInterfaceReview = requestedModule === "接口接入审核";
       const requested = legacyInterfaceReview ? "数据同步" : requestedModule;
       const target = allowed.current.includes(requested)
@@ -56,7 +59,7 @@ export function useWorkspaceRoute({
         alertModule && allowedSubview ? rawView : "events";
       const requestedView = legacyInterfaceReview
         ? "interfaces"
-        : (params.get("view") ?? "");
+        : (params.get("view") ?? (target === publicationModule ? "publications" : ""));
       const workspaceView = allowedViews.current[target]?.includes(
         requestedView,
       )

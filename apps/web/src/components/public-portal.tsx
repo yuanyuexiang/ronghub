@@ -191,11 +191,11 @@ export function PublicPortal() {
           </Link>
           <nav aria-label="公共门户导航">
             <Link href="/portal">资讯公告</Link>
-            <Link href="/portal/login?service=publications">
+            <Link href="/?service=publications">
               站点公示 · 登录查看
             </Link>
-            <Link className="portal-login-link" href="/portal/login">
-              管理员登录
+            <Link className="portal-login-link" href="/">
+              平台登录
               <ArrowRight size={15} />
             </Link>
           </nav>
@@ -467,7 +467,7 @@ export function PublicPortal() {
           </div>
           <div>
             <h3>业务入口</h3>
-            <Link href="/portal/login">统一身份认证</Link>
+            <Link href="/">统一身份认证</Link>
             <Link href="/register">运营企业入驻注册</Link>
             <Link href="/staff-register">工作人员账号申请</Link>
           </div>
