@@ -15,7 +15,6 @@ import {
 } from "../components/workspace-navigation";
 import { useWorkspaceRoute } from "../components/use-workspace-route";
 import { useWorkspaceSidebar } from "../components/use-workspace-sidebar";
-import { DensityToggle } from "../components/ui/density-toggle";
 import {
   AuthIntro,
   LOGIN_ENTRIES,
@@ -774,7 +773,6 @@ export default function Home() {
                     await loadSummary();
                   }}
                 />
-                {me.role !== "association" && <DensityToggle />}
                 <InboxBell key={me.username} csrf={me.csrf_token} onNavigate={openNotification} />
                 <b>{me.username}</b>
                 <button onClick={logout} aria-label="退出登录">

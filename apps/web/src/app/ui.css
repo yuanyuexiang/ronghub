@@ -6,7 +6,7 @@
  * rules (list-kit.css, pages.css) can still specialise them.
  */
 @layer components {
-  /* 5.3 Tables: 40px header, 44px rows (36px in compact density), tabular numbers. */
+  /* 5.3 Tables: 40px header, 44px rows, tabular numbers. */
   :where(.prototype-workspace) table th {
     padding-block: 9px;
     background: var(--color-surface-subtle);
@@ -22,12 +22,6 @@
   }
   :where(.prototype-workspace) table > tbody > tr:hover > td {
     background-color: var(--color-surface-subtle);
-  }
-  :root[data-density="compact"] :where(.prototype-workspace) table th {
-    padding-block: 7px;
-  }
-  :root[data-density="compact"] :where(.prototype-workspace) table td {
-    padding-block: 7px;
   }
   :where(.prototype-workspace) :is(td, th):is(.numeric-cell, .num, .amount) {
     text-align: right;

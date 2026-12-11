@@ -322,8 +322,7 @@
     .prototype-workspace .workspace > header > div {
       gap: var(--space-1);
     }
-    .prototype-workspace .workspace > header > div > b,
-    .prototype-workspace .workspace > header .icon-button[aria-label="紧凑表格"] {
+    .prototype-workspace .workspace > header > div > b {
       display: none;
     }
     .prototype-workspace .workspace-breadcrumb > span,
