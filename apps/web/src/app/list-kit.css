@@ -251,6 +251,39 @@
     padding: 0 6px;
     text-align: center;
   }
+  .pager.pager-compact {
+    flex: none;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-5);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+  }
+  .pager-compact .pager-steps {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-inline-start: auto;
+  }
+  .pager.pager-compact :is(.pager-step, .pager-page, .pager-jump-submit) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 30px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+  .pager.pager-compact .pager-jump {
+    gap: var(--space-1);
+    margin: 0;
+    white-space: nowrap;
+  }
+  .pager.pager-compact .pager-jump input {
+    width: 44px;
+    min-height: 32px;
+    height: 32px;
+  }
 
   :where(.workspace main.content) :is(td, div) .row-links > button.row-link.row-link {
     width: auto;

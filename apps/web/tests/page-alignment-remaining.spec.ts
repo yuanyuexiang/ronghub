@@ -348,6 +348,10 @@ test("operator dedicated overview exposes map, ranking and scoped shortcuts on d
     page.getByRole("form", { name: "地图快速筛选", exact: true }),
   ).toBeVisible();
   await page.getByText(/^场站列表（\d+）$/).click();
+  await expect(workbench.locator(".map-list-fold-count")).toBeHidden();
+  await expect(
+    workbench.getByRole("navigation", { name: "地图列表分页", exact: true }).getByRole("status"),
+  ).toHaveText(/^共 \d+ 站$/);
   await page
     .getByRole("button", { name: /^查看地图场站：/ })
     .first()

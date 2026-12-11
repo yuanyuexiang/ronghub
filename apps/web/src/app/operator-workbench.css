@@ -310,13 +310,18 @@
     padding-right: 40px;
   }
   .map-list-fold > summary {
-    padding: 10px 14px;
+    padding: 10px var(--space-5);
     font-size: var(--text-dense);
     cursor: pointer;
+  }
+  .map-list-fold[open] .map-list-fold-count {
+    display: none;
   }
   .map-list-fold .map-station-list {
     max-height: 360px;
     border-left: 0;
+  }
+  .map-list-fold .map-station-scroll {
     padding-top: 4px;
   }
   .workbench-map .map-data-note {

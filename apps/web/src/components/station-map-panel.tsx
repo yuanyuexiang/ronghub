@@ -112,6 +112,7 @@ export function StationMapPanel({
     [tileError, setTileError] = useState(false);
   const summaryRef = useRef<HTMLElement>(null);
   const mapSectionRef = useRef<HTMLElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected && !supervisionOverview)
       summaryRef.current?.scrollIntoView({
@@ -121,12 +122,14 @@ export function StationMapPanel({
   }, [selected?.id, supervisionOverview]);
   const sequence = useRef(0),
     selectedSequence = useRef(0);
+  const reportedViewport = useRef("");
   const onViewport = useCallback((next: Viewport) => {
-    setView((previous) =>
-      JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
-    );
-    setPage(1);
-  }, []);
+    const bounds = JSON.stringify(next);
+    if (bounds === reportedViewport.current) return;
+    reportedViewport.current = bounds;
+    setView(next);
+    if (location === "view") setPage(1);
+  }, [location]);
   const onTileError = useCallback(
     (failed: boolean) => setTileError(failed),
     [],
@@ -770,105 +773,111 @@ export function StationMapPanel({
             )}
           </div>
           <MapListFrame compact={compact} total={total}>
-          <div
-            role="complementary"
-            className="map-station-list"
-            aria-label="地图场站列表"
-          >
-            {supervisionOverview && selected ? (
-              <SupervisionMapDetail
-                point={selected}
-                details={detail}
-                loading={detailLoading}
-                canViewRating={canRating}
-                onViewRating={canRating && onViewRating ? () => onViewRating(selected) : undefined}
-                onViewLedger={onViewLedger ? () => onViewLedger(selected) : undefined}
-                onClose={() => {
-                  selectedSequence.current++;
-                  setSelected(null);
-                }}
-              />
-            ) : (
-              <>
-                <label>
-                  {supervisionOverview ? "场站列表" : "列表范围"}
-                  <select
-                    aria-label="地图列表范围"
-                    value={location}
-                    onChange={(e) => {
-                      setLocation(e.target.value);
-                      setPage(1);
+            <div
+              role="complementary"
+              className="map-station-list"
+              aria-label="地图场站列表"
+            >
+              <div className="map-station-scroll" ref={listScrollRef}>
+                {supervisionOverview && selected ? (
+                  <SupervisionMapDetail
+                    point={selected}
+                    details={detail}
+                    loading={detailLoading}
+                    canViewRating={canRating}
+                    onViewRating={canRating && onViewRating ? () => onViewRating(selected) : undefined}
+                    onViewLedger={onViewLedger ? () => onViewLedger(selected) : undefined}
+                    onClose={() => {
+                      selectedSequence.current++;
+                      setSelected(null);
                     }}
-                  >
-                    <option value="view">当前视窗</option>
-                    <option value="all">全部筛选结果</option>
-                    <option value="unlocated">待定位 / 待适配</option>
-                  </select>
-                </label>
-                <p className="muted">
-                  共 {total} 个场站 · 第 {page} 页
-                </p>
-                {canExport && !compact && (
-                  <div className="map-export">
-                    <button
-                      className="outline"
-                      disabled={loading || exportBusy || !exportQuery}
-                      onClick={exportList}
-                    >
-                      {exportBusy ? "正在导出…" : "导出当前范围 CSV"}
-                    </button>
-                    <small>
-                      按已查询条件及列表范围导出全部结果，最多10000条。
-                    </small>
-                    {exportError && (
-                      <p className="error" role="alert">
-                        {exportError}
-                      </p>
+                  />
+                ) : (
+                  <>
+                    <label>
+                      {supervisionOverview ? "场站列表" : "列表范围"}
+                      <select
+                        aria-label="地图列表范围"
+                        value={location}
+                        onChange={(e) => {
+                          setLocation(e.target.value);
+                          setPage(1);
+                        }}
+                      >
+                        <option value="view">当前视窗</option>
+                        <option value="all">全部筛选结果</option>
+                        <option value="unlocated">待定位 / 待适配</option>
+                      </select>
+                    </label>
+                    {canExport && !compact && (
+                      <div className="map-export">
+                        <button
+                          className="outline"
+                          disabled={loading || exportBusy || !exportQuery}
+                          onClick={exportList}
+                        >
+                          {exportBusy ? "正在导出…" : "导出当前范围 CSV"}
+                        </button>
+                        <small>
+                          按已查询条件及列表范围导出全部结果，最多10000条。
+                        </small>
+                        {exportError && (
+                          <p className="error" role="alert">
+                            {exportError}
+                          </p>
+                        )}
+                      </div>
                     )}
-                  </div>
+                    {rows.map((point) => (
+                      <button
+                        className={`map-station-row ${selected?.id === point.id ? "selected" : ""}`}
+                        key={point.id}
+                        onClick={() => open(point)}
+                        aria-label={`查看地图场站：${point.name}`}
+                      >
+                        <b>{point.name}</b>
+                        {canRating && <MapStationStars stars={point.effective_stars} />}
+                        <small>
+                          {point.operator_name} · {point.district}
+                        </small>
+                        <span>
+                          {businessStates[point.status]} ·{" "}
+                          {runtimeStates[point.runtime_state]}
+                        </span>
+                        <small>
+                          {point.unplottable_reason
+                            ? locationReasons[point.unplottable_reason]
+                            : point.location_is_demo
+                              ? "演示坐标"
+                              : "来源坐标"}{" "}
+                          · {point.power_kw}kW
+                        </small>
+                      </button>
+                    ))}
+                    {!rows.length && !loading && (
+                      <p className="empty">当前范围没有场站</p>
+                    )}
+                  </>
                 )}
-                {rows.map((point) => (
-                  <button
-                    className={`map-station-row ${selected?.id === point.id ? "selected" : ""}`}
-                    key={point.id}
-                    onClick={() => open(point)}
-                    aria-label={`查看地图场站：${point.name}`}
-                  >
-                    <b>{point.name}</b>
-                    {canRating && <MapStationStars stars={point.effective_stars} />}
-                    <small>
-                      {point.operator_name} · {point.district}
-                    </small>
-                    <span>
-                      {businessStates[point.status]} ·{" "}
-                      {runtimeStates[point.runtime_state]}
-                    </span>
-                    <small>
-                      {point.unplottable_reason
-                        ? locationReasons[point.unplottable_reason]
-                        : point.location_is_demo
-                          ? "演示坐标"
-                          : "来源坐标"}{" "}
-                      · {point.power_kw}kW
-                    </small>
-                  </button>
-                ))}
-                {!rows.length && !loading && (
-                  <p className="empty">当前范围没有场站</p>
-                )}
+              </div>
+              {!(supervisionOverview && selected) && (
                 <Pager
+                  compact
                   label="地图列表分页"
+                  unit="站"
                   page={page}
                   pageSize={20}
                   total={total}
                   busy={loading}
                   prevLabel="地图列表上一页"
                   nextLabel="地图列表下一页"
-                  onPage={setPage}
+                  onPage={(next) => {
+                    setPage(next);
+                    listScrollRef.current?.scrollTo({ top: 0 });
+                  }}
                 />
-              </>
-            )}
-          </div>
+              )}
+            </div>
           </MapListFrame>
         </div>
         <p className="map-data-note">
@@ -997,7 +1006,9 @@ function MapListFrame({
   if (!compact) return <>{children}</>;
   return (
     <details className="map-list-fold">
-      <summary>场站列表（{total}）</summary>
+      <summary>
+        场站列表<span className="map-list-fold-count">（{total}）</span>
+      </summary>
       {children}
     </details>
   );

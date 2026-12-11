@@ -780,9 +780,20 @@
     border-top: 1px solid var(--color-border);
   }
   .map-station-list {
-    padding: 20px;
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
     border-left: 1px solid var(--color-border);
+  }
+  .map-station-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 20px;
+  }
+  .map-station-scroll > label + .map-station-row {
+    margin-top: var(--space-3);
   }
   @media (min-width: 1024px) {
     .map-workspace > .map-station-list {

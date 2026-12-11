@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEventHandler, type ReactNode } from "react";
-import { Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { typedApi } from "../lib/typed-api";
 
 /**
@@ -158,6 +158,7 @@ export function Pager({
   sizes = [10, 40, 100],
   label = "分页",
   unit = "条",
+  compact = false,
 }: {
   page: number;
   pageSize: number;
@@ -173,32 +174,45 @@ export function Pager({
   label?: string;
   /** Counting word after the total, e.g. 组 or 个区间. */
   unit?: string;
+  compact?: boolean;
 }) {
   const last = Math.max(1, Math.ceil(total / pageSize));
   const [jump, setJump] = useState("");
-  return (
-    <nav className="pager" aria-label={label}>
-      {showTotal && (
-        <span className="pager-total" role="status">
-          共 {total} {unit}
-        </span>
-      )}
-      {onPageSize && (
-        <select
-          aria-label="每页条数"
-          value={pageSize}
-          disabled={busy}
-          onChange={(event) => onPageSize(Number(event.target.value))}
-        >
-          {[...new Set([...sizes, pageSize])]
-            .sort((a, b) => a - b)
-            .map((size) => (
-              <option key={size} value={size}>
-                {size}条/页
-              </option>
-            ))}
-        </select>
-      )}
+  const jumpForm = (
+    <form
+      className="pager-jump"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const target = Number(jump);
+        if (!busy && Number.isInteger(target) && target >= 1 && target <= last) {
+          onPage(target);
+          setJump("");
+        }
+      }}
+    >
+      {!compact && "前往"}
+      <input
+        aria-label="跳转页码"
+        type="number"
+        min={1}
+        max={last}
+        value={jump}
+        placeholder={String(page)}
+        disabled={compact && busy}
+        onChange={(event) => setJump(event.target.value)}
+      />
+      {compact ? (
+        <>
+          <span aria-label={`共 ${last} 页`}>/ {last}</span>
+          <button type="submit" className="pager-jump-submit" disabled={busy || !jump}>
+            跳转
+          </button>
+        </>
+      ) : "页"}
+    </form>
+  );
+  const steps = (
+    <>
       <button
         type="button"
         className="pager-step"
@@ -206,9 +220,9 @@ export function Pager({
         disabled={busy || page <= 1}
         onClick={() => onPage(page - 1)}
       >
-        ‹
+        {compact ? <ChevronLeft size={16} aria-hidden /> : "‹"}
       </button>
-      {pageWindow(page, last).map((p, i) =>
+      {compact && last > 3 ? jumpForm : pageWindow(page, last).map((p, i) =>
         p === null ? (
           <span key={`gap-${i}`} className="pager-gap" aria-hidden>
             …
@@ -234,31 +248,38 @@ export function Pager({
         disabled={busy || page >= last}
         onClick={() => onPage(page + 1)}
       >
-        ›
+        {compact ? <ChevronRight size={16} aria-hidden /> : "›"}
       </button>
-      <form
-        className="pager-jump"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const target = Number(jump);
-          if (!busy && Number.isInteger(target) && target >= 1 && target <= last) {
-            onPage(target);
-            setJump("");
-          }
-        }}
-      >
-        前往
-        <input
-          aria-label="跳转页码"
-          type="number"
-          min={1}
-          max={last}
-          value={jump}
-          placeholder={String(page)}
-          onChange={(event) => setJump(event.target.value)}
-        />
-        页
-      </form>
+    </>
+  );
+  return (
+    <nav className={compact ? "pager pager-compact" : "pager"} aria-label={label}>
+      {showTotal && (
+        <span className="pager-total" role="status">
+          共 {total} {unit}
+        </span>
+      )}
+      {onPageSize && (
+        <select
+          aria-label="每页条数"
+          value={pageSize}
+          disabled={busy}
+          onChange={(event) => onPageSize(Number(event.target.value))}
+        >
+          {[...new Set([...sizes, pageSize])]
+            .sort((a, b) => a - b)
+            .map((size) => (
+              <option key={size} value={size}>
+                {size}条/页
+              </option>
+            ))}
+        </select>
+      )}
+      {compact ? (
+        last > 1 && <div className="pager-steps">{steps}</div>
+      ) : (
+        <>{steps}{jumpForm}</>
+      )}
     </nav>
   );
 }
