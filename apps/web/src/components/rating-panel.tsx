@@ -756,7 +756,9 @@ export function RatingPanel({
           className={
             view === "standards" && !showBuilder
               ? "rating-catalogue-shell"
-              : "panel"
+              : view === "standards"
+                ? "panel rating-standard-config"
+                : "panel"
           }
           hidden={view !== "standards" && view !== "create"}
         >

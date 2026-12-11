@@ -345,7 +345,7 @@ export function RatingStandardForm({
           </div>
         )}
         {showAll && (
-          <div className="business-form">
+          <div className="business-form rating-standard-identity">
             <label>
               标准代码
               <input
@@ -388,7 +388,10 @@ export function RatingStandardForm({
               分类内先按指标权重归一，再按分类权重汇总。下列初始值仅为配置示例。
             </p>
             {categories.map((c, index) => (
-              <div className="business-form" key={index}>
+              <div
+                className={showAll ? "business-form rating-category-row" : "business-form rating-category-weight"}
+                key={index}
+              >
                 {showAll && (
                   <label>
                     分类代码
@@ -515,7 +518,7 @@ export function RatingStandardForm({
                   <legend>
                     指标 {index + 1} · {i.name || "待命名"}
                   </legend>
-                  <div className="business-form">
+                  <div className="business-form rating-indicator-fields">
                     <label>
                       指标状态
                       <select
@@ -664,7 +667,7 @@ export function RatingStandardForm({
                     阈值采用左闭右开区间 [下界,
                     上界)，从0连续覆盖；最后上界留空表示无上限。人工原值限0–100，档位得分不能超过指标满分。
                   </p>
-                  <div className="table-wrap">
+                  <div className="table-wrap rating-band-table">
                     <table>
                       <thead>
                         <tr>
@@ -731,7 +734,7 @@ export function RatingStandardForm({
                       </tbody>
                     </table>
                   </div>
-                  <div className="business-form">
+                  <div className="business-form rating-indicator-actions">
                     <button
                       className="outline"
                       type="button"
@@ -793,7 +796,7 @@ export function RatingStandardForm({
         {(showAll || focus?.kind === "thresholds") && (
           <>
             {showAll && <h3>星级门槛</h3>}
-            <div className="business-form">
+            <div className="business-form rating-thresholds">
               {thresholds.map((t, index) => (
                 <div className="rating-threshold-row" key={index}>
                   <label>
@@ -934,19 +937,21 @@ export function RatingStandardForm({
             </div>
           </section>
         )}
-        {onDraftSave && (
-          <button
-            type="button"
-            className="outline"
-            disabled={busy}
-            onClick={() => onDraftSave(data())}
-          >
-            暂存标准草稿
+        <div className="rating-standard-save-actions">
+          {onDraftSave && (
+            <button
+              type="button"
+              className="outline"
+              disabled={busy}
+              onClick={() => onDraftSave(data())}
+            >
+              暂存标准草稿
+            </button>
+          )}
+          <button className="primary" disabled={busy}>
+            保存标准版本
           </button>
-        )}
-        <button className="outline" disabled={busy}>
-          保存标准版本
-        </button>
+        </div>
       </fieldset>
     </form>
   );

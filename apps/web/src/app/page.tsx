@@ -774,7 +774,7 @@ export default function Home() {
                     await loadSummary();
                   }}
                 />
-                <DensityToggle />
+                {me.role !== "association" && <DensityToggle />}
                 <InboxBell key={me.username} csrf={me.csrf_token} onNavigate={openNotification} />
                 <b>{me.username}</b>
                 <button onClick={logout} aria-label="退出登录">

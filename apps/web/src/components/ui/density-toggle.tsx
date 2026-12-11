@@ -19,7 +19,11 @@ export function DensityToggle() {
     }
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.density = compact ? "compact" : "standard";
+    const { dataset } = document.documentElement;
+    dataset.density = compact ? "compact" : "standard";
+    return () => {
+      delete dataset.density;
+    };
   }, [compact]);
   return (
     <button

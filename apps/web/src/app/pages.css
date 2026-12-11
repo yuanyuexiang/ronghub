@@ -5,6 +5,168 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
+  .rating-standard-config {
+    --standard-inset: var(--panel-content-inset, 24px);
+  }
+  .rating-standard-config > .panel-title {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--standard-inset);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .rating-standard-config .standard-workbench {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-4) var(--standard-inset) var(--standard-inset);
+    border: 0;
+    background: var(--color-surface);
+  }
+  .rating-standard-config .standard-workbench > *,
+  .rating-standard-config .business-form > * {
+    min-width: 0;
+  }
+  .rating-standard-config .standard-draft-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
+  }
+  .rating-standard-config :is(h3, p) {
+    margin-block: 0;
+  }
+  .rating-standard-config .standard-draft-heading p {
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+  }
+  .rating-standard-config .standard-builder {
+    background: transparent;
+  }
+  .rating-standard-config .inline-note {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+    font-size: var(--text-dense);
+    overflow-wrap: anywhere;
+  }
+  .rating-standard-config .rating-builder-lock {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .rating-standard-config .rating-builder-lock > h3,
+  .rating-standard-config .rating-focused-heading,
+  .rating-standard-config .standard-draft-list {
+    margin-top: var(--space-2);
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .rating-standard-config .rating-focused-heading,
+  .rating-standard-config .standard-draft-list {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .rating-standard-config .rating-focused-heading > button {
+    justify-self: start;
+  }
+  .rating-standard-config .rating-builder-lock > button {
+    align-self: flex-start;
+  }
+  .rating-standard-config .business-form {
+    margin: 0;
+    padding: 0;
+    gap: var(--space-3);
+  }
+  .rating-standard-config .business-form label {
+    min-width: 0;
+    gap: var(--space-1);
+  }
+  .rating-standard-config .business-form :is(input, select) {
+    width: 100%;
+    min-width: 0;
+  }
+  .rating-standard-config .rating-standard-identity {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+    width: min(100%, 820px);
+  }
+  .rating-standard-config .rating-category-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(88px, .5fr) auto;
+    width: min(100%, 820px);
+  }
+  .rating-standard-config .rating-category-weight label {
+    width: min(100%, 280px);
+  }
+  .rating-standard-config .rating-thresholds {
+    align-items: end;
+  }
+  .rating-standard-config .rating-threshold-row {
+    flex: 0 1 156px;
+    min-width: 0;
+    max-width: none;
+  }
+  .rating-standard-config .rating-indicator-editor {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+  .rating-standard-config .rating-indicator-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+  .rating-standard-config .rating-indicator-description textarea {
+    width: 100%;
+    resize: vertical;
+  }
+  .rating-standard-config .rating-band-table table {
+    min-width: 570px;
+  }
+  .rating-standard-config .rating-band-table :is(th, td) {
+    padding: var(--space-2) var(--space-3);
+  }
+  .rating-standard-config .rating-band-table :is(th, button),
+  .rating-standard-config :is(.rating-category-row, .rating-indicator-actions) button {
+    white-space: nowrap;
+  }
+  .rating-standard-config .rating-band-table input {
+    min-width: 0;
+  }
+  .rating-standard-config .rating-standard-save-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .rating-standard-config :is(.rating-band-table, .standard-draft-list .table-wrap, .indicator-weight-preview) {
+    min-width: 0;
+  }
+  @media (max-width: 650px) {
+    .rating-standard-config {
+      --standard-inset: var(--space-3);
+    }
+    .rating-standard-config .rating-category-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-bottom: var(--space-3);
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+    .rating-standard-config .rating-indicator-editor {
+      padding: var(--space-3);
+    }
+    .rating-standard-config .standard-draft-list .business-form label {
+      flex: 1 1 135px;
+    }
+  }
+}
+
+@layer pages {
   .business-record-detail.rating-evidence-record {
     --rating-evidence-inset: var(--panel-content-inset, 24px);
     padding: 0 var(--rating-evidence-inset) var(--rating-evidence-inset);
