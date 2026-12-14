@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Check, Copy, Info } from "lucide-react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { requestKey } from "../lib/request-key";
 import { useInboxTarget } from "./business-view-context";
@@ -49,7 +50,45 @@ function ChangeDetails({ change, status }: { change: NonNullable<Channel["change
   );
 }
 
-function ChannelDetails({ channel, copyAddress }: { channel: Channel; copyAddress: () => void }) {
+function PushCallback({ path, testing }: { path: string; testing: boolean }) {
+  const [feedback, setFeedback] = useState<"copied" | "failed" | null>(null);
+  const label = testing ? "联调地址" : "正式地址";
+  const address = new URL(path + "/", window.location.origin).href;
+  const copied = feedback === "copied";
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setFeedback(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setFeedback("copied");
+    } catch {
+      setFeedback("failed");
+    }
+  }
+
+  return (
+    <div className="push-callback">
+      <dt>{label}</dt>
+      <dd>
+        <div className="push-address">
+          <code>{address}</code>
+          <button type="button" aria-label={`复制${label}`} onClick={copyAddress}>
+            {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+            <span role="status">{copied ? "已复制" : "复制"}</span>
+          </button>
+        </div>
+        {feedback === "failed" && <span role="alert" className="error">无法自动复制，请选中上方地址手动复制。</span>}
+      </dd>
+    </div>
+  );
+}
+
+function ChannelDetails({ channel }: { channel: Channel }) {
   return (
     <>
     <div className="sync-interface pull-info">
@@ -66,16 +105,11 @@ function ChannelDetails({ channel, copyAddress }: { channel: Channel; copyAddres
         <div><dt>推送凭据</dt><dd>联调{channel.test_credentials_ready ? "已配置" : "待配置"} · 正式{channel.active_credentials_ready ? "已配置" : "待配置"}</dd></div>
         <div><dt>最近处理成功</dt><dd>{pushTime(channel.last_received_at)}</dd></div>
         <div><dt>正式启用时间</dt><dd>{pushTime(channel.activated_at)}</dd></div>
+        {(channel.status === "testing" || channel.status === "active") && (
+          <PushCallback path={channel.callback_path} testing={channel.status === "testing"} />
+        )}
       </dl>
-      {channel.note && <p className="muted">{channel.note}</p>}
-      {(channel.status === "testing" || channel.status === "active") && (
-        <div className="action-row">
-          <button type="button" className="outline" onClick={copyAddress}>
-            复制{channel.status === "testing" ? "联调" : "正式"}地址
-          </button>
-          <code>{channel.callback_path}</code>
-        </div>
-      )}
+      {channel.note && <p className="push-note"><Info size={15} aria-hidden />{channel.note}</p>}
     </div>
     {channel.change && <ChangeDetails change={channel.change} status={channel.status} />}
     </>
@@ -151,10 +185,7 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="sync-request-receipt" role="status">{notice}</p>}
       {!own && !error && <p className="empty" role="status">正在读取推送接入信息…</p>}
-      {channel && !showForm && <ChannelDetails channel={channel} copyAddress={() => {
-        void navigator.clipboard.writeText(new URL(channel.callback_path + "/", window.location.origin).href)
-          .then(() => setNotice("推送地址已复制"), () => setError("无法复制，请联系监管获取推送地址"));
-      }} />}
+      {channel && !showForm && <ChannelDetails channel={channel} />}
       {own && !channel && !own.submission_enabled && <p className="empty">当前环境尚未开通推送申请。</p>}
       {own && showForm && (
         <form key={initial?.version ?? 0} className="charging-interface-form" onSubmit={submit}>
@@ -291,10 +322,7 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
         </div>
       ) : channel && detail ? (
         <>
-          <ChannelDetails channel={channel} copyAddress={() => {
-            void navigator.clipboard.writeText(new URL(channel.callback_path + "/", window.location.origin).href)
-              .then(() => setNotice("推送地址已复制"), () => setError("无法复制推送地址"));
-          }} />
+          <ChannelDetails channel={channel} />
           <div className="charging-interface-form">
             <fieldset>
               <legend>联调结果</legend>

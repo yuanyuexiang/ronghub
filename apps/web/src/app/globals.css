@@ -2590,8 +2590,7 @@
     gap: 14px 24px;
     margin: 12px 0 0;
   }
-  .pull-info p,
-  .pull-info .action-row {
+  .pull-info p {
     margin-top: 12px;
     overflow-wrap: anywhere;
   }
@@ -2609,10 +2608,6 @@
     .pull-heading .muted {
       flex-basis: 100%;
     }
-  }
-  .pull-info code {
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
   .pull-hint,
   .charging-events {

@@ -321,3 +321,80 @@ test("push changes reuse the returned version and keep the bound identity read o
   await expect(panel.getByRole("button", { name: "修改配置" })).toHaveCount(0);
   await panel.screenshot({ path: info.outputPath("push-pending.png") });
 });
+
+test("push address matches the copied URL and stays aligned on wide and narrow screens", async ({
+  page,
+}, info) => {
+  const path = "/api/v1/charging-callbacks";
+  let status = "testing";
+  let copied = "";
+  await page.exposeFunction("captureCopy", (value: string) => {
+    copied = value;
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: Reflect.get(window, "captureCopy") },
+    });
+  });
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({ json: own }),
+  );
+  await page.route("**/api/v1/charging-push/me", (route) =>
+    route.fulfill({
+      json: {
+        operator_name: own.operator_name,
+        submission_enabled: true,
+        channel: {
+          status,
+          operator_name: own.operator_name,
+          sender_id: "SENDER001",
+          upstream_operator_id: "SOURCE001",
+          methods: [
+            "notification_stationStatus",
+            "notification_alarmInfo",
+            "notification_orderInfo",
+            "notification_stationInfo",
+          ],
+          districts: ["鼓楼区", "台江区"],
+          contact_name: "联调人员",
+          contact_phone: "0591-00000000",
+          callback_path: path,
+          test_credentials_ready: true,
+          active_credentials_ready: status === "active",
+          last_received_at: previous.last_success_at,
+          note: "联调凭据已更新，请使用新凭据完成各类数据的推送验证。",
+        },
+      },
+    }),
+  );
+  const panel = page.getByRole("region", { name: "主动推送配置" });
+  const address = panel.locator("code");
+  const copy = panel.getByRole("button", { name: "复制联调地址" });
+  await page.goto(url + "&view=push");
+  const fullUrl = new URL(path + "/", page.url()).href;
+  await expect(address).toHaveText(fullUrl);
+  for (const width of [1470, 390]) {
+    await page.setViewportSize({ width, height: 1250 });
+    const a = (await address.boundingBox())!;
+    const b = (await copy.boundingBox())!;
+    expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(1);
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await panel.screenshot({
+      path: info.outputPath("callback-" + width + ".png"),
+    });
+  }
+  const before = await copy.boundingBox();
+  await copy.click();
+  await expect(copy).toHaveText("已复制");
+  expect(copied).toBe(fullUrl);
+  expect(await copy.boundingBox()).toEqual(before);
+  status = "active";
+  await page.goto(url + "&view=both");
+  await expect(
+    panel.getByRole("button", { name: "复制正式地址" }),
+  ).toBeVisible();
+  await expect(address).toHaveText(fullUrl);
+});
