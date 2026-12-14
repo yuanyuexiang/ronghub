@@ -19,30 +19,38 @@ const own: ApiSchemas["OwnInterface"] = {
   pull_available: false,
   interface: null,
 };
+const pilot = {
+  operator_name: own.operator_name,
+  operator_id: 1,
+  status: "pilot",
+  version: 0,
+  service_origin: previous.service_origin,
+  client_operator_id: previous.client_operator_id,
+  upstream_operator_id: previous.upstream_operator_id,
+  authorized_districts: ["鼓楼区"],
+  review_ready: false,
+  credentials_saved: true,
+  destination_ready: false,
+} satisfies ApiSchemas["InterfaceStatus"];
+const operator = {
+  role: "operator",
+  operator_id: 1,
+  username: "operator_a",
+  allowed_districts: null,
+  permissions: ["applications.read", "applications.submit", "stations.read"],
+  csrf_token: "test",
+  must_change_password: false,
+  role_profile_id: null,
+  password_min_length: 12,
+  demo_mode: true,
+} satisfies ApiSchemas["CurrentUser"];
 const url = "/?module=" + encodeURIComponent("接口接入");
 
 test.beforeEach(async ({ page }) => {
   // The shell can request its default dashboard before resolving the deep link.
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/v1/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        role: "operator",
-        operator_id: 1,
-        username: "operator_a",
-        allowed_districts: null,
-        permissions: [
-          "applications.read",
-          "applications.submit",
-          "stations.read",
-        ],
-        csrf_token: "test",
-        must_change_password: false,
-        role_profile_id: null,
-        password_min_length: 12,
-        demo_mode: true,
-      } satisfies ApiSchemas["CurrentUser"],
-    }),
+    route.fulfill({ json: operator }),
   );
   await page.route("**/api/v1/dashboard", (route) =>
     route.fulfill({ json: {} }),
@@ -85,6 +93,7 @@ test("the old combined link opens pull and the two configuration views stay sepa
   await expect(page).toHaveURL(url + "&view=push");
   await expect(push).toBeVisible();
   await expect(pull).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
   await modes.getByRole("button", { name: "主动拉取" }).click();
   await expect(page).toHaveURL(url);
   await expect(pull.getByText(previous.service_origin)).toBeVisible();
@@ -100,6 +109,7 @@ test("migrated pull can be completed without treating the connection as active",
   await page.goto(url);
   const panel = page.getByRole("region", { name: "接口配置", exact: true });
   await expect(panel.getByText("待完善")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "同步电站" })).toBeDisabled();
   await expect(panel.getByText(previous.service_origin)).toBeVisible();
   await expect(panel.getByText(/09:32/)).toBeVisible();
   await expect(
@@ -140,32 +150,41 @@ test("unconfigured operators see the open application", async ({ page }) => {
   );
   await page.goto(url);
   await expect(page.getByText("未配置", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "同步电站" })).toBeDisabled();
   await expect(page.getByText("接口接入申请表")).toBeVisible();
   await expect(page.getByText("历史拉取配置")).toHaveCount(0);
 });
 
-test("active pilot shows its runtime status and last successful inventory", async ({
+test("active pull submits one own inventory task and refreshes its summary after retry", async ({
   page,
-}) => {
+}, info) => {
+  let status: string | null = null;
+  let submissions = 0;
+  await page.route("**/api/v1/sync/tasks/me", (route) => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    expect(request.headers()["x-csrf-token"]).toBe("test");
+    expect(request.postDataJSON()).toEqual({ request_key: expect.any(String) });
+    submissions++;
+    status = "retry";
+    return route.fulfill({
+      status: 202,
+      json: { status: "pending", created_at: "2026-01-02T02:00:00Z" },
+    });
+  });
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
     route.fulfill({
       json: {
         ...own,
         pull_available: true,
         last_success_at: previous.last_success_at,
-        interface: {
-          operator_name: own.operator_name,
-          operator_id: 1,
-          status: "pilot",
-          version: 0,
-          service_origin: previous.service_origin,
-          client_operator_id: previous.client_operator_id,
-          upstream_operator_id: previous.upstream_operator_id,
-          authorized_districts: ["鼓楼区"],
-          review_ready: false,
-          credentials_saved: true,
-          destination_ready: false,
+        sync_status: status,
+        sync_at: status ? "2026-01-02T02:00:00Z" : null,
+        inventory: {
+          ...previous.inventory,
+          stations: status === "succeeded" ? 6 : 5,
         },
+        interface: pilot,
       } satisfies ApiSchemas["OwnInterface"],
     }),
   );
@@ -174,11 +193,60 @@ test("active pilot shows its runtime status and last successful inventory", asyn
   await expect(page.getByText("试点接口", { exact: true })).toBeVisible();
   await expect(page.getByText(/09:32/)).toBeVisible();
   await expect(page.getByText("接口接入申请表")).toBeHidden();
+  const panel = page.getByRole("region", { name: "接口配置", exact: true });
+  const sync = panel.getByRole("button", { name: "同步电站" });
+  await expect(sync).toBeEnabled();
+  await panel.screenshot({ path: info.outputPath("sync-enabled.png") });
+  await sync.click();
+  await expect(panel.getByRole("button", { name: "同步中…" })).toBeDisabled();
+  await expect(panel.getByText(/等待重试/)).toBeVisible();
+  status = "succeeded";
+  await expect(panel.getByText(/同步成功/)).toBeVisible({ timeout: 8000 });
+  await expect(panel.getByText(/6 座场站/)).toBeVisible();
+  await expect(sync).toBeEnabled();
+  expect(submissions).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await panel.screenshot({ path: info.outputPath("sync-mobile.png") });
+});
+
+test("the station application toolbar explains why sync is disabled and links to pull settings", async ({
+  page,
+}, info) => {
+  await page.route("**/api/v1/applications?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 10 } }),
+  );
+  await page.route("**/api/v1/sync/tasks/me", (route) =>
+    route.fulfill({ json: { available: false, task: null } }),
+  );
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({ json: { ...own, previous_pull: previous } }),
+  );
+  await page.goto("/?module=场站申请&view=all");
+  await expect(page.getByText(/主动拉取尚未启用/)).toBeVisible();
+  const toolbar = page.locator(".table-toolbar");
+  await expect(
+    toolbar.getByRole("button", { name: "同步电站" }),
+  ).toBeDisabled();
+  await toolbar.screenshot({ path: info.outputPath("sync-toolbar.png") });
+  await toolbar.getByRole("button", { name: "接口配置" }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByText("待完善")).toBeVisible();
 });
 
 test("read-only viewers can identify a previous connection without inventory access", async ({
   page,
 }) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        ...operator,
+        permissions: ["applications.read"],
+      },
+    }),
+  );
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
     route.fulfill({
       json: {
@@ -192,7 +260,29 @@ test("read-only viewers can identify a previous connection without inventory acc
   await expect(page.getByText(previous.service_origin)).toBeVisible();
   await expect(page.getByText("场站所在区县")).toHaveCount(0);
   await expect(page.getByText("修改配置")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
   await expect(page.getByText("接口接入申请表")).toHaveCount(0);
+});
+
+test("district-scoped operators cannot trigger a company-wide sync", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({ json: { ...operator, allowed_districts: ["鼓楼区"] } }),
+  );
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({
+      json: {
+        ...own,
+        interface: pilot,
+        submission_enabled: false,
+        pull_available: true,
+      },
+    }),
+  );
+  await page.goto(url);
+  await expect(page.getByText("已启用", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
 });
 
 test("editing one contact preserves saved pull credentials and shows the pending version separately", async ({
@@ -270,6 +360,7 @@ test("editing one contact preserves saved pull credentials and shows the pending
   await panel.screenshot({ path: info.outputPath("pull-edit.png") });
   await panel.getByRole("button", { name: "提交修改" }).click();
   await expect(panel.getByText("变更审核中，原配置继续同步。")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "同步电站" })).toBeEnabled();
   await expect(panel.getByText("本次修改 · 对接人")).toBeVisible();
   await expect(panel.getByText("原对接人")).toBeVisible();
   await expect(panel.getByText("新对接人")).toBeVisible();

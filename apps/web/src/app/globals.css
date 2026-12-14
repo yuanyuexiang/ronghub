@@ -2574,6 +2574,9 @@
     overflow-wrap: anywhere;
     font-size: var(--text-dense);
   }
+  .pull-heading > .action-row:empty {
+    display: none;
+  }
   .pull-info,
   .pull-hint,
   .charging-events {
@@ -2601,9 +2604,12 @@
   @media (max-width: 640px) {
     .charging-interface-panel .panel-title.pull-heading {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr);
       text-align: left;
       align-items: start;
+    }
+    .pull-heading > .action-row > button {
+      flex: 1 1 auto;
     }
     .pull-heading .muted {
       flex-basis: 100%;

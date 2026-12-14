@@ -5,6 +5,11 @@ import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { useInboxTarget } from "./business-view-context";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
+import {
+  isSyncRunning,
+  StationSyncButton,
+  useCanSyncStations,
+} from "./station-sync-action";
 import { changedFields, ConfigEvents } from "./charging-config-events";
 import { StatusTag } from "./ui/status-tag";
 
@@ -71,6 +76,7 @@ function SyncSummary({ own }: { own: Own }) {
     <section
       className="sync-request-receipt sync-interface pull-summary"
       aria-label="同步情况"
+      aria-live="polite"
     >
       <h3>同步情况</h3>
       <dl>
@@ -222,6 +228,8 @@ export function ChargingInterfacePanel({
 )) {
   const revision = usePageRefresh();
   const canSubmit = useCapability("applications.submit");
+  const canSyncStations = useCanSyncStations();
+  const [syncRevision, setSyncRevision] = useState(0);
   const canReviewSync = useCapability("sync.write");
   const canReviewApplication = useCapability("applications.review");
   const [own, setOwn] = useState<ApiSchemas["OwnInterface"] | null>(null);
@@ -232,6 +240,7 @@ export function ChargingInterfacePanel({
   });
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const current = items?.find((item) => item.operator_id === selected);
@@ -241,6 +250,7 @@ export function ChargingInterfacePanel({
   const existing = Boolean(ownItem || own?.previous_pull);
   const canKeep = Boolean(ownItem?.credentials_saved);
   const editing = !existing || expanded;
+  const syncing = !!own?.pull_available && isSyncRunning(own.sync_status);
   const waiting = review
     ? items?.some((item) =>
         ["pending", "running", "retry"].includes(
@@ -251,6 +261,7 @@ export function ChargingInterfacePanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    let timer: number | undefined;
     async function load() {
       try {
         const options = {
@@ -274,18 +285,21 @@ export function ChargingInterfacePanel({
             throw Error(apiError(result.error, "接口接入状态读取失败"));
           if (!controller.signal.aborted) setOwn(result.data);
         }
+        if (!controller.signal.aborted) setLoadError("");
       } catch (reason) {
         if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : "读取失败");
+          setLoadError(reason instanceof Error ? reason.message : "读取失败");
+      } finally {
+        if (!controller.signal.aborted && (waiting || syncing))
+          timer = window.setTimeout(load, syncing ? 2500 : 5000);
       }
     }
     if (!busy) void load();
-    const timer = waiting && !busy ? window.setInterval(load, 5000) : undefined;
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [review, revision, waiting, busy]);
+  }, [review, revision, syncRevision, waiting, syncing, busy]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -427,9 +441,9 @@ export function ChargingInterfacePanel({
           </button>
         </div>
       )}
-      {error && (
+      {(error || loadError) && (
         <p className="error" role="alert">
-          {error}
+          {error || loadError}
         </p>
       )}
       {message && (
@@ -437,7 +451,7 @@ export function ChargingInterfacePanel({
           {message}
         </p>
       )}
-      {loading && !error && <p className="empty">正在读取接口接入资料…</p>}
+      {loading && !loadError && <p className="empty">正在读取接口接入资料…</p>}
       {!review && own && (
         <>
           <div className="panel-title pull-heading">
@@ -458,22 +472,46 @@ export function ChargingInterfacePanel({
               )}
               <span className="muted">{own.operator_name}</span>
             </div>
-            {formAvailable && existing && (
-              <button
-                type="button"
-                className={expanded ? "outline" : "primary"}
-                aria-expanded={expanded}
-                aria-controls={expanded ? formId : undefined}
-                disabled={busy}
-                onClick={() => {
-                  setExpanded(!expanded);
-                  setError("");
-                  setMessage("");
-                }}
-              >
-                {expanded ? "取消修改" : "修改配置"}
-              </button>
-            )}
+            <div className="action-row">
+              {canSyncStations && !expanded && (
+                <StationSyncButton
+                  csrf={csrf}
+                  disabled={busy || !!loadError || !own.pull_available}
+                  running={syncing}
+                  onResult={({ task, error }) => {
+                    setError(error ?? "");
+                    setMessage("");
+                    if (task) {
+                      setOwn(
+                        (current) =>
+                          current && {
+                            ...current,
+                            sync_status: task.status,
+                            sync_at: task.completed_at ?? task.created_at,
+                          },
+                      );
+                    }
+                    setSyncRevision((value) => value + 1);
+                  }}
+                />
+              )}
+              {formAvailable && existing && (
+                <button
+                  type="button"
+                  className={expanded ? "outline" : "primary"}
+                  aria-expanded={expanded}
+                  aria-controls={expanded ? formId : undefined}
+                  disabled={busy}
+                  onClick={() => {
+                    setExpanded(!expanded);
+                    setError("");
+                    setMessage("");
+                  }}
+                >
+                  {expanded ? "取消修改" : "修改配置"}
+                </button>
+              )}
+            </div>
           </div>
           {!editing && (
             <>
@@ -496,8 +534,8 @@ export function ChargingInterfacePanel({
                       title="接入信息"
                     />
                     <p className="pull-hint">
-                      已迁入场站台账。启用拉取前，请补全 HTTPS
-                      接口地址、四项凭据和对接人信息。
+                      已迁入场站台账。请补全 HTTPS
+                      接口地址、四项凭据和对接人信息，审核通过并启用后即可同步电站。
                     </p>
                   </>
                 )
@@ -506,7 +544,7 @@ export function ChargingInterfacePanel({
                 <p className="pull-hint">
                   {own.pull_available
                     ? "变更审核中，原配置继续同步。"
-                    : "资料已提交，等待监管核验。"}
+                    : "资料已提交，监管审核通过并启用后即可同步电站。"}
                 </p>
               )}
               {ownItem?.status === "rejected" && own.pull_available && (
@@ -542,7 +580,7 @@ export function ChargingInterfacePanel({
                     : "只需填写要更换的内容，地址和密钥留空即可沿用。"
                   : own.previous_pull
                     ? `已带入双方编号，已保存的主机为 ${own.previous_pull.service_origin}。请补全 HTTPS 接口地址、凭据和对接人信息。`
-                    : "填写供数方发放的接入资料，提交后由监管端核验。"}
+                    : "填写供数方发放的接入资料，监管审核通过并启用后即可同步电站。"}
                 {own.pull_available && "审核通过前，原配置继续同步。"}
               </p>
               <fieldset>
