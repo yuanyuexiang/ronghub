@@ -227,6 +227,11 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             activate = {"action": "activate", "version": response.json()["version"]}
             assert admin.post(route + "/actions", json=activate).status_code == 409
             token = request_token(provider, test_keys)
+            missing = {"StationInfo": [{"StationID": f"new-{tag}", "OperatorID": upstream}]}
+            notification = "notification_stationInfo"
+            assert post(provider, test_keys.wire(), notification, missing, token) == {"Status": 1}
+            with SessionLocal() as db:
+                assert not db.scalar(select(SyncTask.id).where(SyncTask.operator_id == operator_id))
             for method, payload in examples.items():
                 assert post(provider, test_keys.wire(), method, payload, token) == {"Status": 0}
                 assert process_one()
@@ -299,7 +304,7 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             }
             assert process_one()
             rows = operator.get(BASE + "/receipts").json()["items"]
-            assert len(rows) == 11 and all(row["operator_id"] == operator_id for row in rows)
+            assert len(rows) == 12 and all(row["operator_id"] == operator_id for row in rows)
             assert "not-in-the-ledger" not in str(rows)
             order_receipt = next(row for row in rows if row["method"] == "notification_orderInfo")
             assert order_receipt["references"] == [gun, "**ID-1"]
@@ -348,6 +353,23 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
                 assert len(energy) == 1 and energy[0].kwh == Decimal("42.005")
                 assert energy[0].source == order_energy_source(source)
                 assert db.get(SyncTask, task_id).result == {"orders": 1, "changed": 0}
+            inventory = select(SyncTask).where(
+                SyncTask.operator_id == operator_id, SyncTask.purpose == "inventory"
+            )
+            for bad in (
+                {"StationInfo": [{"StationID": "unattributed"}]},
+                {"StationInfo": [{"StationID": "foreign", "OperatorID": "NOTOURS01"}]},
+                {"StationInfo": missing["StationInfo"] * 2},
+            ):
+                assert post(provider, wire, notification, bad, live_token) == {"Status": 1}
+            with SessionLocal() as db:
+                assert db.scalar(inventory) is None
+            for _ in range(2):
+                assert post(provider, wire, notification, missing, live_token) == {"Status": 1}
+            with SessionLocal() as db:
+                refresh = db.scalars(inventory).one()
+                assert refresh.source == source and refresh.status == "pending"
+                assert db.scalar(select(Station.id).where(Station.external_id == f"new-{tag}")) is None
             version = response.json()["version"]
             assert (
                 admin.post(

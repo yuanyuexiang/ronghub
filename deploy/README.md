@@ -10,6 +10,8 @@ Repository Variables: `SSH_HOST`, `SSH_USER`, `SSH_FINGERPRINT`. Secret: `SSH_PR
 
 ## Server operations
 
+Charging callbacks are opt-in. Provision a stable Fernet key as `CHARGING_INTERFACE_KEY` in the private server file `deploy/.env.cloud` before enabling them. API and worker share this key to seal credentials. Preserve it separately from database backups and never regenerate it on deployment. The sender only gets the four independent test or live credentials, never this deployment key. Use the HTTPS base path `/api/v1/charging-callbacks/` and verify the authorized inventory source and districts before enabling test traffic. Outbound polling requires its own approved connection.
+
 Files: `~/ronghub`; private settings: `deploy/.env.cloud` (mode 600). Initial deployment generates separate owner/application database credentials and demo passwords, applies migrations and seeds an empty database once. The three accounts are `regulator`, `association`, `operator_a` (also `operator_b` for isolation demonstrations). Obtain the password privately from the server configuration; do not publish it in Actions logs or commit it.
 
 ```sh

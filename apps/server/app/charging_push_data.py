@@ -40,6 +40,10 @@ class PushDataError(ValueError):
     pass
 
 
+class UnboundStation(PushDataError):
+    """One or more station IDs are absent from the permitted inventory."""
+
+
 def source_time(value: str) -> datetime:
     try:
         result = datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=BEIJING)
@@ -161,8 +165,10 @@ def station_targets(db, channel, ids, *, lock=False):
     )
     rows = db.scalars(stmt.with_for_update() if lock else stmt).all()
     result = {row.external_id: row for row in rows}
-    if result.keys() != set(ids) or len(ids) != len(result):
-        raise PushDataError("场站未获授权或未完成台账绑定，或本批次编号重复")
+    if len(ids) != len(set(ids)):
+        raise PushDataError("本批次场站编号重复")
+    if result.keys() != set(ids):
+        raise UnboundStation("场站未获授权或未完成台账绑定")
     return result
 
 

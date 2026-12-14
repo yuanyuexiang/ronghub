@@ -65,6 +65,13 @@ def main():
         stack.seed()
         (ROOT / "deploy/.seeded").touch(mode=0o600)
     stack.run("up", "-d", "--wait", "--wait-timeout", "240")
+    if stack.values.get("CHARGING_INTERFACE_KEY"):
+        for service in ("api", "worker"):
+            stack.run(
+                "exec", "-T", service, "python", "-c",
+                "from app.charging_interfaces import crypto_box; "
+                "raise SystemExit(crypto_box() is None)",
+            )
     origin = stack.values["PUBLIC_ORIGIN"]
     for attempt in range(60):
         try:

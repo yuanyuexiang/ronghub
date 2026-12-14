@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from datetime import datetime, timedelta
 
 from cryptography.fernet import InvalidToken
@@ -11,18 +12,26 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.charging_interfaces import crypto_box
+from app.charging_interfaces import crypto_box, sync_config
 from app.charging_push_data import (
     PUSH_MODELS,
     PushDataError,
+    UnboundStation,
     apply_message,
     business_refs,
     check_targets,
 )
 from app.charging_wire import ChargingWire
-from app.customer_charging import BEIJING
+from app.customer_charging import BEIJING, ChargingSyncError
 from app.db import SessionLocal
-from app.models import ChargingPushChannel, ChargingPushReceipt, Operator, now
+from app.models import (
+    ChargingInterface,
+    ChargingPushChannel,
+    ChargingPushReceipt,
+    Operator,
+    Station,
+    now,
+)
 
 CALLBACK_PATH = "/api/v1/charging-callbacks"
 TOKEN_TTL = 3600
@@ -108,6 +117,11 @@ def authenticated_channel(db, sender_id):
         .with_for_update(of=ChargingPushChannel)
     )
     if not channel:
+        # Correlate a sender mismatch during commissioning without logging the envelope.
+        logging.getLogger(__name__).warning(
+            "Unmatched charging sender fingerprint=%s",
+            hashlib.sha256(sender_id.encode()).hexdigest()[:12],
+        )
         raise HTTPException(401, AUTH_ERROR)
     return channel
 
@@ -129,6 +143,44 @@ def verify_token(authorization, box, channel):
         raise HTTPException(401, AUTH_ERROR) from None
     if claims != token_claims(channel):
         raise HTTPException(401, AUTH_ERROR)
+
+
+def request_missing_inventory(db, channel, data):
+    """Refresh only through an independently approved pull, never from a callback body."""
+    from app.sync import enqueue_once
+
+    if channel.status != "active" or not channel.source or channel.source == "demo":
+        return None
+    if any(item.OperatorID != channel.upstream_operator_id for item in data.StationInfo):
+        return None
+    pull = db.get(ChargingInterface, channel.operator_id)
+    version = pull.version if pull and pull.approved_source else None
+    config = sync_config(db, channel.operator_id, channel.source, "inventory", version)
+    if not config or config.upstream_operator_id != channel.upstream_operator_id:
+        return None
+    if not set(config.area_codes.values()).issubset(channel.districts):
+        return None
+    ids = {item.StationID for item in data.StationInfo}
+    existing = db.execute(
+        select(Station.operator_id, Station.district).where(
+            Station.source == channel.source, Station.external_id.in_(ids)
+        )
+    ).all()
+    if any(owner != channel.operator_id or area not in channel.districts for owner, area in existing):
+        return None
+    if len(existing) == len(ids):
+        return None
+    # Coalesce bursts across stations and repeated deliveries for this source.
+    key = f"push-inventory-{channel.operator_id}-{int(now().timestamp()) // 300}"
+    try:
+        task, _ = enqueue_once(
+            db, channel.operator_id, key, source=channel.source, config_version=version
+        )
+    except ChargingSyncError:
+        return None
+    if task.operator_id == channel.operator_id and task.purpose == "inventory":
+        return task.id
+    return None
 
 
 def receive(db, method, envelope, authorization):
@@ -192,6 +244,12 @@ def receive(db, method, envelope, authorization):
         references = business_refs(candidate)
         check_targets(db, channel, candidate)
         payload = candidate.model_dump(mode="json")
+    except UnboundStation as error:
+        task_id = request_missing_inventory(db, channel, candidate)
+        rejection = (
+            f"场站未绑定，已请求台账同步 SYNC-{task_id}，请在绑定后重新推送"
+            if task_id else str(error)
+        )
     except PushDataError as error:
         rejection = str(error)
     except (TypeError, ValueError):
