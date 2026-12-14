@@ -8451,8 +8451,13 @@ export interface components {
         /** OwnInterface */
         OwnInterface: {
             interface: components["schemas"]["InterfaceStatus"] | null;
+            /** Last Success At */
+            last_success_at?: string | null;
             /** Operator Name */
             operator_name: string;
+            previous_pull?: components["schemas"]["PreviousPull"] | null;
+            /** Pull Available */
+            pull_available: boolean;
             /** Submission Enabled */
             submission_enabled: boolean;
         };
@@ -8711,6 +8716,21 @@ export interface components {
              */
             verdict: "unknown" | "normal" | "alert";
         };
+        /** PreviousPull */
+        PreviousPull: {
+            /** Client Operator Id */
+            client_operator_id: string;
+            inventory?: components["schemas"]["PullInventory"] | null;
+            /**
+             * Last Success At
+             * Format: date-time
+             */
+            last_success_at: string;
+            /** Service Origin */
+            service_origin: string;
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
+        };
         /** ProfileEdit */
         ProfileEdit: {
             /** Base Role */
@@ -8851,6 +8871,17 @@ export interface components {
             sha256: string;
             /** Size */
             size: number;
+        };
+        /** PullInventory */
+        PullInventory: {
+            /** Connectors */
+            connectors: number;
+            /** Districts */
+            districts: string[];
+            /** Equipment */
+            equipment: number;
+            /** Stations */
+            stations: number;
         };
         /** PushAction */
         PushAction: {

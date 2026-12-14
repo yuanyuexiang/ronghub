@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.authorization import authorize_business_write, require
-from app.charging_interfaces import configured_source, service_origin, sync_config
+from app.charging_interfaces import own_inventory_binding, service_origin, sync_config
 from app.config import settings
 from app.contracts import OperatorList
 from app.customer_charging import ChargingSyncError
@@ -92,17 +92,6 @@ def own_operator_id(db, user) -> int:
     require_global(user)
     require(db, user, "stations.read")
     return user.operator_id
-
-
-def own_inventory_binding(db, operator_id):
-    source = configured_source(db, operator_id)
-    if not source:
-        return None
-    row = db.get(ChargingInterface, operator_id)
-    version = row.version if row and row.approved_source else None
-    if sync_config(db, operator_id, source, "inventory", version):
-        return source, version
-    return None
 
 
 @router.get("/api/v1/sync/tasks/me", response_model=OwnStationSync)

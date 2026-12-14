@@ -2562,6 +2562,34 @@
     margin: 2px 0 0;
     overflow-wrap: anywhere;
   }
+  .pull-heading,
+  .pull-heading > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
+  }
+  .pull-heading .muted {
+    overflow-wrap: anywhere;
+    font-size: var(--text-dense);
+  }
+  .pull-heading + .sync-interface {
+    margin-top: 4px;
+  }
+  .pull-history dl {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(245px, 30%)), 1fr));
+    gap: 16px 24px;
+    margin: 16px 0;
+  }
+  .pull-history p {
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+    line-height: 1.65;
+  }
+  .charging-interface-form[hidden] {
+    display: none;
+  }
   .charging-interface-panel > .table-wrap,
   .charging-interface-form {
     margin: 16px 22px;

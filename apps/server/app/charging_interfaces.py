@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.config import ChargingIntegration, settings
 from app.models import ChargingInterface, Operator, Station, SyncTask
@@ -189,3 +189,25 @@ def sync_config(db, operator_id: int, source: str, purpose: str, version: int | 
     if purpose == "verify":
         return config if row.status == "pending" else None
     return config if row.status == "approved" and row.approved_source == source else None
+
+
+def own_inventory_binding(db, operator_id):
+    source = configured_source(db, operator_id)
+    if not source:
+        return None
+    row = db.get(ChargingInterface, operator_id)
+    version = row.version if row and row.approved_source else None
+    if sync_config(db, operator_id, source, "inventory", version):
+        return source, version
+    return None
+
+
+def last_inventory_success(db, operator_id: int, source: str):
+    return db.scalar(
+        select(func.max(SyncTask.completed_at)).where(
+            SyncTask.operator_id == operator_id,
+            SyncTask.source == source,
+            SyncTask.purpose == "inventory",
+            SyncTask.status == "succeeded",
+        )
+    )

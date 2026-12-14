@@ -12,7 +12,7 @@ from sqlalchemy import distinct, func, select, tuple_
 
 from app import content, rating_results
 from app.authorization import permissions
-from app.charging_interfaces import configured_source
+from app.charging_interfaces import configured_source, last_inventory_success
 from app.models import (
     ApprovalAction,
     Article,
@@ -25,7 +25,6 @@ from app.models import (
     Station,
     StationApplication,
     SubsidyClaim,
-    SyncTask,
     now,
 )
 from app.scopes import station_scope
@@ -117,14 +116,7 @@ def customer_inventory(db, user) -> CustomerInventory | None:
         .outerjoin(Connector, Connector.equipment_id == Equipment.id)
         .where(Equipment.station_id.in_(select(scoped.c.id)))
     ).one()
-    last_success_at = db.scalar(
-        select(func.max(SyncTask.completed_at)).where(
-            SyncTask.operator_id == user.operator_id,
-            SyncTask.source == source,
-            SyncTask.purpose == "inventory",
-            SyncTask.status == "succeeded",
-        )
-    )
+    last_success_at = last_inventory_success(db, user.operator_id, source)
     recent = db.execute(
         select(scoped.c.id, scoped.c.name, scoped.c.district, scoped.c.status)
         .order_by(scoped.c.synced_at.desc().nulls_last(), scoped.c.id)

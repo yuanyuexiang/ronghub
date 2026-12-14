@@ -10,7 +10,16 @@ from app.config import ChargingEndpoint, settings
 from app.customer_charging import StationPull
 from app.db import SessionLocal
 from app.main import app
-from app.models import ChargingInterface, Station, SyncTask
+from app.models import (
+    ChargingInterface,
+    ChargingPullHistory,
+    Connector,
+    Equipment,
+    Station,
+    SyncTask,
+    User,
+    now,
+)
 from app.sync import claim, execute
 
 
@@ -92,6 +101,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             operator, other, regulator, association = clients
             company = operator.get(own).json()
             assert company["submission_enabled"] and company["interface"] is None
+            assert not company["pull_available"] and company["previous_pull"] is None
             assert (
                 company["operator_name"]
                 == operator.get(f"/api/v1/stations/{station_ids[0]}").json()["operator_name"]
@@ -156,7 +166,10 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             assert all(item["record_id"] != operator_id for item in inbox(regulator, "tasks"))
             assert any(item["title"] == "接口接入已启用" for item in inbox(operator, "messages"))
             assert not inbox(other, "messages")
+            assert operator.get(own).json()["last_success_at"] is None
             run_sync("inventory")
+            active = operator.get(own).json()
+            assert active["pull_available"] and active["last_success_at"]
             with SessionLocal() as db:
                 station = db.scalar(select(Station).where(Station.source == source))
                 assert station.operator_id == operator_id and station.status == "pending"
@@ -197,6 +210,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             assert review("pause", 3, "暂停测试").status_code == 409
             assert review("pause", 4, "暂停测试").json()["status"] == "paused"
             assert operator.get(own_sync).json() == {"available": False, "task": None}
+            assert not operator.get(own).json()["pull_available"]
             assert operator.post(own_sync, json={"request_key": f"paused-{tag}"}).status_code == 409
             response = regulator.post(
                 "/api/v1/sync/tasks",
@@ -212,3 +226,65 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
                     ChargingInterface.operator_id.in_([operator_id, other_id])
                 )
             )
+
+
+def test_migrated_pull_is_scoped_and_never_enables_sync(accounts, business_login, monkeypatch):
+    names, password, station_ids = accounts
+    monkeypatch.setattr(settings, "charging_integration", None)
+    own = "/api/v1/charging-interfaces/me"
+    source = "customer-" + secrets.token_hex(6)
+    with SessionLocal.begin() as db:
+        station, other = [db.get(Station, sid) for sid in station_ids]
+        operator_id = station.operator_id
+        station.source = other.source = source
+        db.add(
+            ChargingPullHistory(
+                operator_id=operator_id,
+                source=source,
+                service_origin="http://previous.example.test:8080",
+                client_operator_id="CLIENT001",
+                upstream_operator_id="UPSTRM001",
+                last_success_at=now(),
+            )
+        )
+        unit = Equipment(station_id=station.id, external_id="unit", name="设备", power_kw=60)
+        db.add(unit)
+        db.flush()
+        unit_id = unit.id
+        db.add_all([Connector(equipment_id=unit_id, external_id=name) for name in ("a", "b")])
+    try:
+        with TestClient(app) as client, TestClient(app) as another:
+            login = business_login(client, names[0], password)
+            business_login(another, names[1], password)
+            assert another.get(own).json()["previous_pull"] is None
+            result = client.get(own).json()
+            assert result["interface"] is None and result["last_success_at"] is None
+            assert not result["pull_available"]
+            previous = result["previous_pull"]
+            assert previous["service_origin"] == "http://previous.example.test:8080"
+            assert previous["last_success_at"] and "source" not in previous
+            assert previous["inventory"] == {
+                "stations": 1,
+                "equipment": 1,
+                "connectors": 2,
+                "districts": ["测试"],
+            }
+            sync = client.post(
+                "/api/v1/sync/tasks/me",
+                headers={"x-csrf-token": login.json()["csrf_token"]},
+                json={"request_key": secrets.token_hex(8)},
+            )
+            assert sync.status_code == 409
+            with SessionLocal.begin() as db:
+                db.get(Station, station_ids[0]).source = "unrelated"
+            assert client.get(own).json()["previous_pull"]["inventory"]["stations"] == 0
+            with SessionLocal.begin() as db:
+                db.scalar(select(User).where(User.username == names[0])).allowed_districts = [
+                    "测试"
+                ]
+            assert client.get(own).json()["previous_pull"]["inventory"] is None
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(Connector).where(Connector.equipment_id == unit_id))
+            db.execute(delete(Equipment).where(Equipment.id == unit_id))
+            db.delete(db.get(ChargingPullHistory, operator_id))

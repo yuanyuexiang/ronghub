@@ -4,15 +4,17 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import distinct, func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.authorization import authorize_business_write, require
+from app.authorization import authorize_business_write, permissions, require
 from app.charging_interfaces import (
     InterfaceSubmission,
     candidate,
     crypto_box,
+    last_inventory_success,
     legacy_config,
+    own_inventory_binding,
     policy_hash,
     seal,
     service_origin,
@@ -20,7 +22,17 @@ from app.charging_interfaces import (
 )
 from app.customer_charging import ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import Audit, ChargingInterface, Operator, SyncTask, now
+from app.models import (
+    Audit,
+    ChargingInterface,
+    ChargingPullHistory,
+    Connector,
+    Equipment,
+    Operator,
+    Station,
+    SyncTask,
+    now,
+)
 from app.reporting import SnapshotDB
 from app.scopes import require_global
 from app.sync import enqueue_once, lock_sync_source
@@ -48,10 +60,28 @@ class InterfaceStatus(BaseModel):
     destination_ready: bool = False
 
 
+class PullInventory(BaseModel):
+    districts: list[str]
+    stations: int
+    equipment: int
+    connectors: int
+
+
+class PreviousPull(BaseModel):
+    service_origin: str
+    client_operator_id: str
+    upstream_operator_id: str
+    last_success_at: datetime
+    inventory: PullInventory | None = None
+
+
 class OwnInterface(BaseModel):
     operator_name: str
     submission_enabled: bool
     interface: InterfaceStatus | None
+    pull_available: bool
+    last_success_at: datetime | None = None
+    previous_pull: PreviousPull | None = None
 
 
 class InterfaceList(BaseModel):
@@ -139,13 +169,60 @@ def regulator(user):
     require_global(user)
 
 
+def previous_pull(db, operator_id: int, include_inventory: bool) -> PreviousPull | None:
+    history = db.get(ChargingPullHistory, operator_id)
+    if not history:
+        return None
+    inventory = None
+    if include_inventory:
+        rows = db.execute(
+            select(
+                Station.district,
+                func.count(distinct(Station.id)),
+                func.count(distinct(Equipment.id)),
+                func.count(Connector.id),
+            )
+            .select_from(Station)
+            .outerjoin(Equipment, Equipment.station_id == Station.id)
+            .outerjoin(Connector, Connector.equipment_id == Equipment.id)
+            .where(Station.operator_id == operator_id, Station.source == history.source)
+            .group_by(Station.district)
+            .order_by(Station.district)
+        ).all()
+        inventory = PullInventory(
+            districts=[district for district, *_ in rows if district],
+            stations=sum(stations for _, stations, _, _ in rows),
+            equipment=sum(equipment for _, _, equipment, _ in rows),
+            connectors=sum(connectors for _, _, _, connectors in rows),
+        )
+    return PreviousPull(
+        service_origin=history.service_origin,
+        client_operator_id=history.client_operator_id,
+        upstream_operator_id=history.upstream_operator_id,
+        last_success_at=history.last_success_at,
+        inventory=inventory,
+    )
+
+
 @router.get("/me", response_model=OwnInterface)
 def own_interface(user: SnapshotActor, db: SnapshotDB):
     operator = own_company(db, user)
+    interface = project(db, operator, db.get(ChargingInterface, operator.id))
+    binding = own_inventory_binding(db, operator.id)
+    inventory_allowed = user.allowed_districts is None and "stations.read" in permissions(db, user)
     return OwnInterface(
         operator_name=operator.name,
         submission_enabled=crypto_box() is not None and user.allowed_districts is None,
-        interface=project(db, operator, db.get(ChargingInterface, operator.id)),
+        interface=interface,
+        pull_available=binding is not None,
+        last_success_at=(
+            last_inventory_success(db, operator.id, binding[0])
+            if binding and inventory_allowed
+            else None
+        ),
+        previous_pull=(
+            previous_pull(db, operator.id, inventory_allowed) if interface is None else None
+        ),
     )
 
 

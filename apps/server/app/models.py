@@ -39,6 +39,24 @@ class Operator(Base):
     version: Mapped[int] = mapped_column(default=1, server_default="1")
 
 
+class ChargingPullHistory(Base):
+    """Display-only metadata imported alongside an operator's inventory."""
+
+    __tablename__ = "charging_pull_history"
+    __table_args__ = (
+        CheckConstraint(
+            r"service_origin ~ '^https?://([a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(:[0-9]{1,5})?$'",
+            name="ck_charging_pull_history_origin",
+        ),
+    )
+    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(50))
+    service_origin: Mapped[str] = mapped_column(String(280))
+    client_operator_id: Mapped[str] = mapped_column(String(9))
+    upstream_operator_id: Mapped[str] = mapped_column(String(9))
+    last_success_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ChargingInterface(Base):
     __tablename__ = "charging_interfaces"
     operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
