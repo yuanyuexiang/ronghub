@@ -15,6 +15,8 @@ from app.models import (
     ArticleReply,
     Audit,
     ChargingInterface,
+    ChargingInterfaceChange,
+    ChargingPushChange,
     ChargingPushChannel,
     HazardAction,
     HazardCase,
@@ -108,10 +110,32 @@ def results(user, record, action, foreign_key, target, titles):
 def regulation(user, has):
     if scopes.districts(user) is None:
         if has("sync.read", "sync.write", "applications.review"):
+            for model, target, title in (
+                (ChargingInterfaceChange, "charging_interface", "拉取配置变更待审核"),
+                (ChargingPushChange, "charging_push", "推送配置变更待审核"),
+            ):
+                statuses = ("pending", "testing") if model is ChargingPushChange else ("pending",)
+                yield (
+                    entry(
+                        target,
+                        model.operator_id,
+                        title,
+                        Operator.name,
+                        model.submitted_at,
+                        task=True,
+                    )
+                    .select_from(model)
+                    .join(Operator, Operator.id == model.operator_id)
+                    .where(model.status.in_(statuses))
+                )
             yield (
                 entry(
-                    "charging_interface", ChargingInterface.operator_id, "接口接入待审核",
-                    Operator.name, ChargingInterface.submitted_at, task=True,
+                    "charging_interface",
+                    ChargingInterface.operator_id,
+                    "接口接入待审核",
+                    Operator.name,
+                    ChargingInterface.submitted_at,
+                    task=True,
                 )
                 .select_from(ChargingInterface)
                 .join(Operator, Operator.id == ChargingInterface.operator_id)
@@ -226,11 +250,16 @@ def association(user, has):
 def operator(user, has):
     if has("applications.read"):
         interface_results = {
+            "charging_interface.approve_change": "拉取配置变更已通过",
+            "charging_interface.reject_change": "拉取配置变更已退回",
             "charging_interface.approve": "接口接入已启用",
             "charging_interface.reject": "接口接入申请已退回",
             "charging_interface.pause": "接口接入已暂停",
         }
         push_results = {
+            "charging_push.approve_change": "推送配置变更已通过",
+            "charging_push.reject_change": "推送配置变更已退回",
+            "charging_push.test_change": "推送变更联调已开通",
             "charging_push.open_test": "推送联调已开通",
             "charging_push.activate": "正式推送已启用",
             "charging_push.reject": "推送接入申请已退回",

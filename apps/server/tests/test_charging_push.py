@@ -369,8 +369,74 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             with SessionLocal() as db:
                 refresh = db.scalars(inventory).one()
                 assert refresh.source == source and refresh.status == "pending"
-                assert db.scalar(select(Station.id).where(Station.external_id == f"new-{tag}")) is None
+                assert (
+                    db.scalar(select(Station.id).where(Station.external_id == f"new-{tag}")) is None
+                )
             version = response.json()["version"]
+            edit = {
+                "sender_id": sender,
+                "upstream_operator_id": upstream,
+                "contact_name": "变更测试",
+                "contact_phone": "0591-00000000",
+                "methods": [method],
+                "version": version,
+            }
+
+            def change_action(name, version, note=""):
+                return admin.post(
+                    route + "/actions",
+                    json={
+                        "action": name,
+                        "version": version,
+                        "note": note,
+                    },
+                )
+
+            assert other.post(BASE + "/me", json=edit).status_code == 409
+            result = operator.post(BASE + "/me", json=edit)
+            assert result.status_code == 200, result.text
+            assert (
+                result.json()["status"] == "active"
+                and result.json()["change"]["status"] == "pending"
+            )
+            assert operator.post(BASE + "/me", json=edit).status_code == 409
+            assert change_action("reject_change", version + 1, "退回修改").status_code == 200
+            assert operator.get(BASE + "/me").json()["channel"]["contact_name"] == "演示联调"
+            assert (
+                operator.post(BASE + "/me", json={**edit, "version": version + 2}).status_code
+                == 200
+            )
+            result = change_action("approve_change", version + 3)
+            assert result.status_code == 200, result.text
+            assert result.json()["contact_name"] == "变更测试" and result.json()["methods"] == [
+                method
+            ]
+            version = result.json()["version"]
+            assert (
+                operator.post(
+                    BASE + "/me", json={**edit, "methods": list(METHODS), "version": version}
+                ).status_code
+                == 200
+            )
+            assert change_action("approve_change", version + 1).status_code == 409
+            assert change_action("test_change", version + 1).status_code == 200
+            trial_token = request_token(provider, test_keys)
+            still_live = request_token(provider, live_keys)
+            assert post(provider, wire, method, late, still_live) == {"Status": 0}
+            assert process_one()
+            assert change_action("approve_change", version + 2).status_code == 409
+            for test_method, payload in examples.items():
+                assert post(provider, test_keys.wire(), test_method, payload, trial_token) == {
+                    "Status": 0
+                }
+                assert process_one()
+            assert set(admin.get(route).json()["channel"]["change"]["verified_methods"]) == set(
+                METHODS
+            )
+            result = change_action("approve_change", version + 2)
+            assert result.status_code == 200, result.text
+            assert result.json()["change"] is None and result.json()["status"] == "active"
+            version = result.json()["version"]
             assert (
                 admin.post(
                     route + "/actions",

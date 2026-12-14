@@ -5,6 +5,7 @@ import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { useInboxTarget } from "./business-view-context";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
+import { changedFields, ConfigEvents } from "./charging-config-events";
 import { StatusTag } from "./ui/status-tag";
 
 type Interface = ApiSchemas["InterfaceStatus"];
@@ -32,7 +33,7 @@ const verificationLabels: Record<string, string> = {
 function ConnectionFields({
   item,
 }: {
-  item: Interface | ApiSchemas["PreviousPull"];
+  item: ApiSchemas["PullDetails"] | ApiSchemas["PreviousPull"];
 }) {
   return (
     <>
@@ -52,19 +53,42 @@ function ConnectionFields({
   );
 }
 
-function PullHistory({ history }: { history: ApiSchemas["PreviousPull"] }) {
-  const inventory = history.inventory;
+type Own = ApiSchemas["OwnInterface"];
+type Details = ApiSchemas["PullDetails"];
+
+function SyncSummary({ own }: { own: Own }) {
+  const inventory = own.inventory ?? own.previous_pull?.inventory;
+  const last = own.last_success_at ?? own.previous_pull?.last_success_at;
+  if (!inventory && !last && !own.sync_status) return null;
+  const statuses: Record<string, string> = {
+    pending: "等待同步",
+    running: "同步中",
+    retry: "等待重试",
+    failed: "同步失败",
+    succeeded: "同步成功",
+  };
   return (
     <section
-      className="sync-request-receipt sync-interface pull-history"
-      aria-label="历史拉取配置"
+      className="sync-request-receipt sync-interface pull-summary"
+      aria-label="同步情况"
     >
-      <h3>历史拉取配置</h3>
+      <h3>同步情况</h3>
       <dl>
-        <ConnectionFields item={history} />
         <div>
-          <dt>原环境最近成功拉取（北京时间）</dt>
-          <dd>{submittedTime.format(new Date(history.last_success_at))}</dd>
+          <dt>
+            {own.previous_pull
+              ? "迁移前最近成功拉取（北京时间）"
+              : "最近同步（北京时间）"}
+          </dt>
+          <dd>
+            {own.sync_status && <span>{statuses[own.sync_status]} · </span>}
+            {own.sync_at || last
+              ? submittedTime.format(new Date((own.sync_at || last)!))
+              : "暂无同步记录"}
+          </dd>
+          {last && own.sync_status && own.sync_status !== "succeeded" && (
+            <small>最近成功 · {submittedTime.format(new Date(last))}</small>
+          )}
         </div>
         {inventory && (
           <>
@@ -73,7 +97,7 @@ function PullHistory({ history }: { history: ApiSchemas["PreviousPull"] }) {
               <dd>{inventory.districts.join("、") || "—"}</dd>
             </div>
             <div>
-              <dt>该接口对应的台账</dt>
+              <dt>场站台账</dt>
               <dd>
                 {inventory.stations} 座场站 · {inventory.equipment} 台设备 ·{" "}
                 {inventory.connectors} 个充电接口
@@ -82,78 +106,81 @@ function PullHistory({ history }: { history: ApiSchemas["PreviousPull"] }) {
           </>
         )}
       </dl>
-      <p>
-        原环境的拉取凭据未迁入。如需启用主动拉取，请使用供数方提供的完整 HTTPS
-        地址和密钥提交接入申请。
-      </p>
     </section>
   );
 }
 
 function InterfaceDetails({
   item,
-  own,
+  title,
+  review = false,
 }: {
-  item: Interface;
-  own?: ApiSchemas["OwnInterface"];
+  item: Interface | Details | ApiSchemas["PreviousPull"];
+  title: string;
+  review?: boolean;
 }) {
+  const config = "status" in item ? item : null;
+  const check = "review_ready" in item ? item : null;
   return (
-    <div className="sync-request-receipt sync-interface">
-      <h3>{own ? "当前接入资料" : item.operator_name}</h3>
-      <dl>
-        <div>
-          <dt>接入状态</dt>
-          <dd>
-            {own && item.status === "approved"
-              ? "审核通过"
-              : own && item.status === "pilot"
-                ? "试点接口"
-                : labels[item.status]}
-          </dd>
-        </div>
-        <ConnectionFields item={item} />
-        {own?.last_success_at && (
-          <div>
-            <dt>最近成功拉取（北京时间）</dt>
-            <dd>{submittedTime.format(new Date(own.last_success_at))}</dd>
-          </div>
-        )}
-        {item.submitted_at && (
-          <div>
-            <dt>提交时间（北京）</dt>
-            <dd>{submittedTime.format(new Date(item.submitted_at))}</dd>
-          </div>
-        )}
-        {item.contact_name && (
-          <div>
-            <dt>对接人</dt>
-            <dd>{item.contact_name}</dd>
-          </div>
-        )}
-        {item.contact_phone && (
-          <div>
-            <dt>联系电话</dt>
-            <dd>{item.contact_phone}</dd>
-          </div>
-        )}
-        {item.authorized_districts.length > 0 && (
-          <div>
-            <dt>同步区县</dt>
-            <dd>{item.authorized_districts.join("、")}</dd>
-          </div>
-        )}
-      </dl>
-      {item.verification_status && (
-        <p>
-          {verificationLabels[item.verification_status] ??
-            item.verification_status}
-          {item.verified_stations != null &&
-            ` · 范围内 ${item.verified_stations} 座场站`}
-          {item.verification_note && ` · ${item.verification_note}`}
+    <section className="sync-interface pull-info">
+      <h3>{title}</h3>
+      {!!check?.changed_fields?.length && (
+        <p className="pull-changes">
+          本次修改 · {changedFields(check.changed_fields)}
         </p>
       )}
-      {item.note && <p>监管意见 · {item.note}</p>}
-    </div>
+      <dl>
+        <ConnectionFields item={item} />
+        <div>
+          <dt>对接人</dt>
+          <dd>{config?.contact_name || "待填写"}</dd>
+        </div>
+        <div>
+          <dt>联系电话</dt>
+          <dd>{config?.contact_phone || "待填写"}</dd>
+        </div>
+        <div>
+          <dt>接口凭据</dt>
+          <dd>{config?.credentials_saved ? "••••••••　已保存" : "待补全"}</dd>
+        </div>
+        {config && (
+          <>
+            <div>
+              <dt>接入状态</dt>
+              <dd>
+                {config.status === "pilot"
+                  ? "试点接口"
+                  : config.status === "approved" && !review
+                    ? "审核通过"
+                    : labels[config.status]}
+              </dd>
+            </div>
+            {config.submitted_at && (
+              <div>
+                <dt>提交时间（北京）</dt>
+                <dd>{submittedTime.format(new Date(config.submitted_at))}</dd>
+              </div>
+            )}
+            {!!config.authorized_districts.length && (
+              <div>
+                <dt>同步区县</dt>
+                <dd>{config.authorized_districts.join("、")}</dd>
+              </div>
+            )}
+          </>
+        )}
+      </dl>
+      {check?.verification_status && (
+        <p>
+          {verificationLabels[check.verification_status] ??
+            check.verification_status}
+          {check.verified_stations != null &&
+            ` · 范围内 ${check.verified_stations} 座场站`}
+          {check.verification_note && ` · ${check.verification_note}`}
+        </p>
+      )}
+      {config?.note && <p>监管意见 · {config.note}</p>}
+    </section>
   );
 }
 
@@ -211,9 +238,9 @@ export function ChargingInterfacePanel({
   const ownItem = own?.interface;
   const formId = useId();
   const [expanded, setExpanded] = useState(false);
-  const collapsible = Boolean(
-    own?.previous_pull || ownItem?.status === "pilot",
-  );
+  const existing = Boolean(ownItem || own?.previous_pull);
+  const canKeep = Boolean(ownItem?.credentials_saved);
+  const editing = !existing || expanded;
   const waiting = review
     ? items?.some((item) =>
         ["pending", "running", "retry"].includes(
@@ -277,10 +304,14 @@ export function ChargingInterfacePanel({
         body: { ...values, version: ownItem?.version ?? 0 },
       });
       if (!result.data) throw Error(apiError(result.error, "提交接口申请失败"));
-      setOwn({ ...own, previous_pull: null, interface: result.data });
+      setOwn({ ...own, interface: result.data });
       setExpanded(false);
       form.reset();
-      setMessage("接口资料已提交，等待监管审核。");
+      setMessage(
+        existing
+          ? "配置修改已提交，等待监管审核。"
+          : "接口资料已提交，等待监管审核。",
+      );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "提交失败");
     } finally {
@@ -299,7 +330,14 @@ export function ChargingInterfacePanel({
         {
           params: { path: { operator_id: current.operator_id } },
           headers: { "x-csrf-token": csrf },
-          body: { version: current.version, action, note },
+          body: {
+            version:
+              action === "pause"
+                ? (current.effective?.version ?? current.version)
+                : current.version,
+            action,
+            note,
+          },
         },
       );
       if (!result.data) throw Error(apiError(result.error, "接口审核操作失败"));
@@ -326,9 +364,7 @@ export function ChargingInterfacePanel({
   }
 
   const formAvailable =
-    own?.submission_enabled &&
-    canSubmit &&
-    (!ownItem || ["pilot", "rejected", "paused"].includes(ownItem.status));
+    own?.submission_enabled && canSubmit && ownItem?.status !== "pending";
   const loading = review ? items === null : own === null;
 
   function renderField({ key, label, type, max }: InterfaceField) {
@@ -339,7 +375,16 @@ export function ChargingInterfacePanel({
           name={key}
           type={type}
           maxLength={max}
-          required
+          required={!(canKeep && (type === "password" || type === "url"))}
+          placeholder={
+            type === "password" && canKeep
+              ? "••••••••　留空保留"
+              : type === "url"
+                ? canKeep
+                  ? ownItem?.service_origin + "　留空保留完整地址"
+                  : "请输入供数方提供的完整 HTTPS 地址"
+                : undefined
+          }
           disabled={busy}
           autoComplete={type === "password" ? "new-password" : "off"}
           pattern={key.endsWith("_id") ? "[A-Z0-9]{9}" : undefined}
@@ -397,35 +442,79 @@ export function ChargingInterfacePanel({
         <>
           <div className="panel-title pull-heading">
             <div>
-              <h2>主动拉取</h2>
+              <h2>主动拉取配置</h2>
               {own.pull_available ? (
                 <StatusTag tone="success">已启用</StatusTag>
-              ) : ownItem || own.previous_pull ? (
-                <StatusTag tone="warning">当前未启用</StatusTag>
+              ) : ownItem ? (
+                <StatusTag tone="warning">
+                  {ownItem.status === "approved" || ownItem.status === "pilot"
+                    ? "当前未启用"
+                    : labels[ownItem.status]}
+                </StatusTag>
+              ) : own.previous_pull ? (
+                <StatusTag tone="warning">待完善</StatusTag>
               ) : (
                 <StatusTag tone="neutral">未配置</StatusTag>
               )}
               <span className="muted">{own.operator_name}</span>
             </div>
-            {formAvailable && collapsible && (
+            {formAvailable && existing && (
               <button
                 type="button"
                 className={expanded ? "outline" : "primary"}
                 aria-expanded={expanded}
-                aria-controls={formId}
+                aria-controls={expanded ? formId : undefined}
                 disabled={busy}
-                onClick={() => setExpanded(!expanded)}
+                onClick={() => {
+                  setExpanded(!expanded);
+                  setError("");
+                  setMessage("");
+                }}
               >
-                {expanded ? "收起申请表" : "发起接入申请"}
+                {expanded ? "取消修改" : "修改配置"}
               </button>
             )}
           </div>
-          {ownItem && <InterfaceDetails item={ownItem} own={own} />}
-          {own.previous_pull && <PullHistory history={own.previous_pull} />}
-          {ownItem?.status === "pending" && (
-            <p className="sync-request-receipt">
-              等待监管核验。接入后可在「接入汇总」查看同步台账。
-            </p>
+          {!editing && (
+            <>
+              {ownItem?.effective && (
+                <InterfaceDetails
+                  item={ownItem.effective}
+                  title="当前生效配置"
+                />
+              )}
+              {ownItem ? (
+                <InterfaceDetails
+                  item={ownItem}
+                  title={ownItem.effective ? "变更申请" : "接入信息"}
+                />
+              ) : (
+                own.previous_pull && (
+                  <>
+                    <InterfaceDetails
+                      item={own.previous_pull}
+                      title="接入信息"
+                    />
+                    <p className="pull-hint">
+                      已迁入场站台账。启用拉取前，请补全 HTTPS
+                      接口地址、四项凭据和对接人信息。
+                    </p>
+                  </>
+                )
+              )}
+              {ownItem?.status === "pending" && (
+                <p className="pull-hint">
+                  {own.pull_available
+                    ? "变更审核中，原配置继续同步。"
+                    : "资料已提交，等待监管核验。"}
+                </p>
+              )}
+              {ownItem?.status === "rejected" && own.pull_available && (
+                <p className="pull-hint">
+                  变更已退回，原配置继续同步。可修改退回的资料后再次提交。
+                </p>
+              )}
+            </>
           )}
           {!own.submission_enabled && canSubmit && (
             <p className="sync-request-receipt">
@@ -437,19 +526,24 @@ export function ChargingInterfacePanel({
               当前账号可查看试点资料。提交申请需本企业的接入申报权限。
             </p>
           )}
-          {formAvailable && (
+          {formAvailable && editing && (
             <form
+              key={ownItem?.version ?? 0}
               id={formId}
-              hidden={collapsible && !expanded}
               className="charging-interface-form"
               onSubmit={submit}
               autoComplete="off"
             >
-              <h3>接口接入申请表</h3>
+              <h3>{existing ? "修改拉取配置" : "接口接入申请表"}</h3>
               <p className="muted">
-                {own.previous_pull
-                  ? "已填入历史运营商编号，请核对后补充接入资料，提交后由监管端核验。"
-                  : "填写供数方发放的接入资料，提交后由监管端核验。"}
+                {canKeep
+                  ? ownItem?.status === "rejected"
+                    ? "修改退回的资料时，地址和密钥留空将沿用上次提交的值。"
+                    : "只需填写要更换的内容，地址和密钥留空即可沿用。"
+                  : own.previous_pull
+                    ? `已带入双方编号，已保存的主机为 ${own.previous_pull.service_origin}。请补全 HTTPS 接口地址、凭据和对接人信息。`
+                    : "填写供数方发放的接入资料，提交后由监管端核验。"}
+                {own.pull_available && "审核通过前，原配置继续同步。"}
               </p>
               <fieldset>
                 <legend>接入信息</legend>
@@ -475,10 +569,16 @@ export function ChargingInterfacePanel({
               </fieldset>
               <div className="action-row">
                 <button type="submit" className="primary" disabled={busy}>
-                  提交审核
+                  {existing ? "提交修改" : "提交审核"}
                 </button>
               </div>
             </form>
+          )}
+          {!editing && (
+            <>
+              <SyncSummary own={own} />
+              <ConfigEvents events={own.events} />
+            </>
           )}
         </>
       )}
@@ -502,7 +602,10 @@ export function ChargingInterfacePanel({
                   </td>
                   <td>{item.client_operator_id}</td>
                   <td>{item.upstream_operator_id}</td>
-                  <td>{labels[item.status]}</td>
+                  <td>
+                    {item.effective ? "变更" : ""}
+                    {labels[item.status]}
+                  </td>
                   <td>
                     <div className="row-links">
                       <button
@@ -523,10 +626,22 @@ export function ChargingInterfacePanel({
       )}
       {review && current && (
         <>
-          <InterfaceDetails item={current} />
+          {current.effective && (
+            <InterfaceDetails
+              item={current.effective}
+              title={current.operator_name + " · 当前生效配置"}
+              review
+            />
+          )}
+          <InterfaceDetails
+            item={current}
+            title={current.effective ? "变更申请" : current.operator_name}
+            review
+          />
           {canReviewSync &&
             canReviewApplication &&
-            ["pending", "approved"].includes(current.status) && (
+            (["pending", "approved"].includes(current.status) ||
+              current.effective?.status === "approved") && (
               <div className="charging-interface-form">
                 {current.status === "pending" && !current.destination_ready && (
                   <p>该地址尚未获部署授权。请核对供数地址后安排联调。</p>
@@ -541,7 +656,7 @@ export function ChargingInterfacePanel({
                   />
                 </label>
                 <div className="action-row">
-                  {current.status === "pending" ? (
+                  {current.status === "pending" && (
                     <>
                       <button
                         type="button"
@@ -574,14 +689,16 @@ export function ChargingInterfacePanel({
                         退回
                       </button>
                     </>
-                  ) : (
+                  )}
+                  {(current.status === "approved" ||
+                    current.effective?.status === "approved") && (
                     <button
                       type="button"
                       className="outline"
                       disabled={busy || !note.trim()}
                       onClick={() => decide("pause")}
                     >
-                      暂停同步
+                      {current.effective ? "暂停同步并终止变更" : "暂停同步"}
                     </button>
                   )}
                 </div>

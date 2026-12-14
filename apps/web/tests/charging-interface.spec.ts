@@ -61,7 +61,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("migrated pull shows historical configuration separately from current availability", async ({
+test("migrated pull can be completed without treating the connection as active", async ({
   page,
 }, info) => {
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
@@ -69,15 +69,15 @@ test("migrated pull shows historical configuration separately from current avail
   );
   await page.goto(url);
   const panel = page.getByRole("region", { name: "接口配置", exact: true });
-  await expect(panel.getByText("当前未启用")).toBeVisible();
+  await expect(panel.getByText("待完善")).toBeVisible();
   await expect(panel.getByText(previous.service_origin)).toBeVisible();
   await expect(panel.getByText(/09:32/)).toBeVisible();
   await expect(
     panel.getByText("5 座场站 · 8 台设备 · 16 个充电接口"),
   ).toBeVisible();
   await expect(panel.locator("form")).toBeHidden();
-  await panel.screenshot({ path: info.outputPath("pull-history.png") });
-  await panel.getByRole("button", { name: "发起接入申请" }).click();
+  await panel.screenshot({ path: info.outputPath("pull-incomplete.png") });
+  await panel.getByRole("button", { name: "修改配置" }).click();
   await expect(panel.getByLabel("调用方运营商编号")).toHaveValue(
     previous.client_operator_id,
   );
@@ -89,7 +89,12 @@ test("migrated pull shows historical configuration separately from current avail
   for (const input of await panel.locator('input[type="password"]').all()) {
     await expect(input).toHaveValue("");
   }
-  await panel.getByRole("button", { name: "收起申请表" }).click();
+  expect(
+    await panel
+      .locator("form")
+      .evaluate((form: HTMLFormElement) => form.checkValidity()),
+  ).toBe(false);
+  await panel.getByRole("button", { name: "取消修改" }).click();
   await page.getByRole("button", { name: "拉取＋推送" }).click();
   await expect(page.getByRole("heading", { name: "主动推送" })).toBeVisible();
   await expect(panel.getByText(previous.service_origin)).toBeVisible();
@@ -98,6 +103,7 @@ test("migrated pull shows historical configuration separately from current avail
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
+  await page.setViewportSize({ width: 390, height: 1200 });
   await panel.screenshot({ path: info.outputPath("pull-mobile.png") });
 });
 
@@ -130,6 +136,7 @@ test("active pilot shows its runtime status and last successful inventory", asyn
           upstream_operator_id: previous.upstream_operator_id,
           authorized_districts: ["鼓楼区"],
           review_ready: false,
+          credentials_saved: true,
           destination_ready: false,
         },
       } satisfies ApiSchemas["OwnInterface"],
@@ -157,6 +164,160 @@ test("read-only viewers can identify a previous connection without inventory acc
   await page.goto(url);
   await expect(page.getByText(previous.service_origin)).toBeVisible();
   await expect(page.getByText("场站所在区县")).toHaveCount(0);
-  await expect(page.getByText("发起接入申请")).toHaveCount(0);
+  await expect(page.getByText("修改配置")).toHaveCount(0);
   await expect(page.getByText("接口接入申请表")).toHaveCount(0);
+});
+
+test("editing one contact preserves saved pull credentials and shows the pending version separately", async ({
+  page,
+}, info) => {
+  const active = {
+    operator_id: 1,
+    operator_name: own.operator_name,
+    version: 4,
+    status: "approved",
+    service_origin: "https://supplier.example.test",
+    client_operator_id: previous.client_operator_id,
+    upstream_operator_id: previous.upstream_operator_id,
+    contact_name: "原对接人",
+    contact_phone: "00000",
+    authorized_districts: ["鼓楼区"],
+    credentials_saved: true,
+    review_ready: false,
+    destination_ready: true,
+  } satisfies ApiSchemas["InterfaceStatus"];
+  let current: ApiSchemas["InterfaceStatus"] = active;
+  await page.route("**/api/v1/charging-interfaces/me", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({
+        version: 4,
+        contact_name: "新对接人",
+        base_url: "",
+        operator_secret: "",
+        sig_secret: "",
+        data_secret: "",
+        data_iv: "",
+      });
+      current = {
+        ...active,
+        contact_name: body.contact_name,
+        status: "pending",
+        version: 5,
+        effective: active,
+        changed_fields: ["contact_name"],
+      };
+      return route.fulfill({ json: current });
+    }
+    return route.fulfill({
+      json: {
+        ...own,
+        interface: current,
+        pull_available: true,
+        inventory: previous.inventory,
+        sync_status: "succeeded",
+        sync_at: previous.last_success_at,
+        events: [
+          {
+            version: 4,
+            action: "approve",
+            fields: [],
+            created_at: previous.last_success_at,
+            note: null,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(url);
+  const panel = page.getByRole("region", { name: "接口配置", exact: true });
+  await expect(panel.getByText("已启用", { exact: true })).toBeVisible();
+  await panel.getByText("配置变更与审核记录").click();
+  await expect(panel.getByText("V4 · 通过并启用")).toBeVisible();
+  await panel.screenshot({ path: info.outputPath("pull-active.png") });
+  await panel.getByRole("button", { name: "修改配置" }).click();
+  await expect(panel.getByLabel("对接人", { exact: true })).toHaveValue(
+    "原对接人",
+  );
+  await panel.getByLabel("对接人", { exact: true }).fill("新对接人");
+  await panel.screenshot({ path: info.outputPath("pull-edit.png") });
+  await panel.getByRole("button", { name: "提交修改" }).click();
+  await expect(panel.getByText("变更审核中，原配置继续同步。")).toBeVisible();
+  await expect(panel.getByText("本次修改 · 对接人")).toBeVisible();
+  await expect(panel.getByText("原对接人")).toBeVisible();
+  await expect(panel.getByText("新对接人")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "修改配置" })).toHaveCount(0);
+  await panel.screenshot({ path: info.outputPath("pull-pending.png") });
+});
+
+test("push changes reuse the returned version and keep the bound identity read only", async ({
+  page,
+}, info) => {
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({ json: own }),
+  );
+  const channel = {
+    status: "active",
+    version: 4,
+    sender_id: "SENDER001",
+    upstream_operator_id: "SOURCE001",
+    contact_name: "原对接人",
+    contact_phone: "00000",
+    operator_name: own.operator_name,
+    methods: ["notification_stationStatus"],
+    districts: ["鼓楼区"],
+    callback_path: "/test",
+    test_credentials_ready: true,
+    active_credentials_ready: true,
+  };
+  let change = {
+    ...channel,
+    status: "rejected",
+    version: 6,
+    note: "请核对联系方式",
+    contact_name: "新对接人",
+  };
+  await page.route("**/api/v1/charging-push/me", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({
+        version: 6,
+        contact_phone: "11111",
+        sender_id: channel.sender_id,
+        methods: ["notification_stationStatus", "notification_orderInfo"],
+      });
+      change = {
+        ...body,
+        status: "pending",
+        needs_test: true,
+        verified_methods: [],
+        version: 7,
+      };
+      return route.fulfill({ json: { ...channel, change } });
+    }
+    return route.fulfill({
+      json: {
+        operator_name: own.operator_name,
+        submission_enabled: true,
+        channel: { ...channel, change },
+      },
+    });
+  });
+  await page.goto(url);
+  await page.getByRole("button", { name: "主动推送", exact: true }).click();
+  const panel = page.getByRole("region", { name: "主动推送配置" });
+  await expect(panel.getByText(/请核对联系方式/)).toBeVisible();
+  await panel.getByRole("button", { name: "修改配置" }).click();
+  await expect(panel.getByLabel("推送方编号")).not.toBeEditable();
+  await expect(panel.getByLabel("上游运营商编号")).not.toBeEditable();
+  await expect(panel.getByLabel("对接人", { exact: true })).toHaveValue(
+    "新对接人",
+  );
+  await panel.getByLabel("联系方式").fill("11111");
+  await panel.getByLabel("充电订单").check();
+  await panel.getByRole("button", { name: "提交修改" }).click();
+  await expect(panel.getByText("正式推送仍按原配置接收。")).toBeVisible();
+  await expect(panel.getByText(/充电订单待验证/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "修改配置" })).toHaveCount(0);
+  await panel.screenshot({ path: info.outputPath("push-pending.png") });
 });

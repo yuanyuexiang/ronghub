@@ -242,6 +242,7 @@ test("interface review opens from an inbox task and stays under station data syn
     upstream_operator_id: "SOURCE001",
     authorized_districts: ["鼓楼区"],
     review_ready: false,
+    credentials_saved: true,
     destination_ready: true,
   } satisfies ApiSchemas["InterfaceStatus"];
   const pending = {

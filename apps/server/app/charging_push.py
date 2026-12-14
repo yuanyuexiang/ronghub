@@ -26,6 +26,7 @@ from app.customer_charging import BEIJING, ChargingSyncError
 from app.db import SessionLocal
 from app.models import (
     ChargingInterface,
+    ChargingPushChange,
     ChargingPushChannel,
     ChargingPushReceipt,
     Operator,
@@ -183,6 +184,24 @@ def request_missing_inventory(db, channel, data):
     return None
 
 
+def pending_test_channel(db, live):
+    # A detached test view keeps the approved row and its live tokens untouched.
+    change = db.get(ChargingPushChange, live.operator_id)
+    if live.status != "active" or not change or change.status != "testing":
+        return None
+    return ChargingPushChannel(
+        operator_id=live.operator_id,
+        sender_id=live.sender_id,
+        upstream_operator_id=live.upstream_operator_id,
+        source=live.source,
+        methods=change.methods,
+        districts=live.districts,
+        version=change.version,
+        status="testing",
+        test_credentials=live.test_credentials,
+    )
+
+
 def receive(db, method, envelope, authorization):
     box = crypto_box()
     if not box:
@@ -201,7 +220,13 @@ def receive(db, method, envelope, authorization):
         raise HTTPException(401, AUTH_ERROR)
     wire = credentials.wire()
     if not wire.matches(signed, envelope.Sig):
-        raise HTTPException(401, AUTH_ERROR)
+        trial = pending_test_channel(db, channel)
+        credentials = (
+            unseal(box, trial.test_credentials, trial.operator_id, "test") if trial else None
+        )
+        if not credentials or not credentials.wire().matches(signed, envelope.Sig):
+            raise HTTPException(401, AUTH_ERROR)
+        channel, wire, is_test = trial, credentials.wire(), True
     if method == "query_token":
         try:
             login = TokenRequest.model_validate(wire.decrypt(envelope.Data))
@@ -290,6 +315,8 @@ def process_one():
             return False
         operator = db.get(Operator, receipt.operator_id, with_for_update=True)
         channel = db.get(ChargingPushChannel, receipt.operator_id, with_for_update=True)
+        if receipt.is_test and channel.status == "active":
+            channel = pending_test_channel(db, channel) or channel
         receipt.attempts += 1
         receipt.processed_at = now()
         receipt.error = None

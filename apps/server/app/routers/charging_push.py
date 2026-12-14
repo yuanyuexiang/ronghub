@@ -13,12 +13,14 @@ from app.authorization import authorize_business_write, require
 from app.charging_interfaces import crypto_box, sync_config
 from app.charging_push import CALLBACK_PATH, MAX_REQUEST_BYTES, Envelope, receive
 from app.charging_push_data import PushMethod
+from app.charging_revisions import ConfigEvent, config_events
 from app.config import settings
 from app.customer_charging import BEIJING, ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
 from app.models import (
     Audit,
     ChargingInterface,
+    ChargingPushChange,
     ChargingPushChannel,
     ChargingPushReceipt,
     Operator,
@@ -95,13 +97,30 @@ class PushAction(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     version: int = Field(ge=1)
-    action: Literal["open_test", "activate", "pause", "resume", "reject"]
+    action: Literal[
+        "open_test",
+        "activate",
+        "pause",
+        "resume",
+        "reject",
+        "approve_change",
+        "reject_change",
+        "test_change",
+    ]
     source: str | None = Field(default=None, max_length=50)
     districts: list[str] = Field(default_factory=list, max_length=50)
     note: str = Field(default="", max_length=300)
 
 
+class PushChange(PushApplication):
+    status: Literal["pending", "testing", "rejected"]
+    note: str | None
+    verified_methods: list[PushMethod]
+    needs_test: bool
+
+
 class PushChannel(BaseModel):
+    change: PushChange | None = None
     operator_id: int
     operator_name: str
     sender_id: str
@@ -127,6 +146,7 @@ class PushChannel(BaseModel):
 
 
 class OwnPush(BaseModel):
+    events: list[ConfigEvent] = Field(default_factory=list)
     operator_name: str
     submission_enabled: bool
     channel: PushChannel | None
@@ -193,10 +213,35 @@ def test_methods(row):
         records.is_test,
         records.status == "verified",
     )
-    version = row.version
-    if row.status in {"active", "paused"}:
-        version = select(func.max(records.config_version)).where(*scope).scalar_subquery()
-    return select(records.method).where(*scope, records.config_version == version).distinct()
+    return select(records.method).where(*scope, records.config_version == row.version).distinct()
+
+
+def change_view(db, row):
+    change = db.get(ChargingPushChange, row.operator_id)
+    if not change:
+        return None
+    verified = []
+    if change.status == "testing":
+        verified = sorted(
+            db.scalars(
+                select(ChargingPushReceipt.method)
+                .where(
+                    ChargingPushReceipt.operator_id == row.operator_id,
+                    ChargingPushReceipt.config_version == change.version,
+                    ChargingPushReceipt.source == row.source,
+                    ChargingPushReceipt.is_test,
+                    ChargingPushReceipt.status == "verified",
+                )
+                .distinct()
+            )
+        )
+    return PushChange(
+        **PushApplication.model_validate(change, from_attributes=True).model_dump(),
+        note=change.note,
+        status=change.status,
+        verified_methods=verified,
+        needs_test=row.status == "active" and not set(change.methods) <= set(row.methods),
+    )
 
 
 def project(db, row, operator_name):
@@ -214,6 +259,7 @@ def project(db, row, operator_name):
         )
     ).one()
     return PushChannel(
+        change=change_view(db, row),
         operator_id=row.operator_id,
         operator_name=operator_name,
         sender_id=row.sender_id,
@@ -231,7 +277,10 @@ def project(db, row, operator_name):
         credentials_changed_at=row.credentials_changed_at,
         activated_at=row.activated_at,
         callback_path=CALLBACK_PATH,
-        verified_methods=sorted(db.scalars(test_methods(row)).all()),
+        # Only verified scopes can become active. Never mix a rejected trial into this list.
+        verified_methods=sorted(row.methods)
+        if row.status in {"active", "paused"}
+        else sorted(db.scalars(test_methods(row)).all()),
         last_received_at=recent,
         last_failed_at=failed,
         today_received=today,
@@ -254,13 +303,13 @@ def describe_sources(db, operator_id):
     return [PushSource(source=source, districts=districts) for source, districts in grouped.items()]
 
 
-def audit(db, user, operator_id, action, version):
+def audit(db, user, operator_id, action, version, **detail):
     db.add(
         Audit(
             user_id=user.id,
             action=f"charging_push.{action}",
             object_id=operator_id,
-            detail={"version": version},
+            detail={"version": version, **detail},
         )
     )
 
@@ -272,6 +321,7 @@ def own(user: SnapshotActor, db: SnapshotDB):
     operator = own_company(db, user)
     row = db.get(ChargingPushChannel, operator.id)
     return OwnPush(
+        events=config_events(db, operator.id, "charging_push"),
         operator_name=operator.name,
         submission_enabled=crypto_box() is not None and operator.enabled,
         channel=project(db, row, operator.name) if row else None,
@@ -289,8 +339,39 @@ def submit(body: PushApplication, user: Actor, request: Request, db: DB):
     if not operator.enabled:
         raise HTTPException(409, "当前企业已停用")
     row = db.get(ChargingPushChannel, operator.id, with_for_update=True)
-    if body.version != (row.version if row else 0) or (row and row.status != "rejected"):
+    change = db.get(ChargingPushChange, operator.id)
+    latest = change or row
+    if body.version != (latest.version if latest else 0) or (latest and latest.status == "pending"):
         raise HTTPException(409, "当前申请进度已更新，请刷新后操作")
+    if row and row.status in {"testing", "active", "paused"}:
+        if change and change.status != "rejected":
+            raise HTTPException(409, "已有变更正在审核或联调")
+        if body.sender_id != row.sender_id or body.upstream_operator_id != row.upstream_operator_id:
+            raise HTTPException(409, "推送身份已绑定台账和凭据，变更编号须重新核验归属")
+        if row.status == "paused" and not set(body.methods) <= set(row.methods):
+            raise HTTPException(409, "暂停期间不能新增推送类型，请恢复渠道后联调")
+        body.methods = list(dict.fromkeys(body.methods))
+        fields = [
+            name
+            for name in ("contact_name", "contact_phone")
+            if getattr(row, name) != getattr(body, name)
+        ]
+        if set(row.methods) != set(body.methods):
+            fields.append("methods")
+        if not fields:
+            raise HTTPException(422, "请先修改配置")
+        if not change:
+            change = ChargingPushChange(operator_id=operator.id)
+            db.add(change)
+        for name, value in body.model_dump().items():
+            setattr(change, name, value)
+        change.status, change.version = "pending", body.version + 1
+        change.submitted_at, change.note = now(), None
+        audit(db, user, operator.id, "submit_change", change.version, fields=fields)
+        db.flush()
+        result = project(db, row, operator.name)
+        db.commit()
+        return result
     if not row:
         row = ChargingPushChannel(operator_id=operator.id, version=0)
         db.add(row)
@@ -385,6 +466,52 @@ def order_backfill(operator_id: int, body: BackfillRequest, user: Actor, request
     return SyncAccepted(id=task.id, status=task.status)
 
 
+def review_change(db, user, operator, row, change, body):
+    if not change or change.version != body.version or change.status not in {"pending", "testing"}:
+        raise HTTPException(409, "配置变更进度已更新，请刷新后操作")
+    if body.action == "reject_change":
+        if not body.note:
+            raise HTTPException(422, "请填写退回原因")
+        change.status, change.note = "rejected", body.note
+        change.version += 1
+        version = change.version
+    else:
+        if not operator.enabled or not crypto_box():
+            raise HTTPException(409, "企业已停用或推送接收未配置")
+        view = change_view(db, row)
+        if body.action == "test_change":
+            if not view.needs_test or change.status != "pending" or not row.test_credentials:
+                raise HTTPException(409, "请核对变更范围及联调凭据")
+            change.status = "testing"
+            change.version += 1
+            version = change.version
+        else:
+            if view.needs_test and set(change.methods) != set(view.verified_methods):
+                raise HTTPException(409, "请完成变更版本的全部推送联调")
+            if db.scalar(
+                select(ChargingPushReceipt.id)
+                .where(
+                    ChargingPushReceipt.operator_id == row.operator_id,
+                    ChargingPushReceipt.status == "queued",
+                )
+                .limit(1)
+            ):
+                raise HTTPException(409, "请等待已接收的推送处理完毕后再切换配置")
+            # A paused channel cannot gain untested methods through resume.
+            if row.status == "paused" and not set(change.methods) <= set(row.methods):
+                raise HTTPException(409, "暂停期间不能新增推送类型，请退回变更并恢复渠道后联调")
+            row.methods = change.methods
+            row.contact_name, row.contact_phone = change.contact_name, change.contact_phone
+            row.submitted_at = change.submitted_at
+            row.version = version = change.version + 1
+            db.delete(change)
+    audit(db, user, operator.id, body.action, version, note=body.note or None)
+    db.flush()
+    result = project(db, row, operator.name)
+    db.commit()
+    return result
+
+
 @router.post(BASE + "/channels/{operator_id}/actions", response_model=PushChannel)
 def review(operator_id: int, body: PushAction, user: Actor, request: Request, db: DB):
     authorize_business_write(db, user, request, "sync.write")
@@ -394,6 +521,11 @@ def review(operator_id: int, body: PushAction, user: Actor, request: Request, db
     row = db.get(ChargingPushChannel, operator_id, with_for_update=True)
     if not operator or not row:
         raise HTTPException(404, "推送申请不存在")
+    change = db.get(ChargingPushChange, operator_id)
+    if body.action in {"approve_change", "reject_change", "test_change"}:
+        return review_change(db, user, operator, row, change, body)
+    if change and change.status != "rejected" and body.action != "pause":
+        raise HTTPException(409, "请先完成配置变更审核")
     allowed = {
         "open_test": {"pending", "testing"},
         "activate": {"testing"},
@@ -427,9 +559,12 @@ def review(operator_id: int, body: PushAction, user: Actor, request: Request, db
         "resume": "active",
         "reject": "rejected",
     }[body.action]
+    if change:
+        row.version = change.version
+        db.delete(change)
     row.version += 1
     row.note = body.note or None
-    audit(db, user, operator_id, body.action, row.version)
+    audit(db, user, operator_id, body.action, row.version, note=row.note)
     db.commit()
     return project(db, row, operator.name)
 

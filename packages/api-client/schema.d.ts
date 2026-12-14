@@ -5000,6 +5000,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ConfigEvent */
+        ConfigEvent: {
+            /** Action */
+            action: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fields */
+            fields: string[];
+            /** Note */
+            note: string | null;
+            /** Version */
+            version: number;
+        };
         /** Configuration */
         "Configuration-Input": {
             /**
@@ -7101,6 +7117,8 @@ export interface components {
         InterfaceStatus: {
             /** Authorized Districts */
             authorized_districts: string[];
+            /** Changed Fields */
+            changed_fields?: string[];
             /** Client Operator Id */
             client_operator_id: string;
             /** Contact Name */
@@ -7108,10 +7126,16 @@ export interface components {
             /** Contact Phone */
             contact_phone?: string | null;
             /**
+             * Credentials Saved
+             * @default false
+             */
+            credentials_saved: boolean;
+            /**
              * Destination Ready
              * @default false
              */
             destination_ready: boolean;
+            effective?: components["schemas"]["PullDetails"] | null;
             /** Note */
             note?: string | null;
             /** Operator Id */
@@ -7146,33 +7170,21 @@ export interface components {
         /** InterfaceSubmission */
         InterfaceSubmission: {
             /** Base Url */
-            base_url: string;
+            base_url?: string | null;
             /** Client Operator Id */
             client_operator_id: string;
             /** Contact Name */
             contact_name: string;
             /** Contact Phone */
             contact_phone: string;
-            /**
-             * Data Iv
-             * Format: password
-             */
-            data_iv: string;
-            /**
-             * Data Secret
-             * Format: password
-             */
-            data_secret: string;
-            /**
-             * Operator Secret
-             * Format: password
-             */
-            operator_secret: string;
-            /**
-             * Sig Secret
-             * Format: password
-             */
-            sig_secret: string;
+            /** Data Iv */
+            data_iv?: string | null;
+            /** Data Secret */
+            data_secret?: string | null;
+            /** Operator Secret */
+            operator_secret?: string | null;
+            /** Sig Secret */
+            sig_secret?: string | null;
             /** Upstream Operator Id */
             upstream_operator_id: string;
             /** Version */
@@ -8450,7 +8462,10 @@ export interface components {
         };
         /** OwnInterface */
         OwnInterface: {
+            /** Events */
+            events?: components["schemas"]["ConfigEvent"][];
             interface: components["schemas"]["InterfaceStatus"] | null;
+            inventory?: components["schemas"]["PullInventory"] | null;
             /** Last Success At */
             last_success_at?: string | null;
             /** Operator Name */
@@ -8460,10 +8475,16 @@ export interface components {
             pull_available: boolean;
             /** Submission Enabled */
             submission_enabled: boolean;
+            /** Sync At */
+            sync_at?: string | null;
+            /** Sync Status */
+            sync_status?: string | null;
         };
         /** OwnPush */
         OwnPush: {
             channel: components["schemas"]["PushChannel"] | null;
+            /** Events */
+            events?: components["schemas"]["ConfigEvent"][];
             /** Operator Name */
             operator_name: string;
             /** Submission Enabled */
@@ -8872,6 +8893,41 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** PullDetails */
+        PullDetails: {
+            /** Authorized Districts */
+            authorized_districts: string[];
+            /** Client Operator Id */
+            client_operator_id: string;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
+            /**
+             * Credentials Saved
+             * @default false
+             */
+            credentials_saved: boolean;
+            /** Note */
+            note?: string | null;
+            /** Operator Id */
+            operator_id: number;
+            /** Operator Name */
+            operator_name: string;
+            /** Service Origin */
+            service_origin: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pilot" | "pending" | "rejected" | "approved" | "paused";
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
+            /** Version */
+            version: number;
+        };
         /** PullInventory */
         PullInventory: {
             /** Connectors */
@@ -8889,7 +8945,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "open_test" | "activate" | "pause" | "resume" | "reject";
+            action: "open_test" | "activate" | "pause" | "resume" | "reject" | "approve_change" | "reject_change" | "test_change";
             /** Districts */
             districts?: string[];
             /**
@@ -8917,6 +8973,32 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** PushChange */
+        PushChange: {
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string;
+            /** Methods */
+            methods: ("notification_stationStatus" | "notification_alarmInfo" | "notification_orderInfo" | "notification_stationInfo")[];
+            /** Needs Test */
+            needs_test: boolean;
+            /** Note */
+            note: string | null;
+            /** Sender Id */
+            sender_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "testing" | "rejected";
+            /** Upstream Operator Id */
+            upstream_operator_id: string;
+            /** Verified Methods */
+            verified_methods: ("notification_stationStatus" | "notification_alarmInfo" | "notification_orderInfo" | "notification_stationInfo")[];
+            /** Version */
+            version: number;
+        };
         /** PushChannel */
         PushChannel: {
             /** Activated At */
@@ -8925,6 +9007,7 @@ export interface components {
             active_credentials_ready: boolean;
             /** Callback Path */
             callback_path: string;
+            change?: components["schemas"]["PushChange"] | null;
             /** Contact Name */
             contact_name: string;
             /** Contact Phone */

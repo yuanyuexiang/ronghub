@@ -10,26 +10,42 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, f
 from sqlalchemy import func, select
 
 from app.config import ChargingIntegration, settings
-from app.models import ChargingInterface, Operator, Station, SyncTask
+from app.models import (
+    ChargingInterface,
+    ChargingInterfaceChange,
+    Operator,
+    PullSettings,
+    Station,
+    SyncTask,
+)
+
+CREDENTIALS = ("operator_secret", "sig_secret", "data_secret", "data_iv")
 
 
 class InterfaceSubmission(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True, str_strip_whitespace=True)
 
     version: int = Field(ge=0)
-    base_url: str = Field(min_length=10, max_length=1000)
+    base_url: str | None = Field(default=None, min_length=10, max_length=1000)
     client_operator_id: str = Field(pattern=r"^[A-Z0-9]{9}$")
     upstream_operator_id: str = Field(pattern=r"^[A-Z0-9]{9}$")
     contact_name: str = Field(min_length=1, max_length=80)
     contact_phone: str = Field(min_length=5, max_length=80)
-    operator_secret: SecretStr = Field(min_length=1, max_length=256)
-    sig_secret: SecretStr = Field(min_length=1, max_length=256)
-    data_secret: SecretStr
-    data_iv: SecretStr
+    operator_secret: SecretStr | None = Field(default=None, min_length=1, max_length=256)
+    sig_secret: SecretStr | None = Field(default=None, min_length=1, max_length=256)
+    data_secret: SecretStr | None = None
+    data_iv: SecretStr | None = None
+
+    @field_validator("base_url", *CREDENTIALS, mode="before")
+    @classmethod
+    def keep_when_empty(cls, value):
+        return None if value == "" else value
 
     @field_validator("operator_secret", "sig_secret", "data_secret", "data_iv")
     @classmethod
     def secret_length(cls, value, info):
+        if value is None:
+            return None
         secret = value.get_secret_value()
         if not secret.strip() or (
             info.field_name in {"data_secret", "data_iv"} and len(secret.encode()) != 16
@@ -40,6 +56,8 @@ class InterfaceSubmission(BaseModel):
     @field_validator("base_url")
     @classmethod
     def service_address(cls, value):
+        if value is None:
+            return None
         message = "请输入完整的服务地址，正式环境仅支持 HTTPS"
         try:
             url = urlsplit(value)
@@ -60,6 +78,37 @@ class InterfaceSubmission(BaseModel):
         return value.rstrip("/")
 
 
+class CompleteSubmission(InterfaceSubmission):
+    base_url: str = Field(min_length=10, max_length=1000)
+    operator_secret: SecretStr = Field(min_length=1, max_length=256)
+    sig_secret: SecretStr = Field(min_length=1, max_length=256)
+    data_secret: SecretStr
+    data_iv: SecretStr
+
+
+def saved_fields(row: PullSettings | None, operator_id: int) -> dict:
+    if not row:
+        pilot = legacy_config(operator_id)
+        return pilot.model_dump(include={"base_url", *CREDENTIALS}) if pilot else {}
+    box = crypto_box()
+    if not box:
+        return {}
+    try:
+        payload = json.loads(box.decrypt(row.sealed_config.encode()))
+        return {k: payload[k] for k in ("base_url", *CREDENTIALS)}
+    except (InvalidToken, ValueError, TypeError, KeyError):
+        return {}
+
+
+def complete_submission(body, row, operator_id: int) -> CompleteSubmission:
+    values = saved_fields(row, operator_id)
+    values.update(body.model_dump(exclude_none=True))
+    try:
+        return CompleteSubmission.model_validate(values)
+    except ValidationError:
+        raise HTTPException(422, "请补全完整接口地址和四项接口凭据") from None
+
+
 def crypto_box() -> Fernet | None:
     key = settings.charging_interface_key
     if not key:
@@ -70,7 +119,7 @@ def crypto_box() -> Fernet | None:
         return None
 
 
-def seal(body: InterfaceSubmission) -> str:
+def seal(body: CompleteSubmission) -> str:
     box = crypto_box()
     if not box:
         raise HTTPException(503, "当前环境尚未启用接口申请")
@@ -105,7 +154,7 @@ def endpoint_policy(address: str):
     return None
 
 
-def candidate(row: ChargingInterface) -> ChargingIntegration | None:
+def candidate(row: PullSettings) -> ChargingIntegration | None:
     box = crypto_box()
     if not box:
         return None
@@ -181,6 +230,8 @@ def sync_config(db, operator_id: int, source: str, purpose: str, version: int | 
     if purpose in {"inventory", "orders"} and (not row or not row.approved_source):
         pilot = legacy_config(operator_id)
         return pilot if version is None and pilot and pilot.source == source else None
+    if purpose == "verify":
+        row = db.get(ChargingInterfaceChange, operator_id) or row
     if not row or row.version != version:
         return None
     config = candidate(row)

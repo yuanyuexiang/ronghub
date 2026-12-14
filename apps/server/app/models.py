@@ -57,9 +57,7 @@ class ChargingPullHistory(Base):
     last_success_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class ChargingInterface(Base):
-    __tablename__ = "charging_interfaces"
-    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
+class PullSettings:
     status: Mapped[str] = mapped_column(String(20))
     version: Mapped[int]
     service_origin: Mapped[str] = mapped_column(String(280))
@@ -68,11 +66,23 @@ class ChargingInterface(Base):
     contact_name: Mapped[str] = mapped_column(String(80))
     contact_phone: Mapped[str] = mapped_column(String(80))
     sealed_config: Mapped[str] = mapped_column(Text)
-    approved_source: Mapped[str | None] = mapped_column(String(50), unique=True)
     policy_hash: Mapped[str | None] = mapped_column(String(64))
     note: Mapped[str | None] = mapped_column(String(300))
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChargingInterface(PullSettings, Base):
+    __tablename__ = "charging_interfaces"
+    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), primary_key=True)
+    approved_source: Mapped[str | None] = mapped_column(String(50), unique=True)
+
+
+class ChargingInterfaceChange(PullSettings, Base):
+    __tablename__ = "charging_interface_changes"
+    operator_id: Mapped[int] = mapped_column(
+        ForeignKey("charging_interfaces.operator_id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class ChargingPushChannel(Base):
@@ -94,6 +104,22 @@ class ChargingPushChannel(Base):
     credentials_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ChargingPushChange(Base):
+    __tablename__ = "charging_push_changes"
+    operator_id: Mapped[int] = mapped_column(
+        ForeignKey("charging_push_channels.operator_id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))
+    sender_id: Mapped[str] = mapped_column(String(9))
+    upstream_operator_id: Mapped[str] = mapped_column(String(9))
+    contact_name: Mapped[str] = mapped_column(String(80))
+    contact_phone: Mapped[str] = mapped_column(String(80))
+    methods: Mapped[list] = mapped_column(JSON)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(300))
 
 
 class ChargingPushReceipt(Base):

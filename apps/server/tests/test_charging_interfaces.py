@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import delete, select
 
+from app.charging_interfaces import candidate
 from app.config import ChargingEndpoint, settings
 from app.customer_charging import StationPull
 from app.db import SessionLocal
@@ -208,7 +209,57 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             response = review("verify", 1, target=other_id)
             assert response.status_code == 409 and "归属" in response.text
             assert review("pause", 3, "暂停测试").status_code == 409
-            assert review("pause", 4, "暂停测试").json()["status"] == "paused"
+            # An operator can rotate just one key. The old connection stays live through
+            # verification and rejection, and previous checks cannot approve a new version.
+            edit = {
+                key: submission[key]
+                for key in ("client_operator_id", "upstream_operator_id", "contact_phone")
+            }
+            edit.update(version=4, contact_name="新对接人", base_url="", data_iv="")
+            assert other.post(own, json=edit).status_code == 409
+            assert operator.post(own, json={**edit, "contact_name": "联调人员"}).status_code == 422
+            pending = operator.post(own, json=edit)
+            assert pending.status_code == 200, pending.text
+            assert pending.json()["effective"]["contact_name"] == "联调人员"
+            assert pending.json()["changed_fields"] == ["contact_name"]
+            assert operator.post(own, json=edit).status_code == 409
+            assert operator.get(own_sync).json()["available"]
+            assert any(item["record_id"] == operator_id for item in inbox(regulator, "tasks"))
+            assert review("verify", 5).status_code == 200
+            run_sync("verify")
+            assert operator.get(own).json()["interface"]["review_ready"]
+            assert review("reject", 5, "核对申请").status_code == 200
+            status = operator.get(own).json()
+            assert status["pull_available"] and status["interface"]["status"] == "rejected"
+            assert status["interface"]["effective"]["version"] == 4
+            assert status["events"][0]["action"] == "reject_change"
+            assert (
+                operator.post(
+                    own, json={**edit, "version": 6, "sig_secret": "test-rotated-key"}
+                ).status_code
+                == 200
+            )
+            proposal = operator.get(own).json()["interface"]
+            assert set(proposal["changed_fields"]) == {"sig_secret", "contact_name"}
+            assert review("approve", 7).status_code == 409
+            assert review("verify", 7).status_code == 200
+            run_sync("verify")
+            with SessionLocal() as db:
+                approved = db.get(ChargingInterface, operator_id)
+                assert approved.version == 4
+                assert candidate(approved).sig_secret.get_secret_value() == submission["sig_secret"]
+            assert review("approve", 7).status_code == 200
+            run_sync("inventory")
+            details = operator.get(own)
+            assert details.json()["interface"]["effective"] is None
+            assert details.json()["interface"]["contact_name"] == "新对接人"
+            assert "test-rotated-key" not in details.text and "private-path" not in details.text
+            with SessionLocal() as db:
+                updated = candidate(db.get(ChargingInterface, operator_id))
+                assert updated.sig_secret.get_secret_value() == "test-rotated-key"
+                assert updated.data_iv.get_secret_value() == submission["data_iv"]
+                assert updated.base_url == address
+            assert review("pause", 8, "暂停测试").json()["status"] == "paused"
             assert operator.get(own_sync).json() == {"available": False, "task": None}
             assert not operator.get(own).json()["pull_available"]
             assert operator.post(own_sync, json={"request_key": f"paused-{tag}"}).status_code == 409
@@ -263,6 +314,18 @@ def test_migrated_pull_is_scoped_and_never_enables_sync(accounts, business_login
             previous = result["previous_pull"]
             assert previous["service_origin"] == "http://previous.example.test:8080"
             assert previous["last_success_at"] and "source" not in previous
+            incomplete = client.post(
+                own,
+                headers={"x-csrf-token": login.json()["csrf_token"]},
+                json={
+                    "version": 0,
+                    "client_operator_id": "CLIENT001",
+                    "upstream_operator_id": "UPSTRM001",
+                    "contact_phone": "0591-00000000",
+                    "contact_name": "联调人员",
+                },
+            )
+            assert incomplete.status_code == 422
             assert previous["inventory"] == {
                 "stations": 1,
                 "equipment": 1,

@@ -7,6 +7,7 @@ import { useInboxTarget } from "./business-view-context";
 import { ConfirmDialog, RowLink } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
+import { ConfigEvents } from "./charging-config-events";
 
 export const pushMethods = {
   notification_stationStatus: "枪口状态",
@@ -26,11 +27,33 @@ type Method = keyof typeof pushMethods;
 const methodChoices = Object.keys(pushMethods) as Method[];
 const actionLabels: Record<Action, string> = {
   open_test: "开通联调", activate: "启用正式推送", pause: "暂停推送", resume: "恢复推送", reject: "退回申请",
+  test_change: "开通变更联调", approve_change: "通过变更", reject_change: "退回变更",
 };
+
+function ChangeDetails({ change, status }: { change: NonNullable<Channel["change"]>; status: Channel["status"] }) {
+  return (
+    <section className="sync-interface pull-info">
+      <h3>变更申请 · {pushStates[change.status]}</h3>
+      <dl>
+        <div><dt>对接人</dt><dd>{change.contact_name}</dd></div>
+        <div><dt>联系方式</dt><dd>{change.contact_phone}</dd></div>
+        <div><dt>数据类型</dt><dd>{change.methods.map((method) => pushMethods[method]).join("、")}</dd></div>
+      </dl>
+      {change.note && <p>监管意见 · {change.note}</p>}
+      {status === "active" && <p>正式推送仍按原配置接收。</p>}
+      {change.needs_test && change.status !== "rejected" && (
+        <p>新增数据类型需用联调凭据验证本次变更。{change.methods.map((method) =>
+          pushMethods[method] + (change.verified_methods.includes(method) ? "已验证" : "待验证")).join("、")}</p>
+      )}
+    </section>
+  );
+}
 
 function ChannelDetails({ channel, copyAddress }: { channel: Channel; copyAddress: () => void }) {
   return (
-    <div className="sync-request-receipt sync-interface push-channel-facts">
+    <>
+    <div className="sync-interface pull-info">
+      <h3>{channel.change ? "当前推送配置" : "接入信息"}</h3>
       <dl>
         <div><dt>企业</dt><dd>{channel.operator_name}</dd></div>
         <div><dt>推送状态</dt><dd>{pushStates[channel.status]}</dd></div>
@@ -38,6 +61,9 @@ function ChannelDetails({ channel, copyAddress }: { channel: Channel; copyAddres
         <div><dt>上游运营商编号</dt><dd>{channel.upstream_operator_id}</dd></div>
         <div><dt>数据类型</dt><dd>{channel.methods.map((method) => pushMethods[method]).join("、")}</dd></div>
         <div><dt>授权区域</dt><dd>{channel.districts.join("、") || "待监管核对"}</dd></div>
+        <div><dt>对接人</dt><dd>{channel.contact_name}</dd></div>
+        <div><dt>联系方式</dt><dd>{channel.contact_phone}</dd></div>
+        <div><dt>推送凭据</dt><dd>联调{channel.test_credentials_ready ? "已配置" : "待配置"} · 正式{channel.active_credentials_ready ? "已配置" : "待配置"}</dd></div>
         <div><dt>最近处理成功</dt><dd>{pushTime(channel.last_received_at)}</dd></div>
         <div><dt>正式启用时间</dt><dd>{pushTime(channel.activated_at)}</dd></div>
       </dl>
@@ -51,6 +77,8 @@ function ChannelDetails({ channel, copyAddress }: { channel: Channel; copyAddres
         </div>
       )}
     </div>
+    {channel.change && <ChangeDetails change={channel.change} status={channel.status} />}
+    </>
   );
 }
 
@@ -59,9 +87,16 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [reload, setReload] = useState(0);
   const canSubmit = useCapability("applications.submit");
   const revision = usePageRefresh();
   const channel = own?.channel;
+  const initial = channel?.change ?? channel;
+  const bound = !!channel && ["testing", "active", "paused"].includes(channel.status);
+  const canEdit = own?.submission_enabled && canSubmit && channel?.status !== "pending" &&
+    (!channel?.change || channel.change.status === "rejected");
+  const showForm = canEdit && (!channel || editing);
   useEffect(() => {
     const controller = new AbortController();
     typedApi.GET("/api/v1/charging-push/me", { signal: controller.signal, cache: "no-store" })
@@ -71,10 +106,10 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
         else setError(apiError(error, "读取推送接入信息失败"));
       }).catch(() => { if (!controller.signal.aborted) setError("读取推送接入信息失败"); });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, reload]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!own || busy) return;
+    if (!own || busy || !canEdit) return;
     const fields = new FormData(event.currentTarget);
     const methods = methodChoices.filter((method) => fields.has(method));
     if (!methods.length) { setError("请选择至少一种推送数据"); return; }
@@ -85,7 +120,7 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
       const { data, error } = await typedApi.POST("/api/v1/charging-push/me", {
         headers: { "x-csrf-token": csrf },
         body: {
-          version: channel?.version ?? 0, methods,
+          version: initial?.version ?? 0, methods,
           sender_id: String(fields.get("sender_id")),
           upstream_operator_id: String(fields.get("upstream_operator_id")),
           contact_name: String(fields.get("contact_name")),
@@ -94,7 +129,9 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
       });
       if (!data) throw Error(apiError(error, "提交推送申请失败"));
       setOwn({ ...own, channel: data });
-      setNotice("推送申请已提交，等待监管审核。");
+      setEditing(false);
+      setReload((value) => value + 1);
+      setNotice(bound ? "配置修改已提交，等待监管审核。" : "推送申请已提交，等待监管审核。");
     } catch (error) {
       setError(error instanceof Error ? error.message : "提交推送申请失败");
     } finally { setBusy(false); }
@@ -102,40 +139,49 @@ export function OperatorPushPanel({ csrf, onRecords }: { csrf: string; onRecords
   return (
     <section className="panel charging-interface-panel" aria-label="主动推送配置">
       <div className="panel-title">
-        <h2>主动推送</h2>
-        {channel && <button className="outline" onClick={onRecords}>查看推送记录</button>}
+        <h2>主动推送配置</h2>
+        {channel && <div className="action-row">
+          <button className="outline" onClick={onRecords}>查看推送记录</button>
+          {canEdit && <button type="button" className={editing ? "outline" : "primary"} disabled={busy}
+            aria-expanded={editing} onClick={() => { setEditing(!editing); setError(""); setNotice(""); }}>
+            {editing ? "取消修改" : "修改配置"}
+          </button>}
+        </div>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="sync-request-receipt" role="status">{notice}</p>}
       {!own && !error && <p className="empty" role="status">正在读取推送接入信息…</p>}
-      {channel && <ChannelDetails channel={channel} copyAddress={() => {
+      {channel && !showForm && <ChannelDetails channel={channel} copyAddress={() => {
         void navigator.clipboard.writeText(new URL(channel.callback_path + "/", window.location.origin).href)
           .then(() => setNotice("推送地址已复制"), () => setError("无法复制，请联系监管获取推送地址"));
       }} />}
       {own && !channel && !own.submission_enabled && <p className="empty">当前环境尚未开通推送申请。</p>}
-      {own?.submission_enabled && canSubmit && (!channel || channel.status === "rejected") && (
-        <form className="charging-interface-form" onSubmit={submit}>
+      {own && showForm && (
+        <form key={initial?.version ?? 0} className="charging-interface-form" onSubmit={submit}>
           <fieldset disabled={busy}>
-            <legend>推送申请</legend>
+            <legend>{channel ? "修改推送配置" : "推送申请"}</legend>
+            {bound && <p className="muted">双方编号已绑定台账，更换编号需重新核验归属。推送凭据由平台单独配置。</p>}
             <div className="charging-interface-fields">
               <label>企业名称<input value={own.operator_name} readOnly /></label>
-              <label>推送方编号<input name="sender_id" pattern="[A-Z0-9]{9}" maxLength={9} required defaultValue={channel?.sender_id} /></label>
-              <label>上游运营商编号<input name="upstream_operator_id" pattern="[A-Z0-9]{9}" maxLength={9} required defaultValue={channel?.upstream_operator_id} /></label>
-              <label>对接人<input name="contact_name" required maxLength={80} defaultValue={channel?.contact_name} /></label>
-              <label>联系方式<input name="contact_phone" type="tel" minLength={5} required maxLength={80} defaultValue={channel?.contact_phone} /></label>
+              <label>推送方编号<input name="sender_id" pattern="[A-Z0-9]{9}" maxLength={9} required readOnly={bound} defaultValue={initial?.sender_id} /></label>
+              <label>上游运营商编号<input name="upstream_operator_id" pattern="[A-Z0-9]{9}" maxLength={9} required readOnly={bound} defaultValue={initial?.upstream_operator_id} /></label>
+              <label>对接人<input name="contact_name" required maxLength={80} defaultValue={initial?.contact_name} /></label>
+              <label>联系方式<input name="contact_phone" type="tel" minLength={5} required maxLength={80} defaultValue={initial?.contact_phone} /></label>
             </div>
           </fieldset>
           <fieldset disabled={busy}>
             <legend>推送数据类型</legend>
             <div className="push-check-options">
               {methodChoices.map((method) => (
-                <label key={method}><input type="checkbox" name={method} defaultChecked={channel?.methods.includes(method) ?? (method === "notification_stationStatus" || method === "notification_alarmInfo")} />{pushMethods[method]}</label>
+                <label key={method}><input type="checkbox" name={method} disabled={channel?.status === "paused" && !channel.methods.includes(method)} defaultChecked={initial?.methods.includes(method) ?? (method === "notification_stationStatus" || method === "notification_alarmInfo")} />{pushMethods[method]}</label>
               ))}
             </div>
+            {channel?.status === "paused" && <p className="muted">恢复推送后才能新增数据类型。</p>}
           </fieldset>
-          <div className="action-row"><button className="primary" disabled={busy}>提交推送申请</button></div>
+          <div className="action-row"><button className="primary" disabled={busy}>{channel ? "提交修改" : "提交推送申请"}</button></div>
         </form>
       )}
+      {!showForm && <ConfigEvents events={own?.events} />}
     </section>
   );
 }
@@ -157,6 +203,8 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
   const canReview = useCapability("applications.review") && canWrite;
   const revision = usePageRefresh();
   const channel = detail?.channel;
+  const change = channel?.change?.status !== "rejected" ? channel?.change : null;
+  const needsNote = confirm === "pause" || confirm === "reject" || confirm === "reject_change";
   useInboxTarget("charging_push", (id) => setSelected(id));
   useEffect(() => {
     const controller = new AbortController();
@@ -191,7 +239,8 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
     try {
       const { data, error } = await typedApi.POST("/api/v1/charging-push/channels/{operator_id}/actions", {
         params: { path: { operator_id: channel.operator_id } }, headers: { "x-csrf-token": csrf },
-        body: { action, version: channel.version, source: source || null, districts, note },
+        body: { action, version: action.endsWith("_change") && change ? change.version : channel.version,
+          source: source || null, districts, note },
       });
       if (!data) throw Error(apiError(error, "推送接入操作失败"));
       setConfirm(null);
@@ -233,7 +282,7 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
             <thead><tr>{["运营商", "推送方编号", "接入状态", "最近处理成功", "操作"].map((text) => <th key={text}>{text}</th>)}</tr></thead>
             <tbody>{items.map((item) => (
               <tr key={item.operator_id}>
-                <td>{item.operator_name}</td><td>{item.sender_id}</td><td>{pushStates[item.status]}</td><td>{pushTime(item.last_received_at)}</td>
+                <td>{item.operator_name}</td><td>{item.sender_id}</td><td>{pushStates[item.status]}{item.change && " · 变更" + pushStates[item.change.status]}</td><td>{pushTime(item.last_received_at)}</td>
                 <td><RowLink onClick={() => { setSelected(item.operator_id); setNotice(""); }}>查看</RowLink></td>
               </tr>
             ))}</tbody>
@@ -255,7 +304,7 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
               <p className="muted">联调凭据 {channel.test_credentials_ready ? "已配置" : "待配置"} · 正式凭据 {channel.active_credentials_ready ? "已配置" : "待配置"} · 最近配置 {pushTime(channel.credentials_changed_at)}</p>
               <button className="outline" onClick={() => onRecords(channel.operator_id)}>查看该企业推送记录</button>
             </fieldset>
-            {canReview && (channel.status === "pending" || channel.status === "testing") && (
+            {canReview && !change && (channel.status === "pending" || channel.status === "testing") && (
               <details className="push-scope-editor" open={channel.status === "pending"}>
                 <summary>授权台账</summary>
                 <fieldset disabled={busy}>
@@ -272,7 +321,17 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
                 </fieldset>
               </details>
             )}
-            {canReview && channel.status !== "rejected" && (
+            {canReview && change && (
+              <div className="action-row">
+                {channel.status === "active" && <button className="outline" disabled={busy} onClick={() => { setNote(""); setError(""); setConfirm("pause"); }}>暂停推送并终止变更</button>}
+                <button className="outline" disabled={busy} onClick={() => { setNote(""); setError(""); setConfirm("reject_change"); }}>退回变更</button>
+                {change.needs_test && change.status === "pending" ?
+                  <button className="primary" disabled={busy || !channel.test_credentials_ready} onClick={() => void act("test_change")}>开通变更联调</button> :
+                  <button className="primary" disabled={busy || (change.needs_test && !change.methods.every((method) => change.verified_methods.includes(method)))}
+                    onClick={() => { setNote(""); setError(""); setConfirm("approve_change"); }}>通过变更</button>}
+              </div>
+            )}
+            {canReview && !change && channel.status !== "rejected" && (
               <div className="action-row">
                 {(channel.status === "pending" || channel.status === "testing") && <button className="outline" disabled={busy} onClick={() => { setNote(""); setError(""); setConfirm("reject"); }}>退回申请</button>}
                 {channel.status === "pending" && <button className="primary" disabled={busy || !source || !districts.length || !channel.test_credentials_ready} onClick={() => void act("open_test")}>开通联调</button>}
@@ -295,10 +354,10 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
             </form>
           )}
           {confirm && (
-            <ConfirmDialog title={actionLabels[confirm]} message={channel.operator_name} busy={busy}
-              confirmLabel={actionLabels[confirm]} confirmDisabled={confirm !== "activate" && !note.trim()}
+            <ConfirmDialog title={actionLabels[confirm]} message={channel.operator_name + (confirm === "pause" && change ? " · 暂停后将终止本次变更" : "")} busy={busy}
+              confirmLabel={actionLabels[confirm]} confirmDisabled={needsNote && !note.trim()}
               onCancel={() => { setConfirm(null); setError(""); }} onConfirm={() => void act(confirm)}>
-              {confirm !== "activate" && <label>处理原因<textarea value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} /></label>}
+              {needsNote && <label>处理原因<textarea value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} /></label>}
               {error && <p className="error" role="alert">{error}</p>}
             </ConfirmDialog>
           )}

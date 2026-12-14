@@ -2574,21 +2574,76 @@
     overflow-wrap: anywhere;
     font-size: var(--text-dense);
   }
-  .pull-heading + .sync-interface {
-    margin-top: 4px;
+  .pull-info,
+  .pull-hint,
+  .charging-events {
+    margin: 16px 24px;
   }
-  .pull-history dl {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(245px, 30%)), 1fr));
-    gap: 16px 24px;
-    margin: 16px 0;
-  }
-  .pull-history p {
-    padding-top: 12px;
+  .pull-info + .pull-info,
+  .charging-events {
     border-top: 1px solid var(--color-border);
-    line-height: 1.65;
+    padding-top: 16px;
   }
-  .charging-interface-form[hidden] {
-    display: none;
+  .pull-info dl,
+  .pull-summary dl {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(245px, 30%)), 1fr));
+    gap: 14px 24px;
+    margin: 12px 0 0;
+  }
+  .pull-info p,
+  .pull-info .action-row {
+    margin-top: 12px;
+    overflow-wrap: anywhere;
+  }
+  .pull-info .pull-changes {
+    font-weight: 600;
+    color: var(--color-primary-700);
+  }
+  @media (max-width: 640px) {
+    .charging-interface-panel .panel-title.pull-heading {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      text-align: left;
+      align-items: start;
+    }
+    .pull-heading .muted {
+      flex-basis: 100%;
+    }
+  }
+  .pull-info code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pull-hint,
+  .charging-events {
+    line-height: 1.65;
+    color: var(--color-ink-500);
+    font-size: var(--text-dense);
+  }
+  .pull-hint {
+    padding: 10px 14px;
+    background: var(--color-surface-subtle);
+    border-left: 3px solid var(--color-border);
+  }
+  .charging-events summary {
+    cursor: pointer;
+    width: fit-content;
+  }
+  .charging-events ol {
+    list-style: none;
+    padding: 0;
+    margin-bottom: 0;
+  }
+  .charging-events li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding-block: 6px;
+    overflow-wrap: anywhere;
+  }
+  .charging-events time {
+    min-width: 155px;
+    font-variant-numeric: tabular-nums;
   }
   .charging-interface-panel > .table-wrap,
   .charging-interface-form {
