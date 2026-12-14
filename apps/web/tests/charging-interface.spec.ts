@@ -61,6 +61,36 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("the old combined link opens pull and the two configuration views stay separate", async ({
+  page,
+}, info) => {
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({ json: { ...own, previous_pull: previous } }),
+  );
+  await page.goto(url + "&view=both");
+  const modes = page.getByRole("group", { name: "接入方式" });
+  const pull = page.getByRole("region", { name: "接口配置", exact: true });
+  const push = page.getByRole("region", { name: "主动推送配置" });
+  await expect(modes.getByRole("button")).toHaveText(["主动拉取", "主动推送"]);
+  await expect(page).toHaveURL(url);
+  await expect(pull.getByText(previous.service_origin)).toBeVisible();
+  await expect(push).toHaveCount(0);
+  await page
+    .locator(".business-stack")
+    .filter({ has: modes })
+    .screenshot({
+      path: info.outputPath("pull-tabs.png"),
+    });
+  await modes.getByRole("button", { name: "主动推送" }).click();
+  await expect(page).toHaveURL(url + "&view=push");
+  await expect(push).toBeVisible();
+  await expect(pull).toHaveCount(0);
+  await modes.getByRole("button", { name: "主动拉取" }).click();
+  await expect(page).toHaveURL(url);
+  await expect(pull.getByText(previous.service_origin)).toBeVisible();
+  await expect(push).toHaveCount(0);
+});
+
 test("migrated pull can be completed without treating the connection as active", async ({
   page,
 }, info) => {
@@ -95,9 +125,6 @@ test("migrated pull can be completed without treating the connection as active",
       .evaluate((form: HTMLFormElement) => form.checkValidity()),
   ).toBe(false);
   await panel.getByRole("button", { name: "取消修改" }).click();
-  await page.getByRole("button", { name: "拉取＋推送" }).click();
-  await expect(page.getByRole("heading", { name: "主动推送" })).toBeVisible();
-  await expect(panel.getByText(previous.service_origin)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel.getByText(previous.service_origin)).toBeVisible();
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
@@ -392,7 +419,7 @@ test("push address matches the copied URL and stays aligned on wide and narrow s
   expect(copied).toBe(fullUrl);
   expect(await copy.boundingBox()).toEqual(before);
   status = "active";
-  await page.goto(url + "&view=both");
+  await page.reload();
   await expect(
     panel.getByRole("button", { name: "复制正式地址" }),
   ).toBeVisible();

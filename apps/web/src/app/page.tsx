@@ -498,7 +498,7 @@ export default function Home() {
       ...(has("statistics.read") && has("stations.read") ? ["data"] : []),
     ],
     数据同步: ["interfaces", "push-channels", "push-records"],
-    接口接入: ["push", "both", "push-records"],
+    接口接入: ["push", "push-records"],
     告警中心: ["", "station_metric", "device_charging"],
     公告与通知: [
       "all",
@@ -1095,15 +1095,20 @@ export default function Home() {
                   ) : (
                     <div className="business-stack">
                       <div className="action-row charging-mode-actions" role="group" aria-label="接入方式">
-                        {([["", "主动拉取"], ["push", "主动推送"], ["both", "拉取＋推送"]] as const).map(([view, label]) => (
+                        {([["", "主动拉取"], ["push", "主动推送"]] as const).map(([view, label]) => (
                           <button key={view} className={workspaceView === view ? "primary" : "outline"}
                             aria-pressed={workspaceView === view}
                             onClick={() => navigateWorkspace({ tab, label: "接口配置", view })}>{label}</button>
                         ))}
                       </div>
-                      {workspaceView !== "push" && <ChargingInterfacePanel csrf={me.csrf_token} review={false} />}
-                      {workspaceView !== "" && <OperatorPushPanel csrf={me.csrf_token}
-                        onRecords={() => navigateWorkspace({ tab, label: "推送记录", view: "push-records" })} />}
+                      {workspaceView === "push" ? (
+                        <OperatorPushPanel
+                          csrf={me.csrf_token}
+                          onRecords={() => navigateWorkspace({ tab, label: "推送记录", view: "push-records" })}
+                        />
+                      ) : (
+                        <ChargingInterfacePanel csrf={me.csrf_token} review={false} />
+                      )}
                     </div>
                   )
                 ) : tab === "场站申请" ? (
