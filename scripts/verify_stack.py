@@ -18,7 +18,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -47,6 +50,23 @@ def available_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+@contextmanager
+def verification_stacks(*, legacy=False):
+    key = secrets.token_hex(5)
+    # Compose needs both private env files until teardown has been attempted.
+    with TemporaryDirectory(prefix="ronghub-verify-") as directory, ExitStack() as cleanup:
+        def create(role):
+            path = Path(directory) / f"{role}.env"
+            initialize(path, f"ronghub-{role}-{key}", available_port())
+            return Stack(path)
+
+        source = create("legacy-source" if legacy else "verify")
+        target = create("legacy-target" if legacy else "restore")
+        for stack in (source, target):
+            cleanup.callback(stack.run, "down", "--volumes", "--remove-orphans")
+        yield key, source, target
 
 
 class Client:
@@ -329,14 +349,8 @@ def verify_restored_public_portal(reg,proof):
 
 
 def main():
-    key = secrets.token_hex(5)
-    source_env = ROOT / f"deploy/.env.verify-{key}"
-    target_env = ROOT / f"deploy/.env.restore-{key}"
-    initialize(source_env, "ronghub-verify-" + key, available_port())
-    initialize(target_env, "ronghub-restore-" + key, available_port())
-    source, target = Stack(source_env), Stack(target_env)
-    backup = ROOT / ".backups" / ("verify-" + key)
-    try:
+    with verification_stacks() as (key, source, target):
+        backup = ROOT / ".backups" / ("verify-" + key)
         source.up()
         source.seed()
         print("Isolated source stack started and seeded.", flush=True)
@@ -1327,10 +1341,7 @@ with SessionLocal.begin() as db:
             "Restore proof passed: state, private-file digest, session revocation, SQL privileges, runtime observations/exclusion, structured articles/private assets and frozen evidence.",
             flush=True,
         )
-    finally:
-        for stack in [source, target]:
-            stack.run("down", "--volumes", "--remove-orphans")
-        print("Only the two newly created verification projects/volumes were removed.", flush=True)
+    print("Removed both verification stacks, volumes and temporary env files.", flush=True)
 
 
 if __name__ == "__main__":

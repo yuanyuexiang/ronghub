@@ -10,8 +10,8 @@ import json
 import secrets
 from datetime import datetime, timezone
 
-from stack_ops import ROOT, Stack, digest, initialize
-from verify_stack import Client, available_port
+from stack_ops import ROOT, digest
+from verify_stack import Client, verification_stacks
 
 FIXTURE = r"""
 import hashlib, json, sys
@@ -58,16 +58,10 @@ print(json.dumps({'operator':op,'user':user,'station':station,'equipment':equipm
 
 
 def verify(revision):
-    key = secrets.token_hex(5)
-    source_env = ROOT / f"deploy/.env.legacy-source-{key}"
-    target_env = ROOT / f"deploy/.env.legacy-target-{key}"
-    initialize(source_env, "ronghub-legacy-source-" + key, available_port())
-    initialize(target_env, "ronghub-legacy-target-" + key, available_port())
-    source, target = Stack(source_env), Stack(target_env)
-    archive = ROOT / ".backups" / f"legacy-{revision}-{key}"
-    archive.mkdir(mode=0o700)
-    password, old_token = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
-    try:
+    with verification_stacks(legacy=True) as (key, source, target):
+        archive = ROOT / ".backups" / f"legacy-{revision}-{key}"
+        archive.mkdir(mode=0o700)
+        password, old_token = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
         source.run("up", "-d", "--wait", "postgres")
         source.run(
             "run", "--rm", "--no-deps", "-T", "migrate", "alembic", "upgrade", revision
@@ -261,13 +255,7 @@ print('Historical state upgraded without invented proofs or recipients.')
             f"PASS {revision} → current head: real archive restore, private PDF, plain content, scoped login and session revocation.",
             flush=True,
         )
-    finally:
-        for stack in [source, target]:
-            stack.run("down", "--volumes", "--remove-orphans")
-        print(
-            "Only this legacy verification's two projects/volumes were removed.",
-            flush=True,
-        )
+    print("Removed both legacy verification stacks, volumes and temporary env files.", flush=True)
 
 
 if __name__ == "__main__":
