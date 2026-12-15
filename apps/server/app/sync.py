@@ -383,6 +383,7 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
         subsidy_device_scopes,
     )
 
+    stations_created = stations_updated = 0
     equipment_count = connector_count = 0
     order_count = hourly_count = fault_count = runtime_count = device_day_count = 0
     for record in records:
@@ -406,6 +407,10 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
             "synced_at": now(),
             **station_metadata.values(record),
         }
+        if inventory_only:
+            # Compare stored station data, ignoring the timestamp of a replayed pull.
+            fields = [getattr(Station, key) for key in values if key != "synced_at"]
+            before = tuple(getattr(existing, field.key) for field in fields) if existing else None
         sid = db.scalar(
             insert(Station)
             .values(**values)
@@ -492,9 +497,17 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
             ).one()
             if power > Decimal("9999999999.99"):
                 raise ChargingSyncError("payload")
-            db.execute(
-                update(Station).where(Station.id == sid).values(power_kw=power, connectors=count)
-            )
+            # RETURNING includes retained devices and database-rounded coordinates.
+            after = db.execute(
+                update(Station)
+                .where(Station.id == sid)
+                .values(power_kw=power, connectors=count)
+                .returning(*fields)
+            ).one()
+            if before is None:
+                stations_created += 1
+            elif before != tuple(after):
+                stations_updated += 1
         if "subsidy_device_scopes" in record:
             subsidy_device_scopes.ingest(
                 db,
@@ -562,10 +575,15 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
                 is_demo=(source == "demo"),
             )
             hourly_count += result["received"]
-    return {
+    inventory = {
         "stations": len(records),
         "equipment": equipment_count,
         "connectors": connector_count,
+    }
+    if inventory_only:
+        return {**inventory, "stations_created": stations_created, "stations_updated": stations_updated}
+    return {
+        **inventory,
         "orders": order_count,
         "hourly_energy": hourly_count,
         "faults": fault_count,
@@ -675,7 +693,6 @@ def execute(claimed, adapter: Adapter | None = None):
                 result = {"stations": len(records), "excluded": pulled.excluded, "invalid": pulled.invalid}
             else:
                 result = ingest(db, source, operator_id, records, inventory_only=True)
-                result = {key: result[key] for key in ("stations", "equipment", "connectors")}
                 result.update(excluded=pulled.excluded, invalid=pulled.invalid)
                 if records and not pulled.invalid:
                     task.source_cursor = anchor

@@ -77,6 +77,8 @@ import {
 type Me = ApiSchemas["CurrentUser"];
 type Summary = ApiSchemas["DashboardSummary"];
 const REMEMBERED_USER_KEY = "ronghub.login.username";
+// Keep the view switcher mounted when navigating within these modules.
+const persistentViewModules = new Set(["告警中心", "企业告警", "统计分析", "接口接入"]);
 const roles: Record<string, string> = {
   regulator: "监管端",
   association: "协会端",
@@ -142,10 +144,7 @@ export default function Home() {
       setTab(target);
       setAlertView(alert);
       setSelectedView({ module: target, view });
-      if (
-        target !== tab ||
-        !["告警中心", "企业告警", "统计分析"].includes(target)
-      )
+      if (target !== tab || !persistentViewModules.has(target))
         setPageRevision((value) => value + 1);
       sidebar.closeDrawer(sidebar.drawerOpen ? "page" : undefined);
     },
@@ -559,7 +558,7 @@ export default function Home() {
     const href = `/?${params}`;
     if (window.location.pathname + window.location.search !== href)
       window.history.pushState(null, "", href);
-    if (notification || item.tab !== tab || !["告警中心", "企业告警", "统计分析"].includes(tab))
+    if (notification || item.tab !== tab || !persistentViewModules.has(tab))
       setPageRevision((value) => value + 1);
     setSelectedView({ module: item.tab, view: item.view ?? "" });
     setTab(item.tab);
@@ -1093,12 +1092,30 @@ export default function Home() {
                       onBack={() => navigateWorkspace({ tab, label: "接口配置", view: "push" })}
                     />
                   ) : (
-                    <div className="business-stack">
-                      <div className="action-row charging-mode-actions" role="group" aria-label="接入方式">
+                    <div className="business-stack charging-configuration">
+                      <div
+                        className="tab-strip"
+                        role="group"
+                        aria-label="接入方式"
+                        onKeyDown={(event) => {
+                          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                          event.preventDefault();
+                          // Only Enter or Space should switch away from an open form.
+                          event.currentTarget
+                            .querySelector<HTMLButtonElement>("button:not(:focus)")
+                            ?.focus();
+                        }}
+                      >
                         {([["", "主动拉取"], ["push", "主动推送"]] as const).map(([view, label]) => (
-                          <button key={view} className={workspaceView === view ? "primary" : "outline"}
+                          <button
+                            key={view}
+                            type="button"
                             aria-pressed={workspaceView === view}
-                            onClick={() => navigateWorkspace({ tab, label: "接口配置", view })}>{label}</button>
+                            onClick={() => navigateWorkspace({ tab, label: "接口配置", view })}
+                          >
+                            {label}
+                          </button>
                         ))}
                       </div>
                       {workspaceView === "push" ? (

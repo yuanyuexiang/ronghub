@@ -177,7 +177,10 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             overview = operator.get("/api/v1/dashboard/operator-overview").json()
             assert overview["customer_inventory"]["stations"] == 1
 
-            assert operator.get(own_sync).json()["available"] is True
+            initial = operator.get(own_sync).json()
+            assert initial["available"] is True
+            assert initial["task"]["result"]["stations_created"] == 1
+            assert initial["task"]["result"]["stations_updated"] == 0
             assert other.get(own_sync).json() == {"available": False, "task": None}
             assert (
                 other.post(
@@ -204,6 +207,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             latest = operator.get(own_sync).json()["task"]
             assert latest["id"] == task_id and latest["status"] == "succeeded"
             assert latest["result"]["stations"] == 1
+            assert latest["result"]["stations_created"] == latest["result"]["stations_updated"] == 0
 
             assert other.post(own, json=submission).status_code == 200
             response = review("verify", 1, target=other_id)

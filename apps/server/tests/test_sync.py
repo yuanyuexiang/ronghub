@@ -109,6 +109,9 @@ def test_customer_inventory_binding_checkpoint_and_recovery(operator, monkeypatc
         "name": "联调场站",
         "district": "鼓楼区",
         "address": "联调地址",
+        "longitude": "119.1234567",
+        "latitude": "26.1234567",
+        "coordinate_system": "gcj02",
         "power_kw": "120",
         "equipment": [
             {
@@ -149,6 +152,8 @@ def test_customer_inventory_binding_checkpoint_and_recovery(operator, monkeypatc
         cursor = first.source_cursor
         assert first.result == {
             "stations": 1,
+            "stations_created": 1,
+            "stations_updated": 0,
             "equipment": 1,
             "connectors": 1,
             "excluded": 1,
@@ -166,12 +171,32 @@ def test_customer_inventory_binding_checkpoint_and_recovery(operator, monkeypatc
     next_id = start()
     assert execute(claim(next_id))
     with SessionLocal() as db:
-        assert db.get(SyncTask, next_id).source_cursor is None
+        replay = db.get(SyncTask, next_id)
+        assert replay.source_cursor is None
+        assert replay.result["stations_created"] == replay.result["stations_updated"] == 0
         assert db.get(Station, station_id).status == "operating"
         assert db.get(Station, station_id).connectors == 1
         assert db.get(Connector, connector_id).status == "charging"
         assert db.scalar(select(func.count(Station.id)).where(Station.source == config.source)) == 1
     assert cursors == [None, cursor - timedelta(minutes=5)]
+
+    batch.invalid = 0
+    record["address"] = "联调地址变更"
+    changed_id = start()
+    assert execute(claim(changed_id))
+    with SessionLocal() as db:
+        result = db.get(SyncTask, changed_id).result
+        assert result["stations_created"] == 0
+        assert result["stations_updated"] == 1
+        assert db.get(Station, station_id).address == record["address"]
+
+    # An omitted device stays on the ledger and doesn't change station totals.
+    record.update(equipment=[], power_kw="0")
+    partial_id = start()
+    assert execute(claim(partial_id))
+    with SessionLocal() as db:
+        assert db.get(SyncTask, partial_id).result["stations_updated"] == 0
+        assert db.get(Station, station_id).connectors == 1
 
     def bad_signature(*args):
         raise ChargingSyncError("signature")

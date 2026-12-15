@@ -77,9 +77,15 @@ test("the old combined link opens pull and the two configuration views stay sepa
   );
   await page.goto(url + "&view=both");
   const modes = page.getByRole("group", { name: "接入方式" });
+  const pullTab = modes.getByRole("button", { name: "主动拉取" });
+  const pushTab = modes.getByRole("button", { name: "主动推送" });
   const pull = page.getByRole("region", { name: "接口配置", exact: true });
   const push = page.getByRole("region", { name: "主动推送配置" });
   await expect(modes.getByRole("button")).toHaveText(["主动拉取", "主动推送"]);
+  await expect(pullTab).toHaveAttribute("aria-pressed", "true");
+  await expect(pullTab).toHaveCSS("border-bottom-width", "2px");
+  await expect(pullTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(pushTab).toHaveAttribute("aria-pressed", "false");
   await expect(page).toHaveURL(url);
   await expect(pull.getByText(previous.service_origin)).toBeVisible();
   await expect(push).toHaveCount(0);
@@ -89,15 +95,31 @@ test("the old combined link opens pull and the two configuration views stay sepa
     .screenshot({
       path: info.outputPath("pull-tabs.png"),
     });
-  await modes.getByRole("button", { name: "主动推送" }).click();
+  await pullTab.press("ArrowRight");
+  await expect(pushTab).toBeFocused();
+  await expect(pullTab).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(url + "&view=push");
   await expect(push).toBeVisible();
+  await expect(pushTab).toHaveAttribute("aria-pressed", "true");
+  await expect(pullTab).toHaveAttribute("aria-pressed", "false");
+  await expect(pushTab).toBeFocused();
   await expect(pull).toHaveCount(0);
   await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
-  await modes.getByRole("button", { name: "主动拉取" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await pullTab.boundingBox())!.y).toBe((await pushTab.boundingBox())!.y);
+  await page.keyboard.press("ArrowLeft");
+  await expect(pullTab).toBeFocused();
+  await pullTab.click();
   await expect(page).toHaveURL(url);
   await expect(pull.getByText(previous.service_origin)).toBeVisible();
   await expect(push).toHaveCount(0);
+  await page.goBack();
+  await expect(pushTab).toHaveAttribute("aria-pressed", "true");
+  await expect(push).toBeVisible();
+  await page.goForward();
+  await expect(pullTab).toHaveAttribute("aria-pressed", "true");
+  await expect(pull).toBeVisible();
 });
 
 test("migrated pull can be completed without treating the connection as active", async ({
@@ -210,6 +232,162 @@ test("active pull submits one own inventory task and refreshes its summary after
     true,
   );
   await panel.screenshot({ path: info.outputPath("sync-mobile.png") });
+});
+
+test.describe("station ledger sync", () => {
+  const ledger = "/?module=场站台账";
+  const station = {
+    id: 1,
+    name: "鼓楼充电站",
+    operator_name: own.operator_name,
+    district: "鼓楼区",
+    station_type: "charging",
+    status: "pending",
+    effective_stars: 0,
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/v1/operators", (route) => route.fulfill({ json: { items: [] } }));
+    await page.route("**/api/v1/map/options", (route) =>
+      route.fulfill({ json: { districts: [station.district] } }),
+    );
+    await page.route("**/api/v1/map/stations?*", (route) =>
+      route.fulfill({ json: { items: [station], total: 1 } }),
+    );
+  });
+
+  test("sync next to export refreshes the filtered ledger once on success", async ({
+    page,
+  }, info) => {
+    const queries: (string | null)[] = [];
+    let submissions = 0;
+    let finished = false;
+    await page.route("**/api/v1/auth/me", (route) =>
+      route.fulfill({
+        json: { ...operator, permissions: [...operator.permissions, "stations.export"] },
+      }),
+    );
+    await page.route("**/api/v1/map/stations?*", (route) => {
+      queries.push(new URL(route.request().url()).searchParams.get("q"));
+      const items = finished
+        ? [
+            { ...station, address: "鼓楼路 1 号" },
+            { ...station, id: 2, name: "鼓楼东站", address: "鼓楼路 2 号" },
+          ]
+        : [station];
+      return route.fulfill({ json: { items, total: items.length } });
+    });
+    await page.route("**/api/v1/sync/tasks/me", (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        expect(request.headers()["x-csrf-token"]).toBe("test");
+        expect(request.postDataJSON()).toEqual({ request_key: expect.any(String) });
+        submissions++;
+        return route.fulfill({ status: 202, json: { id: 2, status: "pending" } });
+      }
+      const task = !submissions
+        ? { id: 1, status: "succeeded", result: { stations: 1, equipment: 1, connectors: 2 } }
+        : finished
+          ? {
+              id: 2,
+              status: "succeeded",
+              result: {
+                stations: 2,
+                stations_created: 1,
+                stations_updated: 1,
+                equipment: 3,
+                connectors: 6,
+              },
+            }
+          : { id: 2, status: "retry" };
+      return route.fulfill({ json: { available: true, task } });
+    });
+    await page.goto(ledger);
+    const panel = page.getByRole("region", { name: "场站信息查询" });
+    const toolbar = panel.locator(".table-toolbar");
+    await expect(toolbar.getByRole("button")).toHaveText(["导出", "同步电站"]);
+    await expect(toolbar.getByRole("status")).toHaveText(
+      "最近一次同步完成，处理 1 座场站、1 台设备、2 个枪口。",
+    );
+    await expect(panel.getByText(station.name)).toBeVisible();
+    expect(queries).toHaveLength(1);
+    const search = panel.getByLabel("搜索场站");
+    await search.fill("鼓楼");
+    await panel.getByRole("button", { name: "查询", exact: true }).click();
+    await toolbar.getByRole("button", { name: "同步电站" }).click();
+    await expect(toolbar.getByRole("button", { name: "同步中…" })).toBeDisabled();
+    await expect(toolbar.getByText(/后台将重试/)).toBeVisible();
+    finished = true;
+    await expect(panel.getByText("鼓楼东站")).toBeVisible({ timeout: 8000 });
+    await expect(panel.getByText("鼓楼路 1 号")).toBeVisible();
+    await expect(toolbar.getByRole("status")).toContainText("新增 1 座，更新 1 座");
+    await expect(toolbar.getByRole("button", { name: "同步电站" })).toBeEnabled();
+    await expect(search).toHaveValue("鼓楼");
+    expect(queries.slice(1)).toEqual(["鼓楼", "鼓楼"]);
+    expect(submissions).toBe(1);
+    await panel.screenshot({ path: info.outputPath("ledger-sync.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await toolbar.screenshot({ path: info.outputPath("ledger-sync-mobile.png") });
+  });
+
+  test("without export rights the disabled sync action still explains how to enable pull", async ({
+    page,
+  }) => {
+    await page.route("**/api/v1/sync/tasks/me", (route) =>
+      route.fulfill({ json: { available: false, task: null } }),
+    );
+    await page.goto(ledger);
+    await expect(page.getByRole("button", { name: "导出场站CSV" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "同步电站" })).toBeDisabled();
+    await expect(page.getByText(/主动拉取尚未启用.*接口配置/)).toBeVisible();
+  });
+
+  test("a failed task keeps the existing rows and allows a retry", async ({ page }) => {
+    let loads = 0;
+    let started = false;
+    await page.route("**/api/v1/map/stations?*", (route) => {
+      loads++;
+      return route.fallback();
+    });
+    await page.route("**/api/v1/sync/tasks/me", (route) => {
+      if (route.request().method() === "POST") {
+        started = true;
+        return route.fulfill({ status: 202, json: { id: 3, status: "pending" } });
+      }
+      const task = started ? { id: 3, status: "failed", error: "签名校验失败" } : null;
+      return route.fulfill({ json: { available: true, task } });
+    });
+    await page.goto(ledger);
+    const sync = page.getByRole("button", { name: "同步电站" });
+    await sync.click();
+    await expect(page.locator(".table-toolbar").getByRole("alert")).toHaveText("签名校验失败");
+    await expect(sync).toBeEnabled();
+    await expect(page.getByText(station.name)).toBeVisible();
+    expect(loads).toBe(1);
+  });
+
+  for (const [name, overrides] of [
+    ["read-only operator", { permissions: ["stations.read", "applications.read"] }],
+    ["district operator", { allowed_districts: ["鼓楼区"] }],
+    ["regulator", { role: "regulator", operator_id: null }],
+    ["association", { role: "association", operator_id: null }],
+  ] as const) {
+    test(`${name} does not load or display the operator sync action`, async ({ page }) => {
+      let requests = 0;
+      await page.route("**/api/v1/auth/me", (route) =>
+        route.fulfill({ json: { ...operator, ...overrides } }),
+      );
+      await page.route("**/api/v1/sync/tasks/me", (route) => {
+        requests++;
+        return route.fulfill({ json: { available: true } });
+      });
+      await page.goto(ledger);
+      await expect(page.getByText(station.name)).toBeVisible();
+      await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
+      expect(requests).toBe(0);
+    });
+  }
 });
 
 test("the station application toolbar explains why sync is disabled and links to pull settings", async ({

@@ -25,21 +25,50 @@ function taskMessage(task?: SyncTask | null) {
     case "retry": return "连接暂时失败，后台将重试。";
     case "failed": return task.error || "同步失败，请检查接口配置后重试。";
     case "succeeded": {
-      const { stations = 0, equipment = 0, connectors = 0, excluded = 0, invalid = 0 } = task.result ?? {};
+      const {
+        stations = 0, stations_created, stations_updated,
+        equipment = 0, connectors = 0, excluded = 0, invalid = 0,
+      } = task.result ?? {};
       if (!stations && !excluded && !invalid) return "最近一次同步完成，暂无新增或更新的场站。";
-      return `最近一次同步完成，处理 ${stations} 座场站、${equipment} 台设备、${connectors} 个枪口。${excluded ? `授权范围外 ${excluded} 座。` : ""}${invalid ? `待核对 ${invalid} 条。` : ""}`;
+      const changes = stations_created != null && stations_updated != null
+        ? `（新增 ${stations_created} 座，更新 ${stations_updated} 座）`
+        : "";
+      return `最近一次同步完成，处理 ${stations} 座场站${changes}、${equipment} 台设备、${connectors} 个枪口。${excluded ? `授权范围外 ${excluded} 座。` : ""}${invalid ? `待核对 ${invalid} 条。` : ""}`;
     }
     default: return "";
   }
 }
 
-export function StationSyncAction({ csrf, disabled }: { csrf: string; disabled: boolean }) {
+export function StationSyncAction({
+  csrf,
+  disabled,
+  onCompleted,
+}: {
+  csrf: string;
+  disabled: boolean;
+  onCompleted?: (taskId: number) => void;
+}) {
   const [state, setState] = useState<ApiSchemas["OwnStationSync"]>();
   const [error, setError] = useState("");
   const [readError, setReadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const pageRevision = usePageRefresh();
   const running = isSyncRunning(state?.task?.status);
+  const previousTask = useRef<SyncTask | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!state) return;
+    // A completed task on the first read is already reflected in the initial list.
+    const previous = previousTask.current;
+    const task = state.task;
+    previousTask.current = task ?? null;
+    if (
+      previous !== undefined && task?.status === "succeeded" &&
+      (previous?.id !== task.id || previous.status !== "succeeded")
+    ) {
+      onCompleted?.(task.id);
+    }
+  }, [state, onCompleted]);
 
   useEffect(() => {
     const controller = new AbortController();

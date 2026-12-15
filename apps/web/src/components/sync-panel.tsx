@@ -15,6 +15,8 @@ const statuses: Record<string, string> = {
 };
 const countLabels: Record<string, string> = {
   stations: "场站",
+  stations_created: "新增场站",
+  stations_updated: "更新场站",
   equipment: "设备",
   connectors: "枪口",
   orders: "订单",

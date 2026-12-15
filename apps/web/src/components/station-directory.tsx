@@ -13,6 +13,7 @@ import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { ConfirmDialog, Pager, QueryBar, RowLink, Stars, TableToolbar } from "./list-kit";
 import { businessStates, stationTypes } from "./station-map-types";
+import { StationSyncAction, useCanSyncStations } from "./station-sync-action";
 
 const initial = {
   q: "",
@@ -109,6 +110,8 @@ export function StationDirectory({
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState("");
   const canExport = useCapability("stations.export");
+  const canSync = useCanSyncStations() && actionMode === "operator" && !!csrf;
+  const [completedSyncId, setCompletedSyncId] = useState<number>();
   const canCreateApplication = useCapability("applications.create");
   const canReadApplications = useCapability("applications.read");
   const canReviewApplications = useCapability("applications.review");
@@ -156,7 +159,7 @@ export function StationDirectory({
           if (!controller.signal.aborted) setOptionsError(e.message);
         });
     return () => controller.abort();
-  }, [accessMode, revision]);
+  }, [accessMode, revision, completedSyncId]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const sequence = ++request.current;
@@ -203,7 +206,7 @@ export function StationDirectory({
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load, revision]);
+  }, [load, revision, completedSyncId]);
   async function exportRows() {
     exportController.current?.abort();
     const controller = new AbortController();
@@ -477,7 +480,7 @@ export function StationDirectory({
         {select("site_state", "站点状态", siteStates, "站点运营状态筛选", accessMode ? "请选择站点状态" : undefined)}
         {select("source_sync_state", "场站同步状态", syncStates, undefined, accessMode ? "请选择场站同步状态" : undefined)}
       </QueryBar>
-      {(canExport || actions) && (
+      {(canExport || canSync || actions) && (
         <TableToolbar>
           {canExport && (
             <button
@@ -488,6 +491,13 @@ export function StationDirectory({
             >
               {exporting ? "正在导出…" : "导出"}
             </button>
+          )}
+          {canSync && (
+            <StationSyncAction
+              csrf={csrf}
+              disabled={loading}
+              onCompleted={setCompletedSyncId}
+            />
           )}
           {actions}
         </TableToolbar>
