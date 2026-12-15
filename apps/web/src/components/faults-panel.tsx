@@ -310,7 +310,7 @@ export function FaultsPanel() {
               <tbody>
                 {data.items.map((order) => (
                   <tr key={order.id}>
-                    <td>
+                    <td className="cell-meta">
                       {order.external_id}
                       <span>
                         FAULT-{order.id} · {order.source}
@@ -323,12 +323,12 @@ export function FaultsPanel() {
                         {order.operator_name} · {order.district}
                       </span>
                     </td>
-                    <td>
+                    <td className="cell-meta">
                       {order.equipment_external_id ?? "暂无数据"}
                       <span>{order.connector_external_id ?? "暂无枪编码"}</span>
                     </td>
                     <td>{states[order.status] ?? "源状态未知"}</td>
-                    <td>
+                    <td className="cell-meta">
                       {stamp(order.started_at)}
                       <span>{stamp(order.recovered_at)}</span>
                     </td>

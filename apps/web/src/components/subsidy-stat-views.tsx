@@ -409,7 +409,7 @@ function OperatorStatistics() {
               {data?.items.map((row) => (
                 <tr key={row.operator_id}>
                   <td>{row.operator_name}</td>
-                  <td>{row.credit_code || "—"}</td>
+                  <td className="cell-meta">{row.credit_code || "—"}</td>
                   <td className="numeric-cell">{row.eligible_kwh}</td>
                   <td className="numeric-cell">{amount(row)}</td>
                   <td>

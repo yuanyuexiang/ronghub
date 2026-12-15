@@ -131,7 +131,7 @@ export function ChargingPushRecords({ review, csrf, initialOperator, onBack }: {
               <thead><tr>{["编号", "接收时间", "运营商", "类型", "环境", "处理状态", "异常"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>{result?.items.map((item) => (
                 <tr key={item.id}><td><RowLink label={`查看推送记录 #${item.id}`} onClick={() => setSelected(item)}>#{item.id}</RowLink></td>
-                  <td>{pushTime(item.received_at)}</td><td>{item.operator_name}</td>
+                  <td className="cell-meta">{pushTime(item.received_at)}</td><td>{item.operator_name}</td>
                   <td>{pushMethods[item.method]}</td><td>{item.is_test ? "联调" : "正式"}</td><td>{statusLabels[item.status]}</td>
                   <td>{item.error || "—"}</td></tr>
               ))}</tbody>

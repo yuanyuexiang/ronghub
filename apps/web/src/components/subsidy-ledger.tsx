@@ -213,7 +213,7 @@ export function SubsidyLedger({
               {data?.items.map((row, index) => (
                 <tr key={row.id}>
                   <td>{offset + index + 1}</td>
-                  <td>{time(row.approved_at)}</td>
+                  <td className="cell-meta">{time(row.approved_at)}</td>
                   <td>
                     {row.start_date} ~ {row.end_date}
                   </td>
@@ -225,7 +225,7 @@ export function SubsidyLedger({
                   </td>
                   <td className="numeric-cell">{row.base_amount}</td>
                   <td className="numeric-cell">{row.adjusted_amount}</td>
-                  <td>{row.recorded_disbursement_at ? time(row.recorded_disbursement_at) : "-"}</td>
+                  <td className="cell-meta">{row.recorded_disbursement_at ? time(row.recorded_disbursement_at) : "-"}</td>
                   <td>
                     <em className={row.status === "disbursed" ? "green" : "amber"}>
                       {row.status === "disbursed" ? "已发放" : "待发放"}

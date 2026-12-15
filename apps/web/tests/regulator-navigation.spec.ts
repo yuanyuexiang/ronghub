@@ -73,6 +73,8 @@ for (const role of ["regulator", "association", "operator"] as const)
     await trigger.click();
     const panel = group.locator(":scope > .navigation-flyout");
     await expect(panel).toBeVisible();
+    await expect(trigger).toHaveCSS("font-size", "15px");
+    await expect(panel.locator(".navigation-leaf").first()).toHaveCSS("font-size", "14px");
     const side = await page
       .getByRole("complementary", { name: "功能导航" })
       .boundingBox();

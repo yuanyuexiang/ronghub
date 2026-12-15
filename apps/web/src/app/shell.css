@@ -48,9 +48,9 @@
     margin: 0;
     overflow: hidden;
     color: var(--color-ink-900);
-    font-size: inherit;
+    font-size: var(--text-title-sm);
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-dense);
+    line-height: var(--leading-title-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -60,6 +60,11 @@
     align-items: center;
     gap: var(--space-2);
   }
+  .prototype-workspace .workspace > header .auxiliary-navigation > button,
+  .prototype-workspace .workspace > header > div > b {
+    font-size: var(--text-dense);
+    line-height: var(--leading-dense);
+  }
   .prototype-workspace .workspace > header > div > b {
     margin-inline-start: var(--space-1);
     padding: 5px 10px;
@@ -67,9 +72,7 @@
     border-radius: var(--radius-sm);
     background: var(--color-surface-subtle);
     color: var(--color-ink-700);
-    font-size: var(--text-caption);
     font-weight: var(--weight-semibold);
-    line-height: 18px;
   }
   .prototype-workspace .workspace > header > div > button[aria-label="退出登录"],
   .prototype-workspace .workspace > header .icon-button {

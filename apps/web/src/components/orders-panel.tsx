@@ -255,39 +255,39 @@ export function OrdersPanel() {
                     "源报时长（秒）",
                     "源报电量（kWh）",
                     "源报消费额（元）",
-                  ].map((label) => (
-                    <th key={label}>{label}</th>
+                  ].map((label, index) => (
+                    <th key={label} className={index >= 5 ? "numeric-cell" : undefined}>{label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {data.items.map((order) => (
                   <tr key={order.id}>
-                    <td>
+                    <td className="cell-meta">
                       {order.external_id}
                       <span>
                         ORDER-{order.id} · {order.source}
                         {order.is_demo ? " · 演示" : ""}
                       </span>
                     </td>
-                    <td>
+                    <td className="record-list-key">
                       {order.station_name}
                       <span>
                         {order.operator_name} · {order.district}
                       </span>
                     </td>
-                    <td>
+                    <td className="cell-meta">
                       {order.equipment_external_id ?? "暂无数据"}
                       <span>{order.connector_external_id ?? "暂无枪编码"}</span>
                     </td>
                     <td>{states[order.status] ?? "源状态未知"}</td>
-                    <td>
+                    <td className="cell-meta">
                       {stamp(order.started_at)}
                       <span>{stamp(order.ended_at)}</span>
                     </td>
-                    <td>{order.duration_seconds ?? "暂无数据"}</td>
-                    <td>{order.kwh ?? "暂无数据"}</td>
-                    <td>{order.amount ?? "暂无数据"}</td>
+                    <td className="numeric-cell">{order.duration_seconds ?? "暂无数据"}</td>
+                    <td className="numeric-cell">{order.kwh ?? "暂无数据"}</td>
+                    <td className="numeric-cell">{order.amount ?? "暂无数据"}</td>
                   </tr>
                 ))}
               </tbody>

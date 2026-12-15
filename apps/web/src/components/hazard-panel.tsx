@@ -587,11 +587,11 @@ export function HazardPanel({
                         "一般"
                       )}
                     </td>
-                    <td>{clock(item.due_at)}</td>
+                    <td className="cell-meta">{clock(item.due_at)}</td>
                     <td className="nowrap">
                       {item.progress === "completed" ? "已完成" : progressName[item.progress]}
                     </td>
-                    <td>{clock(item.created_at)}</td>
+                    <td className="cell-meta">{clock(item.created_at)}</td>
                     <td className="nowrap">
                       <em className={alerted ? "red" : item.status === "tracking" ? "amber" : "muted"}>
                         {alerted ? "已告警" : item.status === "tracking" ? "跟踪中" : "已关闭"}

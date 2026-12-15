@@ -361,7 +361,7 @@ export function EnergyHistory({
                     <tbody>
                       {dailyRows?.map((d) => (
                         <tr key={d.day}>
-                          <td>{d.day}</td>
+                          <td className="cell-meta">{d.day}</td>
                           <td className={ratingColumns ? "numeric-cell" : undefined}>{number(d.kwh)}</td>
                           {ratingColumns && (
                             <>
@@ -609,7 +609,7 @@ export function StationFlow({ stationId }: { stationId: number }) {
                       <td>#{a.id}</td>
                       <td>{kinds[a.kind] || a.kind}</td>
                       <td>{a.applicant_username}</td>
-                      <td>{a.last_submitted_at ? time(a.last_submitted_at) : "未提交"}</td>
+                      <td className="cell-meta">{a.last_submitted_at ? time(a.last_submitted_at) : "未提交"}</td>
                       <td>{states[a.status] || a.status}</td>
                       <td>
                         <RowLink onClick={() => setSelected(a.id)} label={`查看流转动作 ${a.id}`}>

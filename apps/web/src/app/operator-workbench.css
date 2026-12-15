@@ -40,8 +40,11 @@
   }
   .workbench-figure strong {
     color: var(--color-navy-900);
-    font-size: var(--text-page);
+    font-size: var(--text-kpi);
+    font-weight: var(--weight-semibold);
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
   .workbench-figure.wide {
     grid-column: 1 / -1;

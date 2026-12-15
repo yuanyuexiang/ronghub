@@ -350,8 +350,8 @@ function StationReassessments({
             <tbody>
               {queue.rows.map((row) => (
                 <tr key={row.id}>
-                  <td>RATE-{row.id}</td>
-                  <td>{submissionTime(row.last_submitted_at)}</td>
+                  <td className="cell-meta">RATE-{row.id}</td>
+                  <td className="cell-meta">{submissionTime(row.last_submitted_at)}</td>
                   <td>{reassessmentStates[row.status] ?? row.status}</td>
                   <td>
                     <button

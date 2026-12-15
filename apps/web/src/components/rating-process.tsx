@@ -227,7 +227,7 @@ export function RatingProcess({
                     {!query.stationId && (
                       <td className="record-list-key">{row.station_name}</td>
                     )}
-                    <td className="rating-process-time">
+                    <td className="rating-process-time cell-meta">
                       {clock(row.created_at)}
                     </td>
                     <td>{row.actor_username}</td>

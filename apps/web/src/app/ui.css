@@ -6,19 +6,36 @@
  * rules (list-kit.css, pages.css) can still specialise them.
  */
 @layer components {
-  /* 5.3 Tables: 40px header, 44px rows, tabular numbers. */
+  /* Table cell height is a minimum. Wrapped names and multi-line actions can expand. */
+  :where(.prototype-workspace) table {
+    font-size: var(--text-body);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(.prototype-workspace) table :is(th, td) {
+    padding: var(--space-2) var(--space-3);
+    line-height: var(--leading-body);
+  }
   :where(.prototype-workspace) table th {
-    padding-block: 9px;
+    height: var(--table-header-height);
     background: var(--color-surface-subtle);
     color: var(--color-ink-700);
-    font-size: var(--text-dense);
+    font-size: inherit;
     font-weight: var(--weight-semibold);
-    line-height: var(--leading-dense);
   }
   :where(.prototype-workspace) table td {
-    padding-block: 11px;
+    height: var(--row-height);
     border-top: 1px solid var(--color-border-subtle);
-    line-height: var(--leading-body);
+    color: var(--color-ink-700);
+  }
+  :where(.prototype-workspace) td :is(b, strong),
+  :where(.prototype-workspace) td.record-list-key {
+    color: var(--color-ink-900);
+    font-weight: var(--weight-semibold);
+  }
+  :where(.prototype-workspace) :is(td.cell-meta, td time, td small) {
+    color: var(--color-ink-600);
+    font-size: var(--text-dense);
+    line-height: var(--leading-dense);
   }
   :where(.prototype-workspace) table > tbody > tr:hover > td {
     background-color: var(--color-surface-subtle);
@@ -41,10 +58,10 @@
     border-radius: var(--radius-xs);
     background: var(--tag-bg, var(--color-neutral-bg));
     color: var(--tag-fg, var(--color-neutral-fg));
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
     font-style: normal;
     font-weight: var(--weight-medium);
-    line-height: 20px;
+    line-height: var(--leading-dense);
     white-space: nowrap;
     vertical-align: middle;
   }
@@ -93,11 +110,12 @@
     background: var(--color-surface);
     box-shadow: none;
   }
-  :where(.prototype-workspace) .panel-title :is(h2, h3) {
+  :where(.prototype-workspace) .panel-title :is(h2, h3),
+  :where(.prototype-workspace) .panel > :is(h2, h3) {
     color: var(--color-ink-900);
     font-size: var(--text-title-sm);
     font-weight: var(--weight-semibold);
-    line-height: 1.5;
+    line-height: var(--leading-title-sm);
   }
 
   /* 5.9 KPI values: tabular figures so columns of numbers line up. */
@@ -143,6 +161,7 @@
     color: var(--color-ink-900);
     font-size: var(--text-title);
     font-weight: var(--weight-semibold);
+    line-height: var(--leading-title);
     text-align: left;
   }
   .modal-backdrop > .modal > .action-row:last-child {

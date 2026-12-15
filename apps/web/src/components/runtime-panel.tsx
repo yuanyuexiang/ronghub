@@ -323,8 +323,8 @@ export function SingleRuntimePanel() {
                       "窗口内开始 / 结束（北京）",
                       "窗口内秒数",
                       "源更新时间（北京）",
-                    ].map((label) => (
-                      <th key={label}>{label}</th>
+                    ].map((label, index) => (
+                      <th key={label} className={index === 4 ? "numeric-cell" : undefined}>{label}</th>
                     ))}
                   </tr>
                 </thead>
@@ -342,16 +342,16 @@ export function SingleRuntimePanel() {
                         {labels[item.dimension]}
                         <span>{labels[item.state]}</span>
                       </td>
-                      <td>
+                      <td className="cell-meta">
                         {stamp(item.started_at)}
                         <span>{stamp(item.ended_at)}</span>
                       </td>
-                      <td>
+                      <td className="cell-meta">
                         {stamp(item.clipped_start_at)}
                         <span>{stamp(item.clipped_end_at)}</span>
                       </td>
-                      <td>{number(item.observed_seconds)}</td>
-                      <td>{stamp(item.source_updated_at)}</td>
+                      <td className="numeric-cell">{number(item.observed_seconds)}</td>
+                      <td className="cell-meta">{stamp(item.source_updated_at)}</td>
                     </tr>
                   ))}
                 </tbody>

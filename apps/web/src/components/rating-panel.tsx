@@ -1073,11 +1073,11 @@ export function RatingPanel({
                 {apps.map((a) =>
                   role !== "operator" ? (
                     <tr key={a.id}>
-                      <td className="nowrap">RATE-{a.id}</td>
+                      <td className="nowrap cell-meta">RATE-{a.id}</td>
                       <td className="mid record-list-key">{a.station_name}</td>
-                      <td className="nowrap">{a.station_code || "—"}</td>
+                      <td className="nowrap cell-meta">{a.station_code || "—"}</td>
                       <td className="mid">{a.operator_name}</td>
-                      <td>{submissionTime(a.last_submitted_at)}</td>
+                      <td className="cell-meta">{submissionTime(a.last_submitted_at)}</td>
                       <td className="nowrap">
                         <em
                           className={
@@ -1102,7 +1102,7 @@ export function RatingPanel({
                           <span className="muted">{stationStars(a.current_station_result)}</span>
                         )}
                       </td>
-                      <td className="nowrap">
+                      <td className="nowrap cell-meta">
                         {a.current_station_result?.valid_until || a.valid_until || "—"}
                       </td>
                       <td className="nowrap">
@@ -1139,10 +1139,10 @@ export function RatingPanel({
                     </tr>
                   ) : (
                   <tr key={a.id}>
-                    <td className="nowrap" title={kinds[a.kind]}>
+                    <td className="nowrap cell-meta" title={kinds[a.kind]}>
                       RATE-{a.id}
                     </td>
-                    <td className="mid">{a.station_name}</td>
+                    <td className="mid record-list-key">{a.station_name}</td>
                     <td className="nowrap">{stationTypes[a.station_type] ?? a.station_type}</td>
                     <td className="mid">{a.operator_name}</td>
                     <td className="nowrap">{a.district || "—"}</td>
@@ -1158,7 +1158,7 @@ export function RatingPanel({
                         <span className="muted">{stationStars(a.current_station_result)}</span>
                       )}
                     </td>
-                    <td>{submissionTime(a.last_submitted_at)}</td>
+                    <td className="cell-meta">{submissionTime(a.last_submitted_at)}</td>
                     <td className="nowrap">
                       <div className="row-links">
                         <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>

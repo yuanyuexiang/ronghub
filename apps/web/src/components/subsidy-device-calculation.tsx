@@ -266,7 +266,7 @@ export function SubsidyDeviceCalculation({
                         {equipmentTypes[row.source.equipment_type ?? "unknown"]}
                         <small>{row.source.power_kw ?? "未上报"} kW</small>
                       </td>
-                      <td>{row.source.production_date ?? "未上报"}</td>
+                      <td className="cell-meta">{row.source.production_date ?? "未上报"}</td>
                       <td className="numeric-cell">
                         {row.source.energy_kwh ?? "未上报"}
                       </td>

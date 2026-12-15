@@ -469,8 +469,8 @@ export function SubsidyAnnual({
                             onChange={() => add(addable)}
                           />
                         </th>
-                        {["场站编码", "场站名称", "终端数量", "总功率（kW）"].map((h) => (
-                          <th key={h}>{h}</th>
+                        {["场站编码", "场站名称", "终端数量", "总功率（kW）"].map((h, index) => (
+                          <th key={h} className={index >= 2 ? "numeric-cell" : undefined}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -497,7 +497,7 @@ export function SubsidyAnnual({
                                 onChange={() => add([station])}
                               />
                             </td>
-                            <td>{station.external_id}</td>
+                            <td className="cell-meta">{station.external_id}</td>
                             <td>
                               {station.name}
                               {station.unavailable_reason && (
@@ -506,8 +506,8 @@ export function SubsidyAnnual({
                                 </small>
                               )}
                             </td>
-                            <td>{station.connector_count}</td>
-                            <td>{station.equipment_power_kw ?? "未知"}</td>
+                            <td className="numeric-cell">{station.connector_count}</td>
+                            <td className="numeric-cell">{station.equipment_power_kw ?? "未知"}</td>
                           </tr>
                         );
                       })}

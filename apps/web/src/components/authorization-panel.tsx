@@ -613,7 +613,7 @@ export function AuthorizationPanel({
                       {p.name}
                     </td>
                     <td className="nowrap">{roleNames[p.base_role]}</td>
-                    <td>{p.modified_at ? clock.format(new Date(p.modified_at)) : "—"}</td>
+                    <td className="cell-meta">{p.modified_at ? clock.format(new Date(p.modified_at)) : "—"}</td>
                     <td>{p.modified_by ?? "—"}</td>
                     <td className="role-list-actions">
                       <div className="row-links">
@@ -1131,7 +1131,7 @@ export function AuthorizationPanel({
                       <td>—</td>
                       <td className="mid">—</td>
                       <td className="nowrap">{a.phone_masked}</td>
-                      <td>{clock.format(new Date(a.created_at))}</td>
+                      <td className="cell-meta">{clock.format(new Date(a.created_at))}</td>
                       <td>—</td>
                       <td className="nowrap">
                         <em className="amber">待审核</em>
@@ -1172,7 +1172,7 @@ export function AuthorizationPanel({
                             `企业 #${u.operator_id}`)}
                       </td>
                       <td className="nowrap">{u.masked_phone || "—"}</td>
-                      <td>{u.modified_at ? clock.format(new Date(u.modified_at)) : "—"}</td>
+                      <td className="cell-meta">{u.modified_at ? clock.format(new Date(u.modified_at)) : "—"}</td>
                       <td>{u.modified_by ?? "—"}</td>
                       <td className="nowrap">{reviewStates[u.review_state]}</td>
                       <td className="account-access-state">

@@ -313,7 +313,7 @@ export function RegulatorPushPanel({ csrf, onRecords }: { csrf: string; onRecord
             <thead><tr>{["运营商", "推送方编号", "接入状态", "最近处理成功", "操作"].map((text) => <th key={text}>{text}</th>)}</tr></thead>
             <tbody>{items.map((item) => (
               <tr key={item.operator_id}>
-                <td>{item.operator_name}</td><td>{item.sender_id}</td><td>{pushStates[item.status]}{item.change && " · 变更" + pushStates[item.change.status]}</td><td>{pushTime(item.last_received_at)}</td>
+                <td>{item.operator_name}</td><td>{item.sender_id}</td><td>{pushStates[item.status]}{item.change && " · 变更" + pushStates[item.change.status]}</td><td className="cell-meta">{pushTime(item.last_received_at)}</td>
                 <td><RowLink onClick={() => { setSelected(item.operator_id); setNotice(""); }}>查看</RowLink></td>
               </tr>
             ))}</tbody>

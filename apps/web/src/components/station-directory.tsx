@@ -570,7 +570,7 @@ export function StationDirectory({
                       : businessStates[row.status] || row.status}
                   </em>
                 </td>
-                <td>
+                <td className="nowrap cell-meta">
                   {row.source_first_connected_at
                     ? clock(row.source_first_connected_at)
                     : "—"}

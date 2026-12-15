@@ -18,7 +18,7 @@
     color: var(--color-primary-700);
   }
 
-  /* 5.9 KPI tiles: 13px ink label above a 26px tabular value. */
+  /* 5.9 KPI tiles: 13px ink label above a tabular value. */
   .regulator-overview .overview-tiles article span {
     color: var(--color-ink-600);
     font-size: var(--text-dense);
@@ -260,6 +260,7 @@
     color: var(--color-ink-500);
     font-size: var(--text-dense);
     font-weight: var(--weight-regular);
+    line-height: var(--leading-dense);
   }
   :where(.prototype-workspace, .modal)
     :is(.station-facts, .review-facts, .reply-facts, .account-review-facts, .record-summary-grid)
@@ -267,6 +268,7 @@
     color: var(--color-ink-900);
     font-size: var(--text-body);
     font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
     overflow-wrap: anywhere;
   }
 }

@@ -410,8 +410,13 @@ export function SubsidyStatistics() {
                         ? ["系数后初算 ¥", "人工差额 ¥", "调整后金额 ¥"]
                         : []),
                       ...(canDrill ? ["操作"] : []),
-                    ].map((label) => (
-                      <th key={label}>{label}</th>
+                    ].map((label, index) => (
+                      <th
+                        key={label}
+                        className={index >= (device ? 4 : 2) && label !== "操作" ? "numeric-cell" : undefined}
+                      >
+                        {label}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -420,9 +425,9 @@ export function SubsidyStatistics() {
                     <tr
                       key={`${row.operator_id}-${row.station_id}-${row.equipment_id}-${row.day}-${index}`}
                     >
-                      <td>{row.operator_name}</td>
+                      <td className="record-list-key">{row.operator_name}</td>
                       {byOperator ? (
-                        <td>{row.credit_code || "未留存"}</td>
+                        <td className="cell-meta">{row.credit_code || "未留存"}</td>
                       ) : (
                         <td>
                           {row.station_name || "未留存"}
@@ -441,19 +446,19 @@ export function SubsidyStatistics() {
                               {row.equipment_name || "来源名称未留存"}
                             </small>
                           </td>
-                          <td>{row.day || "所选完整周期"}</td>
+                          <td className="cell-meta">{row.day || "所选完整周期"}</td>
                         </>
                       )}
-                      <td>
+                      <td className="numeric-cell">
                         {row.claim_count} / {device ? row.device_rows : "—"}
                       </td>
-                      <td>{row.eligible_kwh}</td>
-                      <td>{row.base_amount}</td>
+                      <td className="numeric-cell">{row.eligible_kwh}</td>
+                      <td className="numeric-cell">{row.base_amount}</td>
                       {!device && (
                         <>
-                          <td>{row.initial_amount}</td>
-                          <td>{row.adjustment_amount}</td>
-                          <td>{row.adjusted_amount}</td>
+                          <td className="numeric-cell">{row.initial_amount}</td>
+                          <td className="numeric-cell">{row.adjustment_amount}</td>
+                          <td className="numeric-cell">{row.adjusted_amount}</td>
                         </>
                       )}
                       {canDrill && (

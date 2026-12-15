@@ -51,9 +51,9 @@
     min-width: 0;
     margin: 0;
     color: var(--color-ink-600);
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
     font-weight: var(--weight-medium);
-    line-height: var(--leading-dense);
+    line-height: var(--leading-body);
     text-align: start;
     white-space: normal;
   }
@@ -176,7 +176,9 @@
     min-height: var(--control-height-sm);
     margin: 0;
     padding: 0 var(--space-3);
-    line-height: var(--leading-dense);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-body);
     white-space: nowrap;
   }
   :where(.workspace main.content) .table-toolbar > .table-toolbar-note {
@@ -193,17 +195,25 @@
     padding: 14px var(--panel-content-inset, 20px);
     color: var(--civic-secondary, var(--color-ink-600));
     font-size: var(--text-dense);
-  }
-  :where(.workspace main.content) .pager .pager-total {
-    margin-inline-end: auto;
-    color: var(--color-ink-500);
-    font-size: var(--text-dense);
+    line-height: var(--leading-dense);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
   :where(.workspace main.content) .pager button {
     width: auto;
     margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  @media (min-width: 600px) {
+    :where(.workspace main.content) .pager :is(input, select) {
+      font-size: inherit;
+      font-variant-numeric: inherit;
+    }
+  }
+  :where(.workspace main.content) .pager .pager-total {
+    margin-inline-end: auto;
+    color: var(--color-ink-500);
+    white-space: nowrap;
   }
   :where(.workspace main.content) .pager select {
     width: auto;
@@ -293,18 +303,18 @@
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 2px 14px;
+    gap: 2px var(--row-action-gap, var(--space-3));
     white-space: nowrap;
   }
   :where(.workspace main.content) :is(td, div) .row-links > button.row-link.row-link {
     height: auto;
-    min-height: 0;
     padding: 2px 0;
     border: 0;
     background: none;
     box-shadow: none;
     color: var(--civic-primary, var(--color-primary-600));
     font-size: var(--text-dense);
+    line-height: var(--leading-dense);
     font-weight: var(--weight-medium);
   }
   :where(.workspace main.content) :is(td, div) .row-links > button.row-link.row-link:hover:not(:disabled) {
@@ -343,7 +353,9 @@
   }
   .confirm-dialog h3 {
     margin: 0;
-    font-size: var(--text-title-sm);
+    font-size: var(--text-title);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-title);
   }
   .confirm-dialog p {
     margin: 0;
@@ -354,13 +366,13 @@
     justify-content: flex-end;
   }
 
-  /* Tables built on the kit never scroll sideways on desktop: cells wrap instead. */
+  /* Allow long text to wrap before scrolling horizontally. */
   :where(.workspace main.content) table.fit-table {
     table-layout: auto;
     white-space: normal;
   }
   :where(.workspace main.content) table.fit-table :is(th, td) {
-    padding-inline: 12px;
+    padding-inline: var(--cell-inset, var(--space-3));
     white-space: normal;
   }
   :where(.workspace main.content) table.fit-table th {
@@ -377,6 +389,22 @@
     white-space: nowrap;
   }
 
+  /* Keep the full body size on short tables. Only compress wide grids. */
+  :where(.prototype-workspace) table:has(> thead > tr > :nth-child(9)) {
+    --cell-inset: var(--space-2);
+    --row-action-gap: 10px;
+
+    @media (max-width: 1410px) {
+      --cell-inset: 6px;
+      --row-action-gap: var(--space-2);
+    }
+    @media (max-width: 1330px) {
+      --cell-inset: var(--space-1);
+      --table-edge-inset: var(--space-2);
+      font-size: var(--text-dense);
+    }
+  }
+
   :where(.workspace main.content) .table-toolbar > a.primary {
     display: inline-flex;
     align-items: center;
@@ -384,8 +412,6 @@
     border-radius: var(--radius-sm);
     background: var(--civic-primary, var(--color-primary-600));
     color: var(--color-on-primary);
-    font-size: var(--text-dense);
-    font-weight: var(--weight-medium);
     text-decoration: none;
   }
   :where(.workspace main.content) .pager .pager-step {
@@ -963,7 +989,7 @@
   }
   .rating-station-field > label {
     color: var(--color-ink-600);
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
     font-weight: var(--weight-medium);
     line-height: var(--leading-dense);
   }
@@ -1538,7 +1564,7 @@
     padding: 10px 16px;
     border-bottom: 1px solid var(--color-border);
     background: var(--color-canvas);
-    font-size: var(--text-body);
+    font-size: var(--text-title-sm);
   }
   :where(.workspace main.content) .review-block > p {
     margin: 0;
@@ -1781,7 +1807,7 @@
     padding: 10px 16px;
     border-radius: var(--radius-sm);
     background: var(--color-canvas);
-    font-size: var(--text-body);
+    font-size: var(--text-title-sm);
   }
   :where(.workspace main.content) .task-form .task-form-grid {
     display: grid;
@@ -4089,10 +4115,10 @@
     display: inline-block;
     padding: 2px 8px;
     border-radius: var(--radius-xs);
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
     font-style: normal;
     font-weight: var(--weight-medium);
-    line-height: 18px;
+    line-height: var(--leading-dense);
     white-space: nowrap;
   }
   .station-detail-workspace :is(.station-detail-tags em, .terminal-state).green {
@@ -4139,7 +4165,7 @@
     border-bottom: 1px solid var(--color-border);
     background: var(--color-canvas);
     color: var(--color-ink-700);
-    font-size: var(--text-body);
+    font-size: var(--text-title-sm);
   }
   .station-detail-workspace .station-info-block > .station-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4178,7 +4204,7 @@
   }
   .station-detail-workspace .device-overview-card h3 {
     margin: 0 0 10px;
-    font-size: var(--text-body);
+    font-size: var(--text-title-sm);
   }
   .station-detail-workspace .device-overview-card p {
     margin: 8px 0 0;
@@ -4317,7 +4343,7 @@
     gap: 16px;
     align-items: start;
     margin: 0;
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
   }
   :where(.workspace main.content) .annual-fields > label > span:first-child {
     padding-top: 8px;
@@ -4400,7 +4426,7 @@
     gap: 6px;
     margin: 0;
     color: var(--color-ink-600);
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
   }
   :where(.workspace main.content) .annual-query .action-row {
     margin: 0;
@@ -4492,7 +4518,7 @@
   }
   :where(.workspace main.content) .combined-kpi strong {
     color: var(--color-primary-600);
-    font-size: var(--text-page);
+    font-size: var(--text-kpi);
     font-weight: var(--weight-semibold);
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
@@ -4509,7 +4535,7 @@
   }
   :where(.workspace main.content) .combined-kpi > span {
     color: var(--color-ink-500);
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
   }
   :where(.workspace main.content) .combined-report > .combined-dimensions.tab-strip {
     margin: 12px 0 0;
@@ -4726,7 +4752,7 @@
   :where(.workspace main.content) .rating-progress-edit-body > label {
     display: grid;
     gap: 6px;
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
   }
   :where(.workspace main.content) .rating-progress-edit-body textarea {
     min-height: 80px;
@@ -4809,8 +4835,11 @@
     & > table :is(th, td) {
       vertical-align: middle;
     }
-    &:where(:not(.station-ranking > .table-wrap)) > table :is(th, td):is(:first-child, :last-child) {
-      padding-inline: var(--space-3);
+    &:where(:not(.station-ranking > .table-wrap)) > table :is(th, td):first-child {
+      padding-inline-start: var(--table-edge-inset, var(--space-3));
+    }
+    &:where(:not(.station-ranking > .table-wrap)) > table :is(th, td):last-child {
+      padding-inline-end: var(--table-edge-inset, var(--space-3));
     }
     & > table .record-list-key {
       font-weight: var(--weight-semibold);
@@ -4863,16 +4892,12 @@
       margin-inline: var(--panel-content-inset, 24px);
     }
     & > :is(.table-wrap, .table-scroll, .record-table-frame) .row-links {
-      gap: var(--space-3);
+      gap: var(--space-1) var(--row-action-gap, var(--space-3));
     }
   }
 
   .table-list-end {
     margin-block-end: var(--panel-content-inset);
-  }
-  .compact-list-table :is(th, td),
-  .record-list > :is(.table-wrap, .table-scroll, .record-table-frame) > table :is(th, td) {
-    padding-block: var(--space-2);
   }
   table.fit-table.role-list-table {
     min-width: 36rem;

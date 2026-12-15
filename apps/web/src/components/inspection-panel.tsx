@@ -597,7 +597,7 @@ export function InspectionPanel({
                     </td>
                     <td className="mid">{t.station_name}</td>
                     {role === "regulator" && <td className="mid">{t.operator_name}</td>}
-                    <td>{stamp(t.created_at)}</td>
+                    <td className="cell-meta">{stamp(t.created_at)}</td>
                     <td className="nowrap">
                       <em className={t.last_reported_performed_at ? "green" : "amber"}>
                         {t.last_reported_performed_at

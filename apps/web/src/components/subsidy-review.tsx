@@ -560,7 +560,7 @@ export function SubsidyReview({
                       <td className="record-list-key">{item.name || "—"}</td>
                       <td>{deviceTypes[item.equipment_type] ?? item.equipment_type}</td>
                       <td className="numeric-cell">{item.power_kw ?? "—"}</td>
-                      <td>{item.production_date ?? "—"}</td>
+                      <td className="cell-meta">{item.production_date ?? "—"}</td>
                       <td className="numeric-cell">{item.kwh}</td>
                       <td className="numeric-cell">{item.fault_pct == null ? "—" : `${item.fault_pct}%`}</td>
                       <td className="numeric-cell">{item.offline_pct == null ? "—" : `${item.offline_pct}%`}</td>

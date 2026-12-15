@@ -791,11 +791,11 @@ export function SubsidyPanel({
                         />
                       </td>
                     )}
-                    <td className="nowrap">SUB-{c.id}</td>
+                    <td className="nowrap cell-meta">SUB-{c.id}</td>
                     {isOperator ? (
                       <td>{c.application_year ?? "—"}</td>
                     ) : (
-                      <td className="nowrap">
+                      <td className="nowrap cell-meta">
                         {c.start_date}
                         <br />至 {c.end_date}
                       </td>
@@ -831,7 +831,7 @@ export function SubsidyPanel({
                         </td>
                       </>
                     )}
-                    <td className={isOperator ? "nowrap" : undefined}>{submissionTime(c.last_submitted_at)}</td>
+                    <td className={isOperator ? "nowrap cell-meta" : "cell-meta"}>{submissionTime(c.last_submitted_at)}</td>
                     <td className="nowrap">
                       <div className="row-links">
                         <RowLink disabled={busy} onClick={() => open(c.id)}>
@@ -913,18 +913,18 @@ export function SubsidyPanel({
                         <thead>
                           <tr>
                             <th>日期</th>
-                            <th>电量（度）</th>
-                            <th>单价（元/度）</th>
-                            <th>金额（元）</th>
+                            <th className="numeric-cell">电量（度）</th>
+                            <th className="numeric-cell">单价（元/度）</th>
+                            <th className="numeric-cell">金额（元）</th>
                           </tr>
                         </thead>
                         <tbody>
                           {detail.snapshot.details.map((d) => (
                             <tr key={d.energy_id}>
-                              <td>{d.day}</td>
-                              <td>{d.kwh}</td>
-                              <td>{d.rate}</td>
-                              <td>{d.amount}</td>
+                              <td className="cell-meta">{d.day}</td>
+                              <td className="numeric-cell">{d.kwh}</td>
+                              <td className="numeric-cell">{d.rate}</td>
+                              <td className="numeric-cell">{d.amount}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1045,18 +1045,18 @@ export function SubsidyPanel({
                         <thead>
                           <tr>
                             <th>日期</th>
-                            <th>电量（度）</th>
-                            <th>单价（元/度）</th>
-                            <th>金额（元）</th>
+                            <th className="numeric-cell">电量（度）</th>
+                            <th className="numeric-cell">单价（元/度）</th>
+                            <th className="numeric-cell">金额（元）</th>
                           </tr>
                         </thead>
                         <tbody>
                           {detail.snapshot.details.map((d) => (
                             <tr key={d.energy_id}>
-                              <td>{d.day}</td>
-                              <td>{d.kwh}</td>
-                              <td>{d.rate}</td>
-                              <td>{d.amount}</td>
+                              <td className="cell-meta">{d.day}</td>
+                              <td className="numeric-cell">{d.kwh}</td>
+                              <td className="numeric-cell">{d.rate}</td>
+                              <td className="numeric-cell">{d.amount}</td>
                             </tr>
                           ))}
                         </tbody>

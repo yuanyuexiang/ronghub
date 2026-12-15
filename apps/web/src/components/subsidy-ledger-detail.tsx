@@ -272,7 +272,7 @@ export function SubsidyLedgerDetail({
                         {orders.items.map((order, index) => (
                           <tr key={order.id}>
                             <td>{(orders.page - 1) * orders.page_size + index + 1}</td>
-                            <td>
+                            <td className="cell-meta">
                               {order.external_id}
                               <small>
                                 {order.source} · {order.is_demo ? "演示" : "源报"} ·{" "}

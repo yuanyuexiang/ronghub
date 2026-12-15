@@ -175,13 +175,13 @@ export function OperatorNotices({
                   {result.items.map((row) => (
                     <tr key={row.article_id}>
                       <td className="wide">{row.title}</td>
-                      <td>{clock.format(new Date(row.pushed_at))}</td>
+                      <td className="cell-meta">{clock.format(new Date(row.pushed_at))}</td>
                       <td className="nowrap">
                         <em className={row.reply_count ? "green" : "amber"}>
                           {row.reply_count ? "已回复" : "未回复"}
                         </em>
                       </td>
-                      <td>{row.latest_reply_at ? clock.format(new Date(row.latest_reply_at)) : "—"}</td>
+                      <td className="cell-meta">{row.latest_reply_at ? clock.format(new Date(row.latest_reply_at)) : "—"}</td>
                       <td className="nowrap">
                         <div className="row-links">
                           <RowLink disabled={busy} onClick={() => onOpen(row.article_id)}>

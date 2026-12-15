@@ -18,12 +18,12 @@
   }
   body.refined-workspace .prototype-workspace .brand small {
     color: var(--color-on-dark-muted);
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
     margin-top: 3px;
   }
   body.refined-workspace .prototype-workspace .role-label {
     padding: 20px 8px 10px;
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
     color: var(--color-on-dark-muted);
     font-weight: var(--weight-regular);
     letter-spacing: 1px;
@@ -42,13 +42,7 @@
     input {
     background: transparent;
     color: var(--color-on-primary);
-    font-size: var(--text-caption);
-  }
-  body.refined-workspace
-    .prototype-workspace
-    .navigation-search
-    input::placeholder {
-    color: var(--color-on-dark-muted);
+    font-size: var(--text-dense);
   }
   body.refined-workspace .prototype-workspace .module-navigation {
     padding: 0 12px 16px;
@@ -60,8 +54,10 @@
     color: var(--color-on-dark);
     min-height: 45px;
     padding: 11px 14px;
-    font-size: var(--text-dense);
+    font-size: var(--text-nav);
     font-weight: var(--weight-medium);
+    line-height: var(--leading-body);
+    letter-spacing: 0.25px;
     border-radius: var(--radius-sm);
     gap: 13px;
   }
@@ -89,6 +85,7 @@
   body.refined-workspace .prototype-workspace .navigation-top-link.selected {
     background: var(--color-primary-600);
     color: var(--color-on-primary);
+    font-weight: var(--weight-semibold);
     box-shadow: var(--shadow-2);
   }
   body.refined-workspace .prototype-workspace .navigation-flyout {
@@ -103,12 +100,14 @@
     .navigation-flyout
     .navigation-leaf {
     color: var(--color-ink-600);
-    font-size: var(--text-dense);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
   }
   body.refined-workspace
     .prototype-workspace
     .navigation-flyout
     .navigation-leaf.selected {
+    font-weight: var(--weight-semibold);
     background: var(--color-primary-50);
     color: var(--color-info-fg);
   }
@@ -116,7 +115,7 @@
     background: var(--color-navy-900);
     color: var(--color-on-dark-muted);
     border-top: 1px solid #ffffff0c;
-    font-size: var(--text-caption);
+    font-size: var(--text-dense);
     padding: 20px;
   }
   body.refined-workspace .prototype-workspace .workspace > header {
@@ -423,9 +422,6 @@
     font-size: var(--text-caption);
     line-height: 1.8;
     color: var(--color-ink-500);
-  }
-  body.refined-workspace .prototype-workspace table {
-    font-size: var(--text-dense);
   }
   body.refined-workspace .prototype-workspace table th {
     background: var(--color-surface-subtle);

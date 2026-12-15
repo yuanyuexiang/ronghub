@@ -331,7 +331,7 @@ export function RatingStandardWorkbench({
                         <td>
                           {labels[row.status]} · V{row.version}
                         </td>
-                        <td>{submissionTime(row.updated_at)}</td>
+                        <td className="cell-meta">{submissionTime(row.updated_at)}</td>
                         <td>
                           <button
                             className="outline"

@@ -79,6 +79,7 @@
     --text-caption: 12px;
     --text-dense: 13px;
     --text-body: 14px;
+    --text-nav: 15px;
     --text-title-sm: 16px;
     --text-title: 18px;
     --text-page: 22px;
@@ -87,6 +88,7 @@
     --leading-caption: 18px;
     --leading-dense: 20px;
     --leading-body: 22px;
+    --leading-title-sm: 24px;
     --leading-title: 1.4;
     --weight-regular: 400;
     --weight-medium: 500;
@@ -129,8 +131,14 @@
     --header-height: 56px;
     --control-height: 36px;
     --control-height-sm: 32px;
-    --row-height: 44px;
+    --table-header-height: 40px;
+    --row-height: 46px;
     --row-height-compact: 36px;
+  }
+
+  /* Portal and login headings keep their original size. */
+  .prototype-workspace {
+    --text-kpi: 28px;
   }
 
   @media (prefers-reduced-motion: reduce) {

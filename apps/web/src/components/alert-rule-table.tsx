@@ -775,7 +775,7 @@ export function AlertRuleTable({
                     </button>
                   </td>
                   <td>{rule.updated_by_name ?? rule.created_by_name ?? "—"}</td>
-                  <td>{stamp(rule.updated_at ?? rule.created_at)}</td>
+                  <td className="cell-meta">{stamp(rule.updated_at ?? rule.created_at)}</td>
                   <td>
                     <span className="row-links">
                       <RowLink

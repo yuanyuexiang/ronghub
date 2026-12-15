@@ -257,7 +257,7 @@ export function MonitoringWorkspace() {
                     </small>
                   </td>
                   <td className="nowrap">{stateLabel[row.state] ?? row.state}</td>
-                  <td className="nowrap">{stamp(row.synced_at)}</td>
+                  <td className="nowrap cell-meta">{stamp(row.synced_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -402,7 +402,7 @@ export function DailyEnergyWorkspace() {
             <tbody>
               {data?.items.map((row) => (
                 <tr key={row.day + row.source}>
-                  <td>{row.day}</td>
+                  <td className="cell-meta">{row.day}</td>
                   <td className="numeric-cell">{trimDecimal(row.kwh) ?? "—"}</td>
                   <td className="numeric-cell">{row.subsidy_amount ?? "—"}</td>
                 </tr>

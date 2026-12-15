@@ -1,5 +1,4 @@
 import {
-  expandQuery,
   navigateWorkspace,
   pagerTotal,
   test,
@@ -79,8 +78,10 @@ test("station summary and directory remain distinct, export applied filters, and
     ).toHaveCount(0);
     const tableFrame = directory.getByRole("region", { name: "场站记录", exact: true });
     await expect(tableFrame).toHaveCSS("border-top-left-radius", "8px");
-    await expect(directory.getByRole("button", { name: "更多筛选", exact: true })).toBeVisible();
-    await expandQuery(page);
+    // The fixture starts with advanced filters open. Wait for the saved preference.
+    await expect(
+      directory.getByRole("button", { name: "更多筛选", exact: true, expanded: true }),
+    ).toBeVisible();
     const source = await (
       await page.request.get(`/api/v1/stations/${value.station_id}`)
     ).json();
@@ -101,6 +102,15 @@ test("station summary and directory remain distinct, export applied filters, and
       new URL((await response).url()).searchParams.get("operator_id"),
     ).toBe(String(source.operator_id));
     await expect(pagerTotal(directory.getByRole("navigation", { name: "分页" }), 1)).toBeVisible();
+    const header = tableFrame.getByRole("columnheader").first();
+    const row = tableFrame.locator("tbody tr").first();
+    await expect(row).toContainText(value.name);
+    await expect(header).toHaveCSS("font-size", "14px");
+    await expect(header).toHaveCSS("font-weight", "600");
+    await expect(row.getByRole("cell").first()).toHaveCSS("font-size", "14px");
+    await expect(row.locator(".cell-meta").first()).toHaveCSS("font-size", "13px");
+    expect((await header.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(46);
     await page.screenshot({
       path: "../../.backups/prototype-batch2-directory-current.png",
       fullPage: true,
@@ -156,7 +166,7 @@ test("station summary and directory remain distinct, export applied filters, and
     await mobileNavigation.click();
     await expect(sidebar).toBeVisible();
     await mobileNavigation.click();
-    await detail.getByRole("button", { name: "基本信息", exact: true }).focus();
+    await expect(sidebar).toBeHidden();
     expect(
       await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true);
@@ -167,7 +177,8 @@ test("station summary and directory remain distinct, export applied filters, and
       path: "../../.backups/prototype-batch2-detail-390.png",
       fullPage: true,
     });
-    await page.keyboard.press("Escape");
+    // Closing the mobile drawer restores focus to its toggle on the next frame.
+    await detail.getByRole("button", { name: "基本信息", exact: true }).press("Escape");
     await expect(detail).toHaveCount(0);
     await expect(page.getByLabel("搜索场站", { exact: true })).toHaveValue(
       "尚未应用的场站筛选",
@@ -385,7 +396,7 @@ test("association directory applies access, rating and pagination as independent
       page.getByRole("columnheader", { name: column, exact: true }),
     ).toBeVisible();
   }
-  await expandQuery(page);
+  await expect(page.getByLabel("星级评级筛选")).toBeVisible();
   await expect(
     page.getByLabel("接入状态筛选").locator('option[value="rejected"]'),
   ).toBeDisabled();

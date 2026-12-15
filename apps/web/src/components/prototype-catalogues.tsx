@@ -329,7 +329,7 @@ export function RatingIndicatorCatalogue({
                                 {dimensions[indicator.field_name ?? ""] ?? "—"}
                               </td>
                               <td>{indicatorStatus(indicator)}</td>
-                              <td>{indicator.effective_from ?? "未留存"}</td>
+                              <td className="cell-meta">{indicator.effective_from ?? "未留存"}</td>
                               <td>
                                 <div className="row-links">
                                   <RowLink

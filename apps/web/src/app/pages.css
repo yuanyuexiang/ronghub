@@ -5,6 +5,12 @@
  * Keep each block scoped to one page or record view.
  */
 @layer pages {
+  /* The three text columns share the space left by status, time and actions. */
+  .station-directory table.fit-table :is(td.mid, td.wide) {
+    min-width: 7em;
+    overflow-wrap: anywhere;
+  }
+
   .rating-standard-config {
     --standard-inset: var(--panel-content-inset, 24px);
   }
@@ -273,7 +279,7 @@
   .rating-evidence-section > h3,
   .rating-evidence-side > .materials > h3 {
     margin: 0 0 var(--space-3);
-    font-size: var(--text-body);
+    font-size: var(--text-title-sm);
   }
   .rating-evidence-section > p {
     margin: 0 0 var(--space-2);

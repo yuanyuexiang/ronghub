@@ -1043,7 +1043,7 @@ export function ApplicationPanel({
               <tbody>
                 {operatorIntake && rows.map((a) => (
                   <tr key={a.id}>
-                    <td>APP-{a.id}</td>
+                    <td className="cell-meta">APP-{a.id}</td>
                     <td className="mid record-list-key">{a.station_name}</td>
                     <td>{kinds[a.kind]}</td>
                     <td className="mid">{a.operator_name}</td>
@@ -1058,7 +1058,7 @@ export function ApplicationPanel({
                         {operatorStatuses[a.status]}
                       </em>
                     </td>
-                    <td>{submissionLabel(a.last_submitted_at)}</td>
+                    <td className="cell-meta">{submissionLabel(a.last_submitted_at)}</td>
                     <td className="nowrap">
                       <div className="row-links">
                         <RowLink
@@ -1148,7 +1148,7 @@ export function ApplicationPanel({
                 ))}
                 {!operatorIntake && rows.map((a) => (
                   <tr key={a.id}>
-                    <td>APP-{a.id}</td>
+                    <td className="cell-meta">APP-{a.id}</td>
                     <td>
                       <strong className="record-list-key">{a.station_name}</strong>
                       {role !== "operator" && (
@@ -1181,7 +1181,7 @@ export function ApplicationPanel({
                         ? `已上传 ${a.active_material_count} 份`
                         : "未上传"}
                     </td>
-                    <td>{submissionLabel(a.last_submitted_at)}</td>
+                    <td className="cell-meta">{submissionLabel(a.last_submitted_at)}</td>
                     <td>
                       <div className="record-row-actions row-links">
                         {role === "operator" &&

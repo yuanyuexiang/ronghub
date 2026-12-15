@@ -81,8 +81,8 @@ export function TimeSlotResults({
                       "已知槽位",
                       "明确未知",
                       multi ? "未返回（本流）" : "未返回",
-                    ].map((label) => (
-                      <th key={label}>{label}</th>
+                    ].map((label, index) => (
+                      <th key={label} className={index > 0 ? "numeric-cell" : undefined}>{label}</th>
                     ))}
                   </tr>
                 </thead>
@@ -90,20 +90,20 @@ export function TimeSlotResults({
                   {stream.slots.map((point) => (
                     <tr key={point.hour}>
                       <td>{point.label}</td>
-                      <td>{point.selected_slots}</td>
-                      <td>
+                      <td className="numeric-cell">{point.selected_slots}</td>
+                      <td className="numeric-cell">
                         {point.observed_order_starts}
                         <span>已完成{point.completed_order_starts}</span>
                       </td>
-                      <td>
+                      <td className="numeric-cell">
                         {point.order_start_share_pct === null
                           ? "暂无占比"
                           : `${point.order_start_share_pct}%`}
                       </td>
-                      <td>{point.kwh ?? "暂无计量数据"}</td>
-                      <td>{point.known_meter_slots}</td>
-                      <td>{point.unknown_meter_slots}</td>
-                      <td>{point.unreported_meter_slots}</td>
+                      <td className="numeric-cell">{point.kwh ?? "暂无计量数据"}</td>
+                      <td className="numeric-cell">{point.known_meter_slots}</td>
+                      <td className="numeric-cell">{point.unknown_meter_slots}</td>
+                      <td className="numeric-cell">{point.unreported_meter_slots}</td>
                     </tr>
                   ))}
                 </tbody>
