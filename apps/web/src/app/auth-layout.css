@@ -239,6 +239,11 @@
       display: none;
     }
 
+    .auth-layout .platform-logo {
+      width: 44px;
+      height: 44px;
+    }
+
     .auth-layout .auth-brand small {
       display: none;
     }

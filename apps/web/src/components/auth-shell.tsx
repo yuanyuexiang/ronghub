@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Zap } from "lucide-react";
 import type { ReactNode } from "react";
+import { PlatformLogo } from "./platform-logo";
 
 export function AuthIntro({
   entry,
@@ -17,9 +17,7 @@ export function AuthIntro({
   return (
     <section className="intro" aria-label={`${brand}介绍`}>
       <Link className="brand auth-brand" href="/portal">
-        <span className="auth-brand-mark" aria-hidden="true">
-          <Zap />
-        </span>
+        <PlatformLogo size={64} />
         <span>
           {brand}
           <small>{subtitle}</small>

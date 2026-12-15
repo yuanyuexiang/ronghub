@@ -8,9 +8,9 @@ import {
   Download,
   FileText,
   Search,
-  Zap,
 } from "lucide-react";
 import { publicApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { PlatformLogo } from "./platform-logo";
 import { RichContent } from "./rich-document";
 const kinds = {
   announcement: "监管公告",
@@ -181,9 +181,7 @@ export function PublicPortal() {
       <header className="portal-header">
         <div className="portal-container">
           <Link className="portal-brand" href="/portal">
-            <span>
-              <Zap size={25} />
-            </span>
+            <PlatformLogo size={56} />
             <div>
               <strong>{info?.site_name ?? "福州市充电监管平台"}</strong>
               <small>新能源汽车充电基础设施公共服务</small>

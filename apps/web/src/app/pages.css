@@ -597,19 +597,6 @@
     letter-spacing: 1px;
     text-decoration: none;
   }
-  .intro .auth-brand-mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-md);
-    background: var(--color-primary-600);
-  }
-  .intro .auth-brand-mark svg {
-    width: 20px;
-    height: 20px;
-  }
   .intro .auth-brand > span:last-child {
     display: grid;
     gap: 2px;

@@ -20,6 +20,13 @@
     align-items: center;
     gap: 9px;
   }
+  .platform-logo {
+    display: block;
+    flex: none;
+    padding: 2px;
+    border-radius: 50%;
+    background: var(--color-surface);
+  }
   .eyebrow {
     letter-spacing: 2px;
     font-size: var(--text-caption);
@@ -4014,16 +4021,6 @@
     align-items: center;
     gap: 12px;
     color: var(--color-navy-800);
-  }
-  .portal-brand > span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    background: var(--color-primary-700);
-    color: white;
-    border-radius: var(--radius-lg);
   }
   .portal-brand strong {
     display: block;

@@ -16,6 +16,7 @@ import {
 import { useWorkspaceRoute } from "../components/use-workspace-route";
 import { useWorkspaceSidebar } from "../components/use-workspace-sidebar";
 import { AuthIntro } from "../components/auth-shell";
+import { PlatformLogo } from "../components/platform-logo";
 import { DuplicateTitleMarker } from "../components/ui/duplicate-title";
 import { InboxBell, type InboxItem } from "../components/inbox-bell";
 import { BusinessViewProvider } from "../components/business-view-context";
@@ -72,7 +73,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
-  Zap,
 } from "lucide-react";
 type Me = ApiSchemas["CurrentUser"];
 type Summary = ApiSchemas["DashboardSummary"];
@@ -658,7 +658,7 @@ export default function Home() {
             aria-label="功能导航"
           >
             <div className="brand">
-              <Zap />
+              <PlatformLogo size={48} />
               <div>
                 充电监管平台<small>福州市 · {roles[me.role]}</small>
               </div>
