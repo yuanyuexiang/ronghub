@@ -3,12 +3,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.authorization import authorize_business_write, require
-from app.charging_interfaces import own_inventory_binding, service_origin, sync_config
+from app.charging_interfaces import candidate, own_inventory_binding, service_origin, sync_config
 from app.config import settings
 from app.contracts import OperatorList
 from app.customer_charging import ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import Audit, ChargingInterface, Operator, SyncTask
+from app.models import Audit, ChargingInterface, ChargingPullHistory, Operator, SyncTask
 from app.operational_contracts import SyncAccepted, SyncTaskItem, SyncTaskList
 from app.reporting import SnapshotDB
 from app.scopes import require_global
@@ -45,6 +45,7 @@ class SyncOperatorChoices(OperatorList):
 class OwnStationSync(BaseModel):
     available: bool
     task: SyncTaskItem | None = None
+    unavailable_reason: str | None = None
 
 
 def task_item(task: SyncTask) -> SyncTaskItem:
@@ -94,12 +95,33 @@ def own_operator_id(db, user) -> int:
     return user.operator_id
 
 
+def pull_unavailable_reason(db, operator_id: int) -> str:
+    """Explain a missing binding without exposing credentials or another operator's settings."""
+    row = db.get(ChargingInterface, operator_id)
+    if not row:
+        if db.get(ChargingPullHistory, operator_id):
+            return (
+                "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」"
+                "补齐 HTTPS 地址、四项凭据和对接人信息，提交审核。"
+            )
+        return "主动拉取尚未启用。请在「接口配置 → 主动拉取」填写接入资料并提交审核。"
+    if row.status == "paused":
+        return "主动拉取已暂停。请在「接口配置」查看暂停原因。"
+    if row.status == "rejected":
+        return "主动拉取申请已退回。请在「接口配置」查看原因，修改后重新提交。"
+    if row.status == "pending" and candidate(row):
+        return "主动拉取正在审核中，监管端校验通过并启用后即可同步。"
+    return "主动拉取配置不可用。请联系平台管理员核对拉取地址、凭据和授权区域。"
+
+
 @router.get("/api/v1/sync/tasks/me", response_model=OwnStationSync)
 def own_station_sync(user: SnapshotActor, db: SnapshotDB):
     operator_id = own_operator_id(db, user)
     binding = own_inventory_binding(db, operator_id)
     if binding is None:
-        return OwnStationSync(available=False)
+        return OwnStationSync(
+            available=False, unavailable_reason=pull_unavailable_reason(db, operator_id)
+        )
     source, _ = binding
     task = db.scalar(
         select(SyncTask)
@@ -121,7 +143,7 @@ def create_own_station_sync(body: SyncRequest, user: Actor, db: DB, request: Req
     db.get(Operator, operator_id, with_for_update=True)
     binding = own_inventory_binding(db, operator_id)
     if binding is None:
-        raise HTTPException(409, "本企业的电站拉取接口未启用")
+        raise HTTPException(409, pull_unavailable_reason(db, operator_id))
     source, version = binding
     task = enqueue_task(db, user, operator_id, source, body.request_key, version)
     result = task_item(task)

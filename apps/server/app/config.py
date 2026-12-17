@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -7,16 +7,37 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_LOGIN_THROTTLE_SECONDS = 900
 
 
-class ChargingIntegration(BaseModel):
+ChargingChannel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,29}$")]
+
+
+class ChargingEndpoint(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+    base_url: str
+    area_codes: dict[str, str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_areas(self):
+        if any(
+            not code.isascii()
+            or not code.isdecimal()
+            or not 6 <= len(code) <= 20
+            or not district.strip()
+            or district.strip() != district
+            or len(district) > 50
+            or any(ord(char) < 32 or ord(char) == 127 for char in district)
+            for code, district in self.area_codes.items()
+        ):
+            raise ValueError("Charging integration requires approved area-code mappings")
+        return self
+
+
+class ChargingIntegration(ChargingEndpoint):
     """One explicitly assigned operator for the customer-data pilot."""
 
-    model_config = ConfigDict(hide_input_in_errors=True)
-    channel: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,29}$")
-    base_url: str
+    channel: ChargingChannel
     client_operator_id: str = Field(pattern=r"^[A-Z0-9]{9}$")
     upstream_operator_id: str = Field(pattern=r"^[A-Z0-9]{9}$")
     local_operator_id: int = Field(gt=0)
-    area_codes: dict[str, str] = Field(min_length=1)
     operator_secret: SecretStr = Field(min_length=1)
     sig_secret: SecretStr = Field(min_length=1)
     data_secret: SecretStr
@@ -43,17 +64,6 @@ class ChargingIntegration(BaseModel):
         ):
             raise ValueError("Charging integration requires an HTTPS base URL")
         if any(
-            not code.isascii()
-            or not code.isdecimal()
-            or not 6 <= len(code) <= 20
-            or not district.strip()
-            or district.strip() != district
-            or len(district) > 50
-            or any(ord(char) < 32 or ord(char) == 127 for char in district)
-            for code, district in self.area_codes.items()
-        ):
-            raise ValueError("Charging integration requires approved area-code mappings")
-        if any(
             len(secret.get_secret_value().encode()) != 16
             for secret in (self.data_secret, self.data_iv)
         ):
@@ -63,11 +73,6 @@ class ChargingIntegration(BaseModel):
     @property
     def source(self) -> str:
         return f"customer-{self.channel}-{self.upstream_operator_id}"
-
-
-class ChargingEndpoint(BaseModel):
-    base_url: str
-    area_codes: dict[str, str]
 
 
 class Settings(BaseSettings):
@@ -83,7 +88,7 @@ class Settings(BaseSettings):
     allowed_origins: list[str] = ["http://127.0.0.1:3000", "http://localhost:3000"]
     charging_integration: ChargingIntegration | None = None
     charging_interface_key: SecretStr | None = None
-    charging_interface_endpoints: dict[str, ChargingEndpoint] | None = None
+    charging_interface_endpoints: dict[ChargingChannel, ChargingEndpoint] | None = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     def is_loopback_demo(self) -> bool:

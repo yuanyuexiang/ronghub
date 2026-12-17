@@ -103,6 +103,9 @@ class Stack:
             or origin.fragment
         ):
             raise ValueError("PUBLIC_ORIGIN must be an exact HTTP(S) origin")
+        compose_file = (
+            Path(compose_path).resolve() if compose_path else ROOT / "deploy/stack.compose.yml"
+        )
         self.command = [
             "docker",
             "compose",
@@ -111,9 +114,20 @@ class Stack:
             "-p",
             project,
             "-f",
-            str(Path(compose_path).resolve() if compose_path else ROOT / "deploy/stack.compose.yml"),
+            str(compose_file),
         ]
         self.environment = {**os.environ, **self.values}
+        self.cloud_pull_enabled = False
+        if compose_file == ROOT / "deploy/traefik.compose.yml":
+            # Only the private cloud file may opt the worker into outbound polling.
+            # Never inherit a local pilot binding that would bypass operator review.
+            self.environment["CHARGING_INTEGRATION"] = "null"
+            self.environment["CHARGING_INTERFACE_KEY"] = self.values.get("CHARGING_INTERFACE_KEY", "")
+            self.cloud_pull_enabled = self.values.get("CHARGING_INTERFACE_ENDPOINTS") not in (
+                None, "", "null", "{}"
+            )
+            if self.cloud_pull_enabled:
+                self.command.extend(["-f", str(ROOT / "deploy/charging-integration.compose.yml")])
 
     def run(self, *args, capture=False, **kwargs):
         return subprocess.run(

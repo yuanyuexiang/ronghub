@@ -15,6 +15,25 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from stack_ops import Stack
 
 
+def check_cloud_pull(stack):
+    """Validate private settings with the incoming API image before stopping any service."""
+    if not stack.cloud_pull_enabled:
+        return
+    try:
+        stack.tool(
+            "python",
+            "-c",
+            "from app.charging_interfaces import validate_cloud_pull; validate_cloud_pull()",
+            capture=True,
+        )
+    except subprocess.CalledProcessError:
+        raise SystemExit(
+            "Cloud pull preflight failed. Check CHARGING_INTERFACE_KEY, "
+            "CHARGING_INTERFACE_ENDPOINTS (unique HTTPS URLs and district mappings) "
+            "and the API image."
+        ) from None
+
+
 def main():
     os.chdir(ROOT)
     tag = sys.argv[1]
@@ -51,6 +70,7 @@ def main():
         stdout=subprocess.DEVNULL,
     )
     stack.run("pull")
+    check_cloud_pull(stack)
     current = ROOT / "deploy/.current_tag"
     previous = current.read_text().strip() if current.exists() else None
     if previous:

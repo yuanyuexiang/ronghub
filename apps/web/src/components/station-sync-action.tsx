@@ -103,7 +103,7 @@ export function StationSyncAction({
     (readError
       ? "暂时无法读取同步状态，请刷新后核对。"
       : state?.available === false
-        ? "主动拉取尚未启用，请在「接口配置」中查看接入状态。"
+        ? state.unavailable_reason || "主动拉取尚未启用，请在「接口配置」中查看接入状态。"
         : taskMessage(state?.task));
   const failed = error || readError || state?.task?.status === "failed";
   return (

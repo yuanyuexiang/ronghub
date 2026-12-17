@@ -3,11 +3,13 @@
 import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
 
 spec = importlib.util.spec_from_file_location(
     "stack_ops", Path(__file__).resolve().parents[3] / "scripts/stack_ops.py"
@@ -41,6 +43,53 @@ def test_configuration_is_private_and_excludes_dev_project(tmp_path):
     env.write_text(env.read_text().replace("ronghub-stack", "ronghub"))
     with pytest.raises(ValueError, match="namespace"):
         ops.Stack(env)
+
+
+@pytest.mark.skipif(not shutil.which("docker"), reason="requires Docker Compose config")
+@pytest.mark.parametrize("enabled", [False, True])
+def test_cloud_pull_requires_private_opt_in_and_only_worker_gets_egress(
+    tmp_path, monkeypatch, enabled
+):
+    env = tmp_path / "cloud.env"
+    values = ops.initialize(env, project="ronghub-cloud-test")
+    endpoints = json.dumps(
+        {
+            "sample": {
+                "base_url": "https://provider.example.test/api/",
+                "area_codes": {"350102": "鼓楼区"},
+            }
+        },
+        ensure_ascii=False,
+    )
+    values.update(
+        GHCR_OWNER="test",
+        IMAGE_TAG="local",
+        DOMAIN="cloud.example.test",
+        PUBLIC_ORIGIN="https://cloud.example.test",
+        CHARGING_INTERFACE_KEY=Fernet.generate_key().decode(),
+    )
+    # Neither an inherited local pilot nor a shell-only endpoint may activate cloud pulling.
+    monkeypatch.setenv("CHARGING_INTEGRATION", '{"channel":"local"}')
+    monkeypatch.setenv("CHARGING_INTERFACE_ENDPOINTS", endpoints)
+    if enabled:
+        values["CHARGING_INTERFACE_ENDPOINTS"] = endpoints
+    env.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+    stack = ops.Stack(env, ops.ROOT / "deploy/traefik.compose.yml")
+    assert stack.cloud_pull_enabled is enabled
+    config = json.loads(stack.run("config", "--format", "json", capture=True).stdout)
+    assert config["networks"]["backend"]["internal"]
+    for name, service in config["services"].items():
+        environment = service.get("environment", {})
+        assert ("charging_egress" in service["networks"]) == (enabled and name == "worker")
+        assert ("proxy" in service["networks"]) == (name == "edge")
+        if name in {"api", "worker"}:
+            assert environment["CHARGING_INTERFACE_KEY"] == values["CHARGING_INTERFACE_KEY"]
+            assert environment.get("CHARGING_INTEGRATION") in (None, "null")
+            assert environment.get("CHARGING_INTERFACE_ENDPOINTS") == (
+                endpoints if enabled else None
+            )
+        else:
+            assert not any(key.startswith("CHARGING_") for key in environment)
 
 
 @pytest.mark.parametrize(

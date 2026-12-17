@@ -1,12 +1,13 @@
 import secrets
 from contextlib import ExitStack
 
+import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import delete, select
 
-from app.charging_interfaces import candidate
+from app.charging_interfaces import candidate, validate_cloud_pull
 from app.config import ChargingEndpoint, settings
 from app.customer_charging import StationPull
 from app.db import SessionLocal
@@ -23,6 +24,29 @@ from app.models import (
     now,
 )
 from app.sync import claim, execute
+
+
+def test_cloud_pull_preflight_checks_key_and_unique_https_destinations(monkeypatch):
+    monkeypatch.setattr(settings, "allowed_origins", ["https://cloud.example.test"])
+    endpoint = ChargingEndpoint(
+        base_url="https://provider.example.test/api/", area_codes={"350102": "鼓楼区"}
+    )
+    monkeypatch.setattr(settings, "charging_interface_endpoints", {"test": endpoint})
+    monkeypatch.setattr(settings, "charging_interface_key", None)
+    with pytest.raises(ValueError):
+        validate_cloud_pull()
+    monkeypatch.setattr(
+        settings, "charging_interface_key", SecretStr(Fernet.generate_key().decode())
+    )
+    validate_cloud_pull()
+    duplicate = endpoint.model_copy(update={"base_url": endpoint.base_url.rstrip("/")})
+    monkeypatch.setitem(settings.charging_interface_endpoints, "other", duplicate)
+    with pytest.raises(ValueError):
+        validate_cloud_pull()
+    monkeypatch.delitem(settings.charging_interface_endpoints, "other")
+    monkeypatch.setattr(endpoint, "base_url", "http://provider.example.test/api")
+    with pytest.raises(ValueError):
+        validate_cloud_pull()
 
 
 def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch):
@@ -109,7 +133,9 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
                 == operator.get(f"/api/v1/stations/{station_ids[0]}").json()["operator_name"]
             )
             assert other.get(own).json()["operator_name"] != company["operator_name"]
-            assert operator.get(own_sync).json() == {"available": False, "task": None}
+            unconfigured = operator.get(own_sync).json()
+            assert unconfigured["available"] is False and unconfigured["task"] is None
+            assert "填写接入资料" in unconfigured["unavailable_reason"]
             assert operator.post(own_sync, json=sync_request).status_code == 409
 
             def review(action, version, note="", target=operator_id):
@@ -124,12 +150,15 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             response = operator.post(own, json={**submission, "base_url": address + "-other"})
             assert response.status_code == 200, response.text
             assert response.json()["status"] == "pending"
+            assert "配置不可用" in operator.get(own_sync).json()["unavailable_reason"]
             assert review("verify", 1).status_code == 409
             assert review("reject", 1, "请核对服务地址").json()["version"] == 2
+            assert "已退回" in operator.get(own_sync).json()["unavailable_reason"]
 
             response = operator.post(own, json={**submission, "version": 2})
             assert response.status_code == 200, response.text
             assert response.json()["destination_ready"]
+            assert "审核中" in operator.get(own_sync).json()["unavailable_reason"]
             assert (
                 "example-test-secret" not in response.text and "private-path" not in response.text
             )
@@ -180,9 +209,10 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
 
             initial = operator.get(own_sync).json()
             assert initial["available"] is True
+            assert initial["unavailable_reason"] is None
             assert initial["task"]["result"]["stations_created"] == 1
             assert initial["task"]["result"]["stations_updated"] == 0
-            assert other.get(own_sync).json() == {"available": False, "task": None}
+            assert other.get(own_sync).json() == unconfigured
             assert (
                 other.post(
                     own_sync, json={**sync_request, "operator_id": operator_id, "source": source}
@@ -211,6 +241,14 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
                 user.role_profile_id = profile_id = profile.id
                 user_id = user.id
             try:
+                # A missing deployment allowlist is a connection problem, independent of the role.
+                with monkeypatch.context() as deployment:
+                    deployment.setattr(settings, "charging_interface_endpoints", None)
+                    blocked = operator.get(own_sync).json()
+                    assert blocked["available"] is False and blocked["task"] is None
+                    assert "配置不可用" in blocked["unavailable_reason"]
+                    assert operator.post(own_sync, json=sync_request).status_code == 409
+                assert operator.get(own_sync).json()["available"] is True
                 manual = operator.post(own_sync, json={**sync_request, "operator_id": other_id})
             finally:
                 with SessionLocal.begin() as db:
@@ -285,7 +323,9 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
                 assert updated.data_iv.get_secret_value() == submission["data_iv"]
                 assert updated.base_url == address
             assert review("pause", 8, "暂停测试").json()["status"] == "paused"
-            assert operator.get(own_sync).json() == {"available": False, "task": None}
+            paused = operator.get(own_sync).json()
+            assert paused["available"] is False and paused["task"] is None
+            assert "已暂停" in paused["unavailable_reason"]
             assert not operator.get(own).json()["pull_available"]
             assert operator.post(own_sync, json={"request_key": f"paused-{tag}"}).status_code == 409
             response = regulator.post(
@@ -333,6 +373,9 @@ def test_migrated_pull_is_scoped_and_never_enables_sync(accounts, business_login
             login = business_login(client, names[0], password)
             business_login(another, names[1], password)
             assert another.get(own).json()["previous_pull"] is None
+            reason = client.get("/api/v1/sync/tasks/me").json()["unavailable_reason"]
+            assert "台账已迁入" in reason and "HTTPS" in reason and "四项凭据" in reason
+            assert "台账已迁入" not in another.get("/api/v1/sync/tasks/me").text
             result = client.get(own).json()
             assert result["interface"] is None and result["last_success_at"] is None
             assert not result["pull_available"]
@@ -363,6 +406,7 @@ def test_migrated_pull_is_scoped_and_never_enables_sync(accounts, business_login
                 json={"request_key": secrets.token_hex(8)},
             )
             assert sync.status_code == 409
+            assert sync.json()["detail"] == reason
             with SessionLocal.begin() as db:
                 db.get(Station, station_ids[0]).source = "unrelated"
             assert client.get(own).json()["previous_pull"]["inventory"]["stations"] == 0

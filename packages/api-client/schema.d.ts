@@ -8512,6 +8512,8 @@ export interface components {
             /** Available */
             available: boolean;
             task?: components["schemas"]["SyncTaskItem"] | null;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
         };
         /** PasswordChanged */
         PasswordChanged: {

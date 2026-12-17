@@ -59,7 +59,7 @@ jobs:
           username: ${{ vars.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           fingerprint: ${{ vars.SSH_FINGERPRINT }}
-          source: deploy/traefik.compose.yml,deploy/nginx.traefik.conf,deploy/cloud_deploy.py,deploy/postgres,scripts/stack_ops.py
+          source: deploy/traefik.compose.yml,deploy/charging-integration.compose.yml,deploy/nginx.traefik.conf,deploy/cloud_deploy.py,deploy/postgres,scripts/stack_ops.py
           target: ronghub/
       - uses: appleboy/ssh-action@v1
         env:

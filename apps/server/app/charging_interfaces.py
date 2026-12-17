@@ -119,6 +119,16 @@ def crypto_box() -> Fernet | None:
         return None
 
 
+def validate_cloud_pull() -> None:
+    """Fail deployment before service interruption, without contacting a provider."""
+    endpoints = settings.charging_interface_endpoints
+    if not crypto_box() or not endpoints or settings.is_loopback_demo():
+        raise ValueError("Missing or invalid cloud pull configuration")
+    urls = [InterfaceSubmission.service_address(item.base_url) for item in endpoints.values()]
+    if len(set(urls)) != len(urls):
+        raise ValueError("Each approved URL must resolve to one channel")
+
+
 def seal(body: CompleteSubmission) -> str:
     box = crypto_box()
     if not box:

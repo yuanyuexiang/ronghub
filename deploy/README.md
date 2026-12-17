@@ -12,6 +12,16 @@ Repository Variables: `SSH_HOST`, `SSH_USER`, `SSH_FINGERPRINT`. Secret: `SSH_PR
 
 Charging callbacks are opt-in. Provision a stable Fernet key as `CHARGING_INTERFACE_KEY` in the private server file `deploy/.env.cloud` before enabling them. API and worker share this key to seal credentials. Preserve it separately from database backups and never regenerate it on deployment. The sender only gets the four independent test or live credentials, never this deployment key. Use the HTTPS base path `/api/v1/charging-callbacks/` and verify the authorized inventory source and districts before enabling test traffic. Outbound polling requires its own approved connection.
 
+For cloud station polling, preserve the same deployment key and add a single unquoted JSON line to the private `deploy/.env.cloud` file. Substitute the approved channel, full provider HTTPS API base URL and authorized district mappings. For migrated inventory, the channel must match the existing source `customer-<channel>-<upstream_operator_id>`. Do not print the rendered environment or include operator credentials in this list.
+
+```dotenv
+CHARGING_INTERFACE_ENDPOINTS={"sample":{"base_url":"https://provider.example.test/api/","area_codes":{"350102":"鼓楼区"}}}
+```
+
+Redeploy through the cloud workflow. A nonempty endpoint list loads `charging-integration.compose.yml` for the API and worker and adds outbound network access only to the worker. Deployment checks the key, unique HTTPS addresses and district mappings before stopping services. This check does not contact the provider. Leave the list unset for push-only deployments. HTTP pilot URLs are limited to local loopback demos.
+
+The operator submits the matching address, operator IDs, four pull credentials and contact details under **接入申请 → 接口配置 → 主动拉取**. The regulator validates and enables the connection under **更多功能 → 场站数据同步 → 接口接入记录**. Verify the initial sync result and station counts before using **同步电站** for subsequent refreshes.
+
 Apply migration `0073` before starting the updated API and worker. It preserves existing receipts and copies the latest successful test scope per operator and method without reconstructing past messages. Authenticated business callbacks now write encrypted diagnostics in the same transaction as their receipts. Keep `CHARGING_INTERFACE_KEY` stable so the API can read them. Logs expire 7 days after receipt for successfully applied live data and 30 days after receipt otherwise. The callback worker checks for expired logs and completed receipts at least hourly, with a 180-day limit for completed receipts. Check database and backup capacity when enabling high-volume callbacks. Database cleanup does not remove copies from existing backups.
 
 Back up the database before migration `0074` and review any roles intended to be read-only. The upgrade adds the actions for each assigned menu to **all existing profiles**, including review, disbursement and internal publication where applicable. It preserves role names, assignments and district limits. It does not grant `content.public`. Affected profiles get a new version and their users must sign in again. Deploy the API and web together. To roll back, restore the pre-upgrade backup and the previous application release.

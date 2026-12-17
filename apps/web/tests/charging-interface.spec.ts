@@ -399,25 +399,71 @@ test.describe("station ledger sync", () => {
 test("the station application toolbar explains why sync is disabled and links to pull settings", async ({
   page,
 }, info) => {
+  const reason = "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」补齐 HTTPS 地址、四项凭据和对接人信息，提交审核。";
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        ...operator,
+        permissions: [...operator.permissions, "applications.create", "applications.export"],
+      },
+    }),
+  );
   await page.route("**/api/v1/applications?*", (route) =>
     route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 10 } }),
   );
   await page.route("**/api/v1/sync/tasks/me", (route) =>
-    route.fulfill({ json: { available: false, task: null } }),
+    route.fulfill({ json: { available: false, task: null, unavailable_reason: reason } }),
   );
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
     route.fulfill({ json: { ...own, previous_pull: previous } }),
   );
   await page.goto("/?module=场站申请&view=all");
-  await expect(page.getByText(/主动拉取尚未启用/)).toBeVisible();
+  await expect(page.getByText(reason)).toBeVisible();
   const toolbar = page.locator(".table-toolbar");
   await expect(
     toolbar.getByRole("button", { name: "同步电站" }),
   ).toBeDisabled();
+  await expect(toolbar.getByRole("button", { name: "新增接入申请" })).toBeEnabled();
+  await expect(toolbar.getByRole("link", { name: "导出申请清单" })).toBeVisible();
   await toolbar.screenshot({ path: info.outputPath("sync-toolbar.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toolbar.getByText(reason)).toBeVisible();
+  expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await toolbar.screenshot({ path: info.outputPath("sync-toolbar-mobile.png") });
   await toolbar.getByRole("button", { name: "接口配置" }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByText("待完善")).toBeVisible();
+});
+
+test("the same access menu enables station sync once pulling is active", async ({ page }) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({ json: { ...operator, permissions: ["applications.read", "stations.read"] } }),
+  );
+  await page.route("**/api/v1/applications?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 10 } }),
+  );
+  let available = false;
+  let submissions = 0;
+  await page.route("**/api/v1/sync/tasks/me", (route) => {
+    if (route.request().method() === "POST") {
+      submissions++;
+      return route.fulfill({ status: 202, json: { id: 5, status: "pending" } });
+    }
+    const task = submissions ? { id: 5, status: "pending" } : null;
+    return route.fulfill({ json: { available, task } });
+  });
+  await page.goto("/?module=场站申请&view=all");
+  const toolbar = page.locator(".table-toolbar");
+  const sync = toolbar.getByRole("button", { name: "同步电站" });
+  await expect(toolbar.getByText(/主动拉取尚未启用/)).toBeVisible();
+  await expect(sync).toBeDisabled();
+  available = true;
+  await page.reload();
+  await expect(sync).toBeEnabled();
+  await sync.click();
+  await expect(toolbar.getByText("同步任务已提交，等待执行。")).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "同步中…" })).toBeDisabled();
+  expect(submissions).toBe(1);
 });
 
 test("read-only viewers can identify a previous connection without inventory access", async ({
