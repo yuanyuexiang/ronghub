@@ -13,6 +13,7 @@ from app.authorization import authorize_business_write, require
 from app.charging_interfaces import crypto_box, sync_config
 from app.charging_push import CALLBACK_PATH, MAX_REQUEST_BYTES, Envelope, receive
 from app.charging_push_data import PushMethod
+from app.charging_push_logs import ReceiptLogView, read_log
 from app.charging_revisions import ConfigEvent, config_events
 from app.config import settings
 from app.customer_charging import BEIJING, ChargingSyncError
@@ -22,7 +23,9 @@ from app.models import (
     ChargingInterface,
     ChargingPushChange,
     ChargingPushChannel,
+    ChargingPushLog,
     ChargingPushReceipt,
+    ChargingPushVerification,
     Operator,
     Station,
     now,
@@ -205,15 +208,13 @@ def midnight():
     return now().astimezone(BEIJING).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def test_methods(row):
-    records = ChargingPushReceipt
-    scope = (
-        records.operator_id == row.operator_id,
-        records.source == row.source,
-        records.is_test,
-        records.status == "verified",
+def test_methods(row, version=None):
+    proof = ChargingPushVerification
+    return select(proof.method).where(
+        proof.operator_id == row.operator_id,
+        proof.source == row.source,
+        proof.config_version == (row.version if version is None else version),
     )
-    return select(records.method).where(*scope, records.config_version == row.version).distinct()
 
 
 def change_view(db, row):
@@ -222,19 +223,7 @@ def change_view(db, row):
         return None
     verified = []
     if change.status == "testing":
-        verified = sorted(
-            db.scalars(
-                select(ChargingPushReceipt.method)
-                .where(
-                    ChargingPushReceipt.operator_id == row.operator_id,
-                    ChargingPushReceipt.config_version == change.version,
-                    ChargingPushReceipt.source == row.source,
-                    ChargingPushReceipt.is_test,
-                    ChargingPushReceipt.status == "verified",
-                )
-                .distinct()
-            )
-        )
+        verified = sorted(db.scalars(test_methods(row, change.version)))
     return PushChange(
         **PushApplication.model_validate(change, from_attributes=True).model_dump(),
         note=change.note,
@@ -591,6 +580,33 @@ def summary(receipt, name):
     )
 
 
+def receipt_scope(db, user, *, include_body=False):
+    require_global(user)
+    if user.role == "operator":
+        require(db, user, "applications.read")
+        if include_body:
+            require(db, user, "applications.submit")
+        return [ChargingPushReceipt.operator_id == own_company(db, user).id]
+    regulator(user)
+    require(db, user, "sync.read")
+    if include_body:
+        require(db, user, "sync.write")
+    return []
+
+
+@router.get(BASE + "/receipts/{receipt_id}/log", response_model=ReceiptLogView)
+def receipt_log(receipt_id: int, user: SnapshotActor, db: SnapshotDB):
+    scope = receipt_scope(db, user, include_body=True)
+    row = db.execute(
+        select(ChargingPushReceipt, ChargingPushLog)
+        .join(ChargingPushLog, ChargingPushLog.receipt_id == ChargingPushReceipt.id)
+        .where(*scope, ChargingPushReceipt.id == receipt_id, ChargingPushLog.expires_at > now())
+    ).one_or_none()
+    if not row:
+        raise HTTPException(404, "未留存报文或已超过保留期限")
+    return read_log(*row)
+
+
 @router.get(BASE + "/receipts", response_model=ReceiptPage)
 def receipts(
     user: SnapshotActor,
@@ -603,15 +619,8 @@ def receipts(
     page: int = Query(1, ge=1, le=10000),
     page_size: int = Query(20, ge=1, le=100),
 ):
-    require_global(user)
     record = ChargingPushReceipt
-    scope = []
-    if user.role == "operator":
-        require(db, user, "applications.read")
-        scope.append(record.operator_id == own_company(db, user).id)
-    else:
-        regulator(user)
-        require(db, user, "sync.read")
+    scope = receipt_scope(db, user)
     if any(value is not None and value.utcoffset() is None for value in (from_at, to_at)):
         raise HTTPException(422, "时间筛选须包含时区")
     if from_at is not None and to_at is not None and from_at > to_at:

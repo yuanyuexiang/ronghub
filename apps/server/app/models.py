@@ -128,6 +128,7 @@ class ChargingPushReceipt(Base):
         UniqueConstraint("operator_id", "fingerprint", name="uq_charging_push_fingerprint"),
         Index("ix_charging_push_work", "status", "available_at", "id"),
         Index("ix_charging_push_owner_time", "operator_id", "received_at", "id"),
+        Index("ix_charging_push_received", "received_at", "id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -146,6 +147,27 @@ class ChargingPushReceipt(Base):
     source_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChargingPushLog(Base):
+    __tablename__ = "charging_push_logs"
+    receipt_id: Mapped[int] = mapped_column(
+        ForeignKey("charging_push_receipts.id", ondelete="CASCADE"), primary_key=True
+    )
+    sealed_log: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class ChargingPushVerification(Base):
+    """Last successful commissioning scope per method, independent of log retention."""
+
+    __tablename__ = "charging_push_verifications"
+    operator_id: Mapped[int] = mapped_column(
+        ForeignKey("charging_push_channels.operator_id", ondelete="CASCADE"), primary_key=True
+    )
+    method: Mapped[str] = mapped_column(String(40), primary_key=True)
+    source: Mapped[str] = mapped_column(String(50))
+    config_version: Mapped[int]
 
 
 class RoleProfile(Base):

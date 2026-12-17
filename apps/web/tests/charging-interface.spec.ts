@@ -694,3 +694,120 @@ test("push address matches the copied URL and stays aligned on wide and narrow s
   ).toBeVisible();
   await expect(address).toHaveText(fullUrl);
 });
+
+const pushReceipt: ApiSchemas["ReceiptSummary"] = {
+  id: 23, operator_id: 1, operator_name: own.operator_name, method: "notification_stationStatus",
+  source: "demo-operator", status: "rejected", is_test: true, attempts: 0,
+  received_at: "2026-12-17T07:06:03Z", source_at: "2026-12-17T07:06:02Z",
+  processed_at: "2026-12-17T07:06:03Z", error: "缺少必填字段 ConnectorStatusInfo.Time_stamp",
+  accepted: false, changed: null, references: [], retryable: false,
+};
+const pushLog: ApiSchemas["ReceiptLogView"] = {
+  request_json: JSON.stringify({
+    OperatorID: "TEST00001", TimeStamp: "20261217150602", Seq: "0001",
+    Data: "a8kQ".repeat(125), Sig: "D5AC".repeat(8),
+  }, null, 2),
+  decoded_json: JSON.stringify({
+    ConnectorStatusInfo: { ConnectorID: "CS-001-02", Status: 3, SOC: 65, MobileNumber: "****" },
+  }, null, 2),
+  response_json: JSON.stringify({ Ret: 0, Msg: "", Data: "rxtj1x4TqAc=", Sig: "A09E".repeat(8) }, null, 2),
+  response_status: 1, expires_at: "2027-01-16T07:06:03Z",
+};
+
+test.describe("push record diagnostics", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/charging-push/receipts?*", (route) =>
+      route.fulfill({ json: { items: [pushReceipt], page: 1, page_size: 20, total: 1,
+        today_received: 1, pending: 0, today_failed: 1 } }),
+    );
+  });
+
+  test("fetch on demand, copy masked JSON and show the actual rejection", async ({ page }, info) => {
+    let requests = 0;
+    await page.route("**/charging-push/receipts/23/log", (route) => {
+      requests++;
+      return route.fulfill({ json: pushLog });
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async (text: string) => { document.body.dataset.copied = text; },
+      } });
+    });
+    await page.goto(url + "&view=push-records");
+    await page.getByRole("button", { name: "查看推送记录 #23" }).click();
+    const panel = page.getByRole("region", { name: "推送记录", exact: true });
+    await expect(panel.getByRole("tab", { name: "基本信息" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel.getByText("已拒绝", { exact: true })).toBeVisible();
+    expect(requests).toBe(0);
+    await panel.getByRole("tab", { name: "原始报文" }).click();
+    await expect(panel.locator("pre")).toHaveText(pushLog.request_json);
+    await page.keyboard.press("ArrowRight");
+    await expect(panel.locator("pre")).toHaveText(pushLog.decoded_json!);
+    await panel.getByRole("button", { name: "复制内容" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-copied", pushLog.decoded_json!);
+    await panel.screenshot({ path: info.outputPath("push-log.png") });
+    await panel.getByRole("tab", { name: "响应报文" }).click();
+    await expect(panel.getByText(/Status 1 · 已拒绝/)).toBeVisible();
+    await expect(panel.locator("pre")).toHaveText(pushLog.response_json);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await panel.getByRole("tab", { name: "原始报文" }).click();
+    await expect(panel.locator("pre")).toHaveText(pushLog.request_json);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await panel.screenshot({ path: info.outputPath("push-log-mobile.png") });
+    expect(requests).toBe(1);
+    await panel.getByRole("button", { name: "返回推送记录" }).click();
+    await expect(panel.locator("pre")).toHaveCount(0);
+  });
+
+  test("distinguishes unavailable decoded data from expired records", async ({ page }) => {
+    let expired = false;
+    await page.route("**/charging-push/receipts/23/log", (route) => expired
+      ? route.fulfill({ status: 404, json: { detail: "missing" } })
+      : route.fulfill({ json: { ...pushLog, decoded_json: null } }));
+    await page.goto(url + "&view=push-records");
+    await page.getByRole("button", { name: "查看推送记录 #23" }).click();
+    await page.getByRole("tab", { name: "解密数据" }).click();
+    await expect(page.getByText(/未能解密或解析/)).toBeVisible();
+    expired = true;
+    await page.getByRole("region", { name: "推送记录", exact: true })
+      .getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByText(/未留存报文或已过期/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "复制内容" })).toHaveCount(0);
+  });
+
+  test("regulators can inspect responses and refresh after a key error", async ({ page }) => {
+    await page.route("**/api/v1/auth/me", (route) => route.fulfill({
+      json: { ...operator, role: "regulator", username: "regulator", operator_id: null,
+        permissions: ["sync.read", "sync.write"] },
+    }));
+    await page.route("**/charging-push/channels", (route) => route.fulfill({ json: { items: [] } }));
+    let available = false;
+    await page.route("**/charging-push/receipts/23/log", (route) => available
+      ? route.fulfill({ json: pushLog })
+      : route.fulfill({ status: 503, json: { detail: "推送报文保管密钥不可用" } }));
+    await page.goto("/?module=" + encodeURIComponent("数据同步") + "&view=push-records");
+    await page.getByRole("button", { name: "查看推送记录 #23" }).click();
+    const panel = page.getByRole("region", { name: "推送记录", exact: true });
+    await panel.getByRole("tab", { name: "响应报文" }).click();
+    await expect(panel.getByRole("alert")).toHaveText("推送报文保管密钥不可用");
+    available = true;
+    await panel.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(panel.locator("pre")).toHaveText(pushLog.response_json);
+  });
+
+  test("read-only viewers see the summary without fetching any log", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/api/v1/auth/me", (route) => route.fulfill({
+      json: { ...operator, permissions: ["applications.read"] },
+    }));
+    await page.route("**/charging-push/receipts/23/log", (route) => {
+      requests++;
+      return route.fulfill({ status: 403 });
+    });
+    await page.goto(url + "&view=push-records");
+    await page.getByRole("button", { name: "查看推送记录 #23" }).click();
+    await expect(page.getByText("协议回执")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "解密数据" })).toHaveCount(0);
+    expect(requests).toBe(0);
+  });
+});

@@ -21,6 +21,7 @@ from app.alert_period_worker import process_one
 from app.charging_interfaces import configured_source, sync_config
 from app.charging_push import process_one as process_push
 from app.charging_push_data import Order, apply_order, connector_targets, source_time
+from app.charging_push_logs import purge_expired
 from app.config import settings
 from app.customer_charging import (
     BEIJING,
@@ -721,7 +722,14 @@ def execute(claimed, adapter: Adapter | None = None):
 
 
 def push_worker():
+    next_cleanup = 0
     while True:
+        if time.monotonic() >= next_cleanup:
+            try:
+                next_cleanup = time.monotonic() + (1 if purge_expired() else 3600)
+            except SQLAlchemyError:
+                logging.getLogger(__name__).warning("Charging callback log cleanup failed")
+                next_cleanup = time.monotonic() + 60
         try:
             if process_push():
                 continue
@@ -743,6 +751,7 @@ def main():
         process_one()
         if args.once:
             process_push()
+            purge_expired()
             break
         if not task:
             time.sleep(2)

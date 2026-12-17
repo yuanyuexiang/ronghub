@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
+import { ReceiptTabs } from "./charging-push-log";
 import { pushMethods, pushTime } from "./charging-push-panel";
 import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
@@ -29,7 +30,8 @@ export function ChargingPushRecords({ review, csrf, initialOperator, onBack }: {
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const revision = usePageRefresh();
-  const canRetry = useCapability("sync.write") && review;
+  const canViewLog = useCapability(review ? "sync.write" : "applications.submit");
+  const canRetry = canViewLog && review;
   useEffect(() => {
     if (!review) return;
     const controller = new AbortController();
@@ -85,24 +87,26 @@ export function ChargingPushRecords({ review, csrf, initialOperator, onBack }: {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {selected ? (
-        <div className="sync-request-receipt sync-interface push-channel-facts">
-          <dl>
-            <div><dt>运营商</dt><dd>{selected.operator_name}</dd></div>
-            <div><dt>接口</dt><dd>{pushMethods[selected.method]}</dd></div>
-            <div><dt>环境</dt><dd>{selected.is_test ? "联调" : "正式"}</dd></div>
-            <div><dt>台账来源</dt><dd>{selected.source}</dd></div>
-            <div><dt>报文时间</dt><dd>{pushTime(selected.source_at)}</dd></div>
-            <div><dt>接收时间</dt><dd>{pushTime(selected.received_at)}</dd></div>
-            <div><dt>协议回执</dt><dd>{selected.accepted === false ? "Status 1 · 忽略" : "Status 0 · 接受"}</dd></div>
-            <div><dt>处理状态</dt><dd>{statusLabels[selected.status]}</dd></div>
-            <div><dt>处理时间</dt><dd>{pushTime(selected.processed_at)}</dd></div>
-            <div><dt>尝试次数</dt><dd>{selected.attempts}</dd></div>
-            {selected.references.length > 0 && <div><dt>业务编号</dt><dd>{selected.references.join("、")}</dd></div>}
-            {selected.changed != null && !selected.is_test && <div><dt>写入或更新</dt><dd>{selected.changed} 条</dd></div>}
-          </dl>
-          {selected.error && <p className="muted">{selected.error}</p>}
-          {selected.retryable && canRetry && <button className="outline" disabled={busy} onClick={() => void retry()}>重试处理</button>}
-        </div>
+        <ReceiptTabs key={selected.id} enabled={canViewLog} receipt={selected} revision={`${revision}-${refresh}`}>
+          <div className="sync-request-receipt sync-interface push-channel-facts">
+            <dl>
+              <div><dt>运营商</dt><dd>{selected.operator_name}</dd></div>
+              <div><dt>接口</dt><dd>{pushMethods[selected.method]}</dd></div>
+              <div><dt>环境</dt><dd>{selected.is_test ? "联调" : "正式"}</dd></div>
+              <div><dt>台账来源</dt><dd>{selected.source}</dd></div>
+              <div><dt>报文时间</dt><dd>{pushTime(selected.source_at)}</dd></div>
+              <div><dt>接收时间</dt><dd>{pushTime(selected.received_at)}</dd></div>
+              <div><dt>协议回执</dt><dd>{selected.accepted === false ? "Status 1 · 忽略" : "Status 0 · 接受"}</dd></div>
+              <div><dt>处理状态</dt><dd>{statusLabels[selected.status]}</dd></div>
+              <div><dt>处理时间</dt><dd>{pushTime(selected.processed_at)}</dd></div>
+              <div><dt>尝试次数</dt><dd>{selected.attempts}</dd></div>
+              {selected.references.length > 0 && <div><dt>业务编号</dt><dd>{selected.references.join("、")}</dd></div>}
+              {selected.changed != null && !selected.is_test && <div><dt>写入或更新</dt><dd>{selected.changed} 条</dd></div>}
+            </dl>
+            {selected.error && <p className="muted">{selected.error}</p>}
+            {selected.retryable && canRetry && <button className="outline" disabled={busy} onClick={() => void retry()}>重试处理</button>}
+          </div>
+        </ReceiptTabs>
       ) : (
         <>
           <dl className="push-record-totals">

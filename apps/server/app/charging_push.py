@@ -10,6 +10,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.charging_interfaces import crypto_box, sync_config
@@ -20,8 +21,10 @@ from app.charging_push_data import (
     apply_message,
     business_refs,
     check_targets,
+    normalize_station_notification,
     validation_message,
 )
+from app.charging_push_logs import mark_applied, save_log
 from app.charging_wire import ChargingWire
 from app.customer_charging import BEIJING, ChargingSyncError
 from app.db import SessionLocal
@@ -30,6 +33,7 @@ from app.models import (
     ChargingPushChange,
     ChargingPushChannel,
     ChargingPushReceipt,
+    ChargingPushVerification,
     Operator,
     Station,
     now,
@@ -204,12 +208,21 @@ def pending_test_channel(db, live):
 
 
 def decode_notification(wire, method, data):
+    return validate_notification(method, decrypt_notification(wire, data))
+
+
+def decrypt_notification(wire, data):
     try:
-        body = wire.decrypt(data)
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
+        return wire.decrypt(data)
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, RecursionError):
         raise PushDataError("报文正文不是有效的 JSON 对象") from None
     except ValueError:
         raise PushDataError("报文解密失败，请核对密文和加密参数") from None
+
+
+def validate_notification(method, body):
+    if method == "notification_stationInfo":
+        body = normalize_station_notification(body)
     try:
         return PUSH_MODELS[method].model_validate(body)
     except ValidationError as error:
@@ -277,9 +290,10 @@ def receive(db, method, envelope, authorization):
         return wire.response(
             {"Status": 1 if (existing.result or {}).get("accepted") is False else 0}
         )
-    payload, rejection, references = None, None, []
+    body, payload, rejection, references = None, None, None, []
     try:
-        candidate = decode_notification(wire, method, envelope.Data)
+        body = decrypt_notification(wire, envelope.Data)
+        candidate = validate_notification(method, body)
         references = business_refs(candidate)
         check_targets(db, channel, candidate)
         payload = candidate.model_dump(mode="json")
@@ -292,24 +306,26 @@ def receive(db, method, envelope, authorization):
     except PushDataError as error:
         rejection = str(error)
     accepted = rejection is None
-    db.add(
-        ChargingPushReceipt(
-            operator_id=channel.operator_id,
-            config_version=channel.version,
-            method=method,
-            fingerprint=fingerprint,
-            source=channel.source,
-            is_test=is_test,
-            status="queued" if accepted else "rejected",
-            source_at=submitted,
-            payload=payload,
-            error=rejection,
-            result={"accepted": accepted, "references": references},
-            processed_at=None if accepted else now(),
-        )
+    response = wire.response({"Status": 0 if accepted else 1})
+    receipt = ChargingPushReceipt(
+        operator_id=channel.operator_id,
+        config_version=channel.version,
+        method=method,
+        fingerprint=fingerprint,
+        source=channel.source,
+        is_test=is_test,
+        status="queued" if accepted else "rejected",
+        source_at=submitted,
+        payload=payload,
+        error=rejection,
+        result={"accepted": accepted, "references": references},
+        processed_at=None if accepted else now(),
     )
+    db.add(receipt)
+    db.flush()
+    save_log(db, box, receipt, envelope, body, response)
     db.commit()
-    return wire.response({"Status": 0 if accepted else 1})
+    return response
 
 
 def process_one():
@@ -347,6 +363,15 @@ def process_one():
                 changed = (
                     0 if receipt.is_test else apply_message(db, channel, data, receipt.source_at)
                 )
+                if receipt.is_test:
+                    scope = {"source": receipt.source, "config_version": receipt.config_version}
+                    db.execute(
+                        insert(ChargingPushVerification)
+                        .values(operator_id=receipt.operator_id, method=receipt.method, **scope)
+                        .on_conflict_do_update(index_elements=["operator_id", "method"], set_=scope)
+                    )
+                else:
+                    mark_applied(db, receipt)
                 db.flush()
             receipt.status = "verified" if receipt.is_test else "applied"
             receipt.result = {**(receipt.result or {}), "accepted": True, "changed": changed}

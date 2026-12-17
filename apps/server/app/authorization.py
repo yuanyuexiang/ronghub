@@ -472,7 +472,9 @@ def request_capability(request):
         return "sync.write"
     if parts == ["charging-push", "me"]:
         return "applications.read" if read else "applications.submit"
-    if parts == ["charging-push", "receipts"] and read:
+    if read and parts[:2] == ["charging-push", "receipts"] and (
+        len(parts) == 2 or (len(parts) == 4 and parts[3] == "log")
+    ):
         return None  # Handler distinguishes regulator scope from own-company access.
     if head == "charging-push":
         return "sync.read" if read else "sync.write"

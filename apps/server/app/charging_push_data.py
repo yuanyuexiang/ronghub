@@ -1,5 +1,6 @@
 """Validate allowlisted customer observations and apply them to the existing ledger."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
@@ -137,6 +138,31 @@ class StationData(BaseModel):
 PUSH_MODELS = dict(zip(METHODS, (StatusData, AlarmData, OrderData, StationData), strict=True))
 
 
+def normalize_station_notification(body: dict) -> dict:
+    """Keep the batch format and adapt the provider's single-station envelope."""
+    item = body.get("StationInfo")
+    if not isinstance(item, dict):
+        return body
+    outer, inner = body.get("StationID"), item.get("StationID")
+    if "StationID" in body and outer != inner:
+        # Only this channel envelope uses the pull ledger ID outside and a station
+        # code inside. Never try a different ID if the ledger lookup fails.
+        channel = body.get("ChannelID")
+        if not (
+            isinstance(outer, str)
+            and re.fullmatch(r"[0-9]{19}", outer)
+            and isinstance(inner, str)
+            and re.fullmatch(r"[0-9]{10}", inner)
+            and isinstance(channel, str)
+            and channel.strip()
+            and channel == item.get("channelId")
+            and item.get("OperatorID")
+        ):
+            raise PushDataError("场站内外层编号不一致，请核对渠道、运营商和场站编号")
+        item = {**item, "StationID": outer}
+    return {"StationInfo": [item]}
+
+
 def validation_message(error: ValidationError) -> str:
     # Only report schema field names and array indices, never payloads or exception text.
     issue = error.errors(include_input=False, include_context=False, include_url=False)[0]
@@ -152,7 +178,7 @@ def validation_message(error: ValidationError) -> str:
     }.get(location[-1] if location else None)
     if not hint:
         hint = {
-            "list_type": "须为数组",
+            "list_type": "须为对象或数组" if field == "StationInfo" else "须为数组",
             "model_type": "须为对象",
             "literal_error": "取值不在协议范围内",
             "string_type": "须为字符串",
