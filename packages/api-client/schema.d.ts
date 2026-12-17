@@ -9947,6 +9947,8 @@ export interface components {
         };
         /** ReceiptLogView */
         ReceiptLogView: {
+            /** Decoded Complete */
+            decoded_complete: boolean;
             /** Decoded Json */
             decoded_json: string | null;
             /**

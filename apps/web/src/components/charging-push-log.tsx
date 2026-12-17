@@ -89,7 +89,8 @@ function ReceiptPanel({ receipt, tab, children }: { receipt: Receipt; tab: Tab; 
             <div className="receipt-log-toolbar">
               <span>
                 {tab === "原始报文" ? "收到的加密请求"
-                  : tab === "解密数据" ? "敏感字段已脱敏"
+                  : tab === "解密数据"
+                    ? (log.decoded_complete ? "完整业务报文" : "无法重新解密，当前显示旧版脱敏数据")
                   : log.response_status === 0 ? "Status 0 · 已接受" : "Status 1 · 已拒绝"}
                 <small>保留至 {pushTime(log.expires_at)}（北京时间）</small>
               </span>

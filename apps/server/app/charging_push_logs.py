@@ -1,12 +1,13 @@
 """Short-lived, encrypted diagnostics for authenticated business callbacks only."""
 
 import base64
+import hashlib
 import json
-import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
+import simplejson
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from pydantic import BaseModel
@@ -14,84 +15,21 @@ from sqlalchemy import delete, select, update
 
 from app.charging_interfaces import crypto_box
 from app.db import SessionLocal
-from app.models import ChargingPushLog, ChargingPushReceipt, now
+from app.models import ChargingPushChannel, ChargingPushLog, ChargingPushReceipt, now
 
 LIVE_RETENTION = timedelta(days=7)
 DIAGNOSTIC_RETENTION = timedelta(days=30)
 RECEIPT_RETENTION = timedelta(days=180)
 MASK = "****"
-# Allow only protocol fields useful for matching inventory and diagnosing validation.
-GROUPS = {
-    "StationInfo",
-    "ConnectorStatusInfo",
-    "AlarmInfos",
-    "OrderInfo",
-    "EquipmentInfos",
-    "ConnectorInfos",
-}
-IDENTIFIERS = {"OperatorID", "StationID", "ConnectorID", "EquipmentID", "ChannelID", "channelId"}
-NUMBERS = {
-    "Status",
-    "StationStatus",
-    "Time_stamp",
-    "CurrentA",
-    "VoltageA",
-    "SOC",
-    "Alert_code",
-    "Elect",
-    "ParkFree",
-}
-TIMES = {"Alert_time", "StartTime", "EndTime", "UpdateTime"}
 
 
 class ReceiptLogView(BaseModel):
     request_json: str
     decoded_json: str | None
+    decoded_complete: bool
     response_json: str
     response_status: Literal[0, 1]
     expires_at: datetime
-
-
-def masked_field(name, value, depth):
-    if value is None:
-        return None
-    if name in GROUPS and depth < 5:
-        if isinstance(value, dict):
-            return masked_body(value, depth + 1)
-        if isinstance(value, list):
-            items = [
-                masked_body(v, depth + 1) if isinstance(v, dict) else MASK for v in value[:100]
-            ]
-            return items if len(value) <= 100 else [*items, "…"]
-    if (
-        name in NUMBERS
-        and isinstance(value, (int, str, Decimal))
-        and re.fullmatch(r"-?[0-9]{1,24}(?:\.[0-9]{1,16})?", str(value))
-    ):
-        # Preserve JSON number types when lossless. Keep higher precision as a string.
-        if isinstance(value, Decimal) and Decimal(str(float(value))) == value:
-            return float(value)
-        return str(value) if isinstance(value, Decimal) else value
-    if isinstance(value, str):
-        if name in IDENTIFIERS and re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", value):
-            return value
-        if name in TIMES and re.fullmatch(r"[0-9T :.+-]{1,32}", value):
-            return value
-        if name == "StartChargeSeq" and re.fullmatch(r"[A-Za-z0-9_.:-]{5,100}", value):
-            return "**" + value[-4:]
-    return MASK
-
-
-def masked_body(body, depth=0):
-    result = {}
-    for name, value in body.items():
-        if len(result) >= 100:
-            result["…"] = MASK
-            break
-        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,63}", name):
-            continue
-        result[name] = masked_field(name, value, depth)
-    return result
 
 
 def log_identity(receipt):
@@ -116,11 +54,13 @@ def save_log(db, box, receipt, envelope, body, response):
     snapshot = {
         "identity": log_identity(receipt),
         "request": request,
-        "decoded": masked_body(body) if body is not None else None,
+        "version": 2,
+        "decoded": body,
         "response": response,
         "response_status": 0 if receipt.result["accepted"] else 1,
     }
-    sealed = box.encrypt(json.dumps(snapshot, separators=(",", ":")).encode())
+    # Keep JSON decimals as numbers without rounding them through a float.
+    sealed = box.encrypt(simplejson.dumps(snapshot, separators=(",", ":"), allow_nan=True).encode())
     db.add(
         ChargingPushLog(
             receipt_id=receipt.id,
@@ -139,21 +79,62 @@ def mark_applied(db, receipt):
     )
 
 
-def read_log(receipt, log):
+def recover_legacy_body(db, box, receipt, snapshot):
+    """Older logs have a redacted copy. Only decrypt with the original channel and environment."""
+    from app.charging_push import Envelope, unseal
+
+    channel = db.get(ChargingPushChannel, receipt.operator_id)
+    if channel is None:
+        return None
+    try:
+        envelope = Envelope.model_validate(snapshot["request"])
+        signed = envelope.signed_input()
+        if (
+            envelope.OperatorID != channel.sender_id
+            or hashlib.sha256(signed.encode()).hexdigest() != receipt.fingerprint
+        ):
+            return None
+        keys = unseal(
+            box,
+            channel.test_credentials if receipt.is_test else channel.active_credentials,
+            receipt.operator_id,
+            "test" if receipt.is_test else "live",
+        )
+        if keys is None:
+            return None
+        wire = keys.wire()
+        if not wire.matches(signed, envelope.Sig):
+            return None
+        # The data key or IV can rotate independently of the signing key.
+        if wire.decrypt(snapshot["response"]["Data"]) != {"Status": snapshot["response_status"]}:
+            return None
+        return wire.decrypt(envelope.Data)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+def read_log(db, receipt, log):
     box = crypto_box()
     if not box:
         raise HTTPException(503, "推送报文保管密钥不可用")
     try:
-        snapshot = json.loads(box.decrypt(log.sealed_log.encode()))
+        snapshot = json.loads(box.decrypt(log.sealed_log.encode()), parse_float=Decimal)
         if snapshot["identity"] != log_identity(receipt):
             raise InvalidToken
+        decoded = snapshot["decoded"]
+        complete = decoded is not None and snapshot.get("version") == 2
+        if decoded is not None and "version" not in snapshot:
+            recovered = recover_legacy_body(db, box, receipt, snapshot)
+            if recovered is not None:
+                decoded, complete = recovered, True
         return ReceiptLogView(
             request_json=json.dumps(snapshot["request"], indent=2),
             decoded_json=(
-                json.dumps(snapshot["decoded"], ensure_ascii=False, indent=2)
-                if snapshot["decoded"] is not None
+                simplejson.dumps(decoded, ensure_ascii=False, indent=2, allow_nan=True)
+                if decoded is not None
                 else None
             ),
+            decoded_complete=complete,
             response_json=json.dumps(snapshot["response"], indent=2),
             response_status=snapshot["response_status"],
             expires_at=log.expires_at,

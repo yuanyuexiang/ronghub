@@ -604,7 +604,7 @@ def receipt_log(receipt_id: int, user: SnapshotActor, db: SnapshotDB):
     ).one_or_none()
     if not row:
         raise HTTPException(404, "未留存报文或已超过保留期限")
-    return read_log(*row)
+    return read_log(db, *row)
 
 
 @router.get(BASE + "/receipts", response_model=ReceiptPage)

@@ -1,9 +1,11 @@
+import hashlib
 import json
 import secrets
 from contextlib import ExitStack
 from datetime import timedelta
 from decimal import Decimal
 from itertools import count
+from unittest.mock import Mock
 
 import pytest
 from cryptography.fernet import Fernet
@@ -12,7 +14,13 @@ from pydantic import SecretStr
 from sqlalchemy import delete, select, update
 
 from app.charging_interfaces import crypto_box
-from app.charging_push import CALLBACK_PATH, PushCredentials, decode_notification, process_one
+from app.charging_push import (
+    CALLBACK_PATH,
+    Envelope,
+    PushCredentials,
+    decode_notification,
+    process_one,
+)
 from app.charging_push_data import (
     METHODS,
     PushDataError,
@@ -24,7 +32,7 @@ from app.charging_push_data import (
     connector_targets,
     order_energy_source,
 )
-from app.charging_push_logs import masked_body, purge_expired
+from app.charging_push_logs import purge_expired, read_log, save_log
 from app.config import ChargingIntegration, settings
 from app.customer_charging import BEIJING
 from app.db import SessionLocal
@@ -208,39 +216,68 @@ def test_notification_decryption_and_body_errors_are_distinct():
         decode_notification(wire, "notification_stationStatus", wire.encrypt([]))
 
 
-def test_push_diagnostics_mask_unknown_and_sensitive_fields_before_storage():
-    original = {
-        "StationID": "1234567890123456789",
-        "StationInfo": {
-            "StationID": "1234567890",
-            "StationTel": "private",
-            "ServiceTel": "private",
-            "Owner": {"OperatorSecret": "private"},
-            "EquipmentInfos": [{"EquipmentID": "EQ-1", "DataSecretIV": "private"}],
-        },
-        "OrderInfo": {
-            "StartChargeSeq": "private1234",
-            "VIN": "private",
-            "CarNo": "private",
-            "MobileNumber": "private",
-            "Money": "private",
-            "Elect": Decimal("42.005"),
-        },
-        "ConnectorStatusInfo": {"ConnectorID": "gun-1", "Status": "private"},
-        "Authorization": "private",
-        "AccessToken": "private",
-        "newField": [{"ConnectorID": "private"}],
-    }
-    masked = masked_body(original)
-    assert "private" not in str(masked)
-    assert masked["StationID"] == original["StationID"]
-    assert masked["StationInfo"]["StationID"] == "1234567890"
-    assert masked["StationInfo"]["EquipmentInfos"][0]["EquipmentID"] == "EQ-1"
-    assert masked["OrderInfo"]["StartChargeSeq"] == "**1234"
-    assert masked["OrderInfo"]["Elect"] == 42.005
-    exact = "123456789012.123456"
-    assert masked_body({"Elect": Decimal(exact)})["Elect"] == exact
-    assert original["OrderInfo"]["VIN"] == "private"
+def test_push_log_keeps_exact_numbers_without_channel_keys(monkeypatch):
+    box = Fernet(Fernet.generate_key())
+    monkeypatch.setattr("app.charging_push_logs.crypto_box", lambda: box)
+    body = {"OrderInfo": {"Elect": Decimal("123456789012.123456"), "Money": Decimal("12.50")}}
+    receipt = ChargingPushReceipt(
+        operator_id=1, id=42, method="notification_orderInfo", fingerprint="example",
+        result={"accepted": True}, received_at=now(),
+    )
+    db, envelope = Mock(), Mock()
+    envelope.model_dump.return_value = {"Data": "ciphertext"}
+    save_log(db, box, receipt, envelope, body, {"Data": "reply"})
+    log = db.add.call_args.args[0]
+    view = read_log(db, receipt, log)
+    db.get.assert_not_called()
+    assert view.decoded_complete
+    assert json.loads(view.decoded_json, parse_float=Decimal) == body
+    assert '"Money": 12.50' in view.decoded_json
+
+
+@pytest.mark.parametrize("is_test", [True, False])
+def test_old_push_log_recovers_only_with_matching_channel_keys(monkeypatch, is_test):
+    box = Fernet(Fernet.generate_key())
+    monkeypatch.setattr("app.charging_push_logs.crypto_box", lambda: box)
+    keys = credentials()
+    wire = keys.wire()
+    body = {"StationInfo": {"Address": "示例路", "EquipmentInfos": [{"Power": 35.5}]}}
+    sender, stamp, seq = "TEST00001", "20261217123456", "0001"
+    data = wire.encrypt(body)
+    signed = sender + data + stamp + seq
+    envelope = Envelope(
+        OperatorID=sender, Data=data, TimeStamp=stamp, Seq=seq, Sig=wire.sign(signed)
+    )
+    receipt = ChargingPushReceipt(
+        operator_id=1, id=42, method="notification_stationInfo", is_test=is_test,
+        fingerprint=hashlib.sha256(signed.encode()).hexdigest(),
+        result={"accepted": False}, received_at=now(),
+    )
+    db = Mock()
+    channel = ChargingPushChannel(operator_id=1, sender_id=sender)
+    db.get.return_value = channel
+    save_log(db, box, receipt, envelope, body, wire.response({"Status": 1}))
+    log = db.add.call_args.args[0]
+    snapshot = json.loads(box.decrypt(log.sealed_log.encode()))
+    snapshot.pop("version")
+    snapshot["decoded"] = {"StationInfo": {"Address": "****"}}
+    original = box.encrypt(json.dumps(snapshot).encode()).decode()
+    log.sealed_log = original
+
+    # The alternate environment must never be tried, even if its keys would decrypt.
+    channel.test_credentials = keys.seal(box, 1, "test")
+    channel.active_credentials = keys.seal(box, 1, "live")
+    field, env = ("test_credentials", "test") if is_test else ("active_credentials", "live")
+    full = read_log(db, receipt, log)
+    assert full.decoded_complete and json.loads(full.decoded_json) == body
+    assert log.sealed_log == original
+    changed_iv = keys.model_copy(update={"data_iv": credentials().data_iv})
+    for invalid in (None, keys.seal(box, 2, env), credentials().seal(box, 1, env),
+                    changed_iv.seal(box, 1, env)):
+        setattr(channel, field, invalid)
+        fallback = read_log(db, receipt, log)
+        assert not fallback.decoded_complete
+        assert json.loads(fallback.decoded_json) == snapshot["decoded"]
 
 
 def check_log_access(operator, other, admin, association, rows, monkeypatch):
@@ -258,9 +295,10 @@ def check_log_access(operator, other, admin, association, rows, monkeypatch):
         for actor in (operator, admin):
             assert actor.get(BASE + "/receipts").status_code == 200
             assert actor.get(log_url).status_code == 403
-    assert "not-in-the-ledger" not in own.text
+    assert own.json()["decoded_complete"] is True
     data = json.loads(own.json()["decoded_json"])["OrderInfo"]
-    assert data["StartChargeSeq"] == "**ID-1" and data["MobileNumber"] == "****"
+    assert data["StartChargeSeq"] == "OID-1" and data["MobileNumber"] == "not-in-the-ledger"
+    assert data["Money"] == "12.50"
     assert own.json()["response_status"] == 0
     with SessionLocal() as db:
         for item in rows:
@@ -450,9 +488,34 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             activate = {"action": "activate", "version": response.json()["version"]}
             assert admin.post(route + "/actions", json=activate).status_code == 409
             token = request_token(provider, test_keys)
-            missing = {"StationInfo": [{"StationID": f"new-{tag}", "OperatorID": upstream}]}
+            missing = {
+                "StationID": "9000000000000000001",
+                "ChannelID": "sample-channel",
+                "StationInfo": {
+                    "channelId": "sample-channel",
+                    "StationID": "0000000001",
+                    "OperatorID": upstream,
+                    "Address": "示例路 1 号",
+                    "AreaCode": "350102",
+                    "BarrierFlag": 0,
+                    "BusineHours": "08:00-21:00",
+                    "CanopyFlag": False,
+                    "Construction": None,
+                    "CountryCode": "CN",
+                    "ElectricityFee": "0.8000",
+                    "EquipmentInfos": [{
+                        "ConnectorInfos": [{"ConnectorID": str(i)} for i in range(105)],
+                    }],
+                    "扩展字段": [{"a-b": {"厂家字段": [1, "", True, 9999999999999999999]}}],
+                },
+            }
             notification = "notification_stationInfo"
             assert post(provider, test_keys.wire(), notification, missing, token) == {"Status": 1}
+            rejected = operator.get(BASE + "/receipts").json()["items"][0]
+            assert rejected["error"] == "场站未获授权或未完成台账绑定"
+            site_log = operator.get(BASE + f"/receipts/{rejected['id']}/log").json()
+            assert site_log["decoded_complete"] is True
+            assert json.loads(site_log["decoded_json"]) == missing
             with SessionLocal() as db:
                 assert not db.scalar(select(SyncTask.id).where(SyncTask.operator_id == operator_id))
             for method, payload in examples.items():
@@ -579,14 +642,14 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             log = operator.get(log_url).json()
             assert json.loads(log["request_json"]) == malformed
             assert json.loads(log["response_json"]) == reply.json() and log["response_status"] == 1
-            assert json.loads(log["decoded_json"])["ConnectorStatusInfo"]["ConnectorID"] == gun
-            assert "private-value" not in str(log) and live_token not in str(log)
+            assert json.loads(log["decoded_json"]) == no_stamp
+            assert log["decoded_complete"] and live_token not in str(log)
             with SessionLocal.begin() as db:
                 assert db.get(ChargingPushReceipt, rejected["id"]).payload is None
                 saved = db.get(ChargingPushLog, rejected["id"])
                 assert gun not in saved.sealed_log and malformed["Data"] not in saved.sealed_log
                 opened = box.decrypt(saved.sealed_log.encode())
-                assert b"private-value" not in opened and live_token.encode() not in opened
+                assert b"private-value" in opened and live_token.encode() not in opened
                 saved.sealed_log = db.get(ChargingPushLog, rows[0]["id"]).sealed_log
             assert operator.get(log_url).status_code == 503
             with SessionLocal.begin() as db:
@@ -605,6 +668,7 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             rejected = operator.get(BASE + "/receipts").json()["items"][0]
             log = operator.get(BASE + f"/receipts/{rejected['id']}/log").json()
             assert log["decoded_json"] is None and "private-plaintext" not in str(log)
+            assert not log["decoded_complete"]
             assert log["response_status"] == 1
             monkeypatch.setattr(
                 "app.sync.ChargingClient.query",
@@ -649,6 +713,7 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             inventory = select(SyncTask).where(
                 SyncTask.operator_id == operator_id, SyncTask.purpose == "inventory"
             )
+            missing = {"StationInfo": [{"StationID": f"new-{tag}", "OperatorID": upstream}]}
             for bad in (
                 {"StationInfo": [{"StationID": "unattributed"}]},
                 {"StationInfo": [{"StationID": "foreign", "OperatorID": "NOTOURS01"}]},
