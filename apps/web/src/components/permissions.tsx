@@ -19,8 +19,9 @@ export function PermissionProvider({
     </PermissionContext.Provider>
   );
 }
-export function useCapability(code: string) {
-  return useContext(PermissionContext).permissions.includes(code);
+export function useCapability(code: string, alternative?: string) {
+  const { permissions } = useContext(PermissionContext);
+  return permissions.includes(code) || (!!alternative && permissions.includes(alternative));
 }
 export function useDistrictScope() {
   return useContext(PermissionContext).allowedDistricts;

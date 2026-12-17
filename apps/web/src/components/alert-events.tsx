@@ -185,7 +185,7 @@ export function AlertEvents({
   const [detailId, setDetailId] = useState<number | null>(null);
   const [reload, setReload] = useState(0);
   const revision = usePageRefresh();
-  const canExport = useCapability("statistics.export");
+  const canExport = useCapability("alerts.export", "statistics.export");
   const [category, setCategory] = useState<Category>(remembered.category);
   const [draft, setDraft] = useState(remembered.draft);
   const [query, setQuery] = useState(remembered.query);

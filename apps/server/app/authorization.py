@@ -50,12 +50,14 @@ LABELS = {
     "hazards.close": "隐患跟踪关闭",
     "hazards.export": "隐患督办导出",
     "inspections.read": "巡检查看",
+    "inspections.export": "巡检导出",
     "inspections.assign": "巡检任务下发",
     "inspections.materials": "巡检整改材料维护",
     "inspections.reply": "巡检整改回复",
     "inspections.return": "巡检退回补充",
     "inspections.close": "巡检复核关闭",
     "alerts.read": "告警查看",
+    "alerts.export": "告警导出",
     "alerts.rules": "告警规则版本配置",
     "alerts.notifications": "告警通知与接收人管理",
     "alerts.samples": "告警演示样本验证",
@@ -127,6 +129,8 @@ BASE = {
         "hazards.reply",
         "hazards.export",
         "inspections.read",
+        "inspections.export",
+        "alerts.export",
         "inspections.materials",
         "inspections.reply",
         "alerts.read",
@@ -228,7 +232,11 @@ def permissions(db, user):
 
 
 def require(db, user, capability):
-    if capability not in permissions(db, user):
+    granted = permissions(db, user)
+    # Older API clients paired the module read grant with statistics.export.
+    if capability in {"inspections.export", "alerts.export"} and "statistics.export" in granted:
+        return
+    if capability not in granted:
         raise HTTPException(403, "当前账号未获该业务权限")
 
 
@@ -245,7 +253,8 @@ def authorize_business_write(db, user, request, capability):
     session_active(db, request, user)
     if user.must_change_password:
         raise HTTPException(403, "请先修改临时密码")
-    require(db, user, capability.split(".")[0] + ".read")
+    if not capability.endswith(".read"):
+        require(db, user, capability.split(".")[0] + ".read")
     require(db, user, capability)
 
 
@@ -431,7 +440,7 @@ def request_capability(request):
         return "inspections.assign"
     if head == "inspections":
         if read and parts == ["inspections", "export"]:
-            return "statistics.export"
+            return "inspections.export"
         if read:
             return "inspections.read"
         if "attachments" in parts:
@@ -443,7 +452,7 @@ def request_capability(request):
         raise HTTPException(403, "巡检接口未配置动作权限")
     if head == "alerts":
         if read and parts == ["alerts", "export"]:
-            return "statistics.export"
+            return "alerts.export"
         if len(parts) >= 2 and parts[1] == "notifications":
             return "alerts.notifications"
         if len(parts) >= 2 and parts[1] == "configured-rules" and not read:
@@ -461,7 +470,7 @@ def request_capability(request):
             return "alerts.acknowledge"
         raise HTTPException(403, "告警接口未配置动作权限")
     if parts == ["sync", "tasks", "me"]:
-        return "applications.read" if read else "applications.submit"
+        return "applications.read"
     if head == "sync":
         return head + (".read" if read else ".write")
     if parts == ["charging-interfaces", "me"]:

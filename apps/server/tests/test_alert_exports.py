@@ -146,6 +146,15 @@ def test_export_requires_read_and_export_grants_independently(setup, accounts, s
             assert client.get("/api/v1/alerts").status_code == 200
             assert client.get("/api/v1/alerts/export").status_code == 403
             with SessionLocal.begin() as db:
+                db.get(RoleProfile, pid).permissions = ["alerts.read", "alerts.export"]
+            assert client.get(
+                "/api/v1/alerts/export",
+                params={
+                    "start_at": "2026-11-01T00:00:00+08:00",
+                    "end_at": "2026-12-01T00:00:00+08:00",
+                },
+            ).status_code == 200
+            with SessionLocal.begin() as db:
                 db.get(RoleProfile, pid).permissions = ["statistics.export"]
             assert (
                 client.get(

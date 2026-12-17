@@ -224,8 +224,8 @@ def main():
                         },
                     )
                 expected[index] = ids
-        subprocess.run(["uv", "run", "alembic", "upgrade", "head"], cwd=root, env=env, check=True)
-        subprocess.run(["uv", "run", "alembic", "check"], cwd=root, env=env, check=True)
+        # Check the legacy grant sets and downgrade guards before irreversible 0074.
+        subprocess.run(["uv", "run", "alembic", "upgrade", "0073"], cwd=root, env=env, check=True)
         with Session(scratch) as db:
             rows = {a.id: a for a in db.scalars(select(RatingApplication))}
             grants = {
@@ -880,6 +880,23 @@ def main():
             )
         subprocess.run(["uv", "run", "alembic", "downgrade", "0043"], cwd=root, env=env, check=True)
         subprocess.run(["uv", "run", "alembic", "upgrade", "head"], cwd=root, env=env, check=True)
+        subprocess.run(["uv", "run", "alembic", "check"], cwd=root, env=env, check=True)
+        with Session(scratch) as db:
+            upgraded = {
+                row.name: row
+                for row in db.execute(text("SELECT name,permissions,version FROM role_profiles"))
+            }
+            for role, old in grants.items():
+                current = upgraded["migration-" + role]
+                assert current.version == old["version"] + 1
+                assert set(old["permissions"]).issubset(current.permissions)
+                assert "stations.export" in current.permissions
+                assert "content.public" not in current.permissions
+            assert "applications.export" in upgraded["migration-operator"].permissions
+            assert "applications.review" not in upgraded["migration-operator"].permissions
+            assert upgraded["migration-readonly"].version == 2
+            assert upgraded["migration-readonly"].permissions == ["stations.export", "stations.read"]
+        print("Verified menu actions and role boundaries on upgrade.")
         print(
             "Verified protected draft/revision/archive downgrade refusal and safe empty-control round trip."
         )

@@ -57,9 +57,9 @@ test("account deletion keeps actions aligned and focuses cancel", async ({ page 
   await expect(row).toBeVisible();
 });
 
-test("configured read-only role hides writes and revokes the prior session", async ({
+test("configured menu role includes page actions and revokes the prior session", async ({
   browser,
-}) => {
+}, testInfo) => {
   const fixture = JSON.parse(
     execFileSync(
       "uv",
@@ -81,7 +81,7 @@ test("configured read-only role hides writes and revokes the prior session", asy
     await reg
       .getByRole("button", { name: "新建权限角色", exact: true })
       .click();
-    const profileName = fixture.name + "只读";
+    const profileName = fixture.name + "接入岗";
     await reg.getByLabel("权限角色名称").fill(profileName);
     await reg
       .getByRole("radiogroup", { name: "权限基础身份" })
@@ -107,11 +107,54 @@ test("configured read-only role hides writes and revokes the prior session", asy
     const row = reg.getByRole("row").filter({
       has: reg.getByRole("cell", { name: fixture.username, exact: true }),
     });
-    await row.getByRole("button", { name: "配置账号权限" }).click();
-    await reg.getByLabel("账号权限角色").selectOption(String(profileId));
-    await reg.getByLabel("账号权限变更依据").fill("演示只读岗位分工");
-    await reg.getByRole("button", { name: "保存账号授权" }).click();
+    const edit = row.getByRole("button", { name: "配置账号权限" });
+    const role = reg.getByLabel("账号权限角色");
+    const reason = reg.getByLabel("账号权限变更依据");
+    const save = reg.getByRole("button", { name: "保存账号授权" });
+    const back = reg.getByRole("button", { name: "返回账号列表" });
+    let updates = 0;
+    reg.on("request", (req) => {
+      if (req.method() === "PATCH" && /\/accounts\/\d+$/.test(req.url())) updates++;
+    });
+    await edit.click();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(role).toBeFocused();
+    await expect(role).toHaveAccessibleDescription("请选择关联角色");
+    await role.selectOption(String(profileId));
+    for (const value of ["", "   "]) {
+      await reason.fill(value);
+      await save.click();
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveAccessibleDescription("请填写变更依据");
+      await expect(role).toHaveValue(String(profileId));
+    }
+    expect(updates).toBe(0);
+    await reason.fill("演示接入岗位分工");
+    await expect(reg.getByText("请填写变更依据", { exact: true })).toBeHidden();
+    for (const width of [390, 1470]) {
+      await reg.setViewportSize({ width, height: 844 });
+      const [left, right] = await Promise.all([back.boundingBox(), save.boundingBox()]);
+      expect(left!.y).toBe(right!.y);
+      expect(left!.height).toBe(right!.height);
+      expect(await reg.locator(".account-settings-panel").evaluate(
+        (panel) => panel.clientWidth >= panel.parentElement!.clientWidth - 2 &&
+          panel.scrollWidth <= panel.clientWidth,
+      )).toBe(true);
+      await reg.screenshot({ path: testInfo.outputPath(`account-authorization-${width}.png`) });
+    }
+    const saved = reg.waitForResponse(
+      (r) => r.request().method() === "PATCH" && /\/accounts\/\d+$/.test(r.url()),
+    );
+    await save.click();
+    expect((await saved).status()).toBe(200);
+    expect(updates).toBe(1);
+    await expect(reg.getByRole("status").filter({ hasText: "账号授权已保存" })).toBeVisible();
     await expect(row).toContainText(profileName);
+    await edit.click();
+    await expect(role).toHaveValue(String(profileId));
+    await expect(reason).toHaveValue("");
+    await back.click();
     await navigateWorkspace(reg, "角色管理");
     await reg.getByLabel("角色名称", { exact: true }).fill(profileName);
     await reg.getByLabel("角色类型", { exact: true }).selectOption("operator");
@@ -193,15 +236,19 @@ test("configured read-only role hides writes and revokes the prior session", asy
       .toHaveCSS("position", "absolute");
     await expect(
       op.getByRole("button", { name: "新增接入申请", exact: true }),
-    ).toHaveCount(0);
+    ).toBeEnabled();
+    await expect(op.getByRole("button", { name: "接口配置", exact: true })).toBeVisible();
+    await expect(op.getByRole("link", { name: "导出申请清单" })).toBeVisible();
+    expect((await op.request.get("/api/v1/applications/export")).status()).toBe(200);
+    await expect(op.getByRole("button", { name: "同步电站" })).toBeDisabled();
+    await expect(op.getByText(/主动拉取尚未启用/)).toBeVisible();
+    await op.screenshot({ path: testInfo.outputPath("operator-menu-actions.png") });
     await navigateWorkspace(op, "企业资料");
     await expect(op.getByRole("heading", { name: "本企业资料", exact: true }))
       .toHaveCSS("position", "absolute");
+    await expect(op.getByRole("link", { name: "导出企业CSV" })).toBeVisible();
     await op.getByRole("button", { name: "详情", exact: true }).click();
-    await expect(op.getByRole("button", { name: "维护企业资料" })).toHaveCount(
-      0,
-    );
-    await expect(op.getByRole("link", { name: "导出企业CSV" })).toHaveCount(0);
+    await expect(op.getByRole("button", { name: "维护企业资料" })).toBeEnabled();
     expect((await op.request.get("/api/v1/subsidy/claims")).status()).toBe(403);
     await op.screenshot({
       path: "test-results/limited-company-role.png",
@@ -384,7 +431,7 @@ test("administrator-created account rotates its temporary password before any bu
 });
 
 
-test("menu tree preserves existing grants and revokes operations when their menu is removed", async ({ page }) => {
+test("menu tree fills existing grants and revokes operations when their menu is removed", async ({ page }) => {
   await login(page, "regulator");
   const { csrf_token: csrf } = await (await page.request.get("/api/v1/auth/me")).json();
   const headers = { "x-csrf-token": csrf };
@@ -409,6 +456,9 @@ test("menu tree preserves existing grants and revokes operations when their menu
     await tree.getByRole("button", { name: "展开接入申请", exact: true }).click();
     const access = tree.getByRole("checkbox", { name: "接入申请", exact: true });
     await expect(access).toBeChecked();
+    const ledger = tree.getByRole("checkbox", { name: "信息推送", exact: true });
+    await expect(ledger).toBeEnabled();
+    await expect(ledger).toBeChecked();
     await expect(tree.getByText("办理、导出等权限", { exact: true })).toHaveCount(0);
     await page.getByLabel("权限角色名称").fill(name + "-renamed");
     const saveRole = async () => {
@@ -422,14 +472,24 @@ test("menu tree preserves existing grants and revokes operations when their menu
       profile = await response.json();
     };
     await saveRole();
-    expect(profile.permissions).toEqual([...original].sort());
+    const accessGrants = [
+      "applications.create", "applications.edit", "applications.export",
+      "applications.materials", "applications.read", "applications.submit",
+      "applications.withdraw", "stations.export", "stations.read",
+    ];
+    expect(profile.permissions).toEqual(accessGrants);
 
     await row.getByRole("button", { name: "修改", exact: true }).click();
     const all = tree.getByRole("checkbox", { name: "全选侧边栏", exact: true });
     await all.check();
     await expect(tree.getByRole("checkbox", { name: "星级站申报", exact: true })).toBeChecked();
     await all.uncheck();
+    await tree.getByRole("button", { name: "展开接入申请", exact: true }).click();
+    await expect(ledger).not.toBeChecked();
     await expect(tree.getByRole("checkbox", { name: "接入汇总", exact: true })).toBeChecked();
+    await saveRole();
+    expect(profile.permissions).toEqual(["stations.export", "stations.read"]);
+    await row.getByRole("button", { name: "修改", exact: true }).click();
     await access.check();
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -438,10 +498,7 @@ test("menu tree preserves existing grants and revokes operations when their menu
     );
     expect(fits).toBe(true);
     await saveRole();
-    expect(profile.permissions).toEqual([
-      "applications.read",
-      "stations.read",
-    ]);
+    expect(profile.permissions).toEqual(accessGrants);
   } finally {
     const deleted = await page.request.delete(`/api/v1/roles/${profile.id}?version=${profile.version}`, { headers });
     expect(deleted.ok()).toBe(true);

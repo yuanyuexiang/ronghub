@@ -4,7 +4,7 @@ import type { ApiSchemas } from "../lib/typed-api";
 import {
   auxiliaryNavigation,
   workspaceMenu,
-  workspaceMenuPermissions,
+  workspaceMenuGrant,
   workspaceNavigation,
   type NavigationItem,
 } from "./workspace-navigation";
@@ -42,6 +42,7 @@ const modulesRequiringRead = new Set([
 function prerequisites(code: string): string[] {
   const [module, action] = code.split(".");
   const requires = [];
+  if (module === "registrations") requires.push("companies.read");
   if (
     action !== "read" &&
     (modulesRequiringRead.has(module) ||
@@ -57,21 +58,17 @@ function menuPermission(
   { tab, view }: NavigationItem,
   role: Role,
 ): MenuPermission | undefined {
-  const read = workspaceMenuPermissions[tab];
+  const read = workspaceMenuGrant(tab, role);
   if (tab === "权限与账号") {
     return {
       code: view === "roles" ? "roles.manage" : "accounts.manage",
       requires: [],
     };
   }
-  if (tab === "公告与通知" && view === "protocol") {
-    return { code: contentManage, requires: ["content.read"] };
-  }
+  if (read === contentManage) return { code: read, requires: ["content.read"] };
   if (tab === "人员账号申请") return { code: "accounts.manage", requires: [] };
-  if (tab === "接口接入") return { code: "applications.read", requires: [] };
   if (tab === "操作日志") return { code: "audits.read", requires: [] };
-  if (tab === "工作台" || tab === "场站台账")
-    return { code: stationRead, requires: [] };
+  if (tab === "工作台") return { code: stationRead, requires: [] };
   if (view === "create" && tab === "星级申报") {
     return { code: "ratings.create", requires: ["ratings.read"] };
   }
@@ -317,7 +314,7 @@ export function RolePermissionsEditor({
           )}
         </div>
       </div>
-      <p className="muted">共用查看权限的菜单会同步勾选。</p>
+      <p className="muted">勾选菜单后，自动包含该身份在页面内的操作。共用权限的菜单会同步勾选。</p>
     </section>
   );
 }

@@ -21,6 +21,7 @@ export function RoleSelect({
   emptyLabel = "请选择角色",
   disabled,
   required,
+  errorId,
   groupByType,
   versioned,
   children,
@@ -32,6 +33,7 @@ export function RoleSelect({
   emptyLabel?: string;
   disabled?: boolean;
   required?: boolean;
+  errorId?: string;
   groupByType?: boolean;
   versioned?: boolean;
   children?: React.ReactNode;
@@ -47,6 +49,8 @@ export function RoleSelect({
   return (
     <select
       aria-label={label}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}

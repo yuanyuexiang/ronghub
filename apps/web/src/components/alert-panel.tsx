@@ -73,7 +73,7 @@ export function AlertPanel({
     setLocalView(value);
     onViewChange?.(value);
   }
-  const canExport = useCapability("statistics.export");
+  const canExport = useCapability("alerts.export", "statistics.export");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const canRules = useCapability("alerts.rules");

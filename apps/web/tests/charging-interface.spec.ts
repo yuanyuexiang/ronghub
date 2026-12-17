@@ -264,7 +264,7 @@ test.describe("station ledger sync", () => {
     let finished = false;
     await page.route("**/api/v1/auth/me", (route) =>
       route.fulfill({
-        json: { ...operator, permissions: [...operator.permissions, "stations.export"] },
+        json: { ...operator, permissions: ["applications.read", "stations.read", "stations.export"] },
       }),
     );
     await page.route("**/api/v1/map/stations?*", (route) => {
@@ -368,7 +368,7 @@ test.describe("station ledger sync", () => {
   });
 
   for (const [name, overrides] of [
-    ["read-only operator", { permissions: ["stations.read", "applications.read"] }],
+    ["operator without access menu", { permissions: ["stations.read"] }],
     ["district operator", { allowed_districts: ["鼓楼区"] }],
     ["regulator", { role: "regulator", operator_id: null }],
     ["association", { role: "association", operator_id: null }],
@@ -383,7 +383,13 @@ test.describe("station ledger sync", () => {
         return route.fulfill({ json: { available: true } });
       });
       await page.goto(ledger);
-      await expect(page.getByText(station.name)).toBeVisible();
+      if (name === "operator without access menu") {
+        await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+        await expect(page.getByText("接入申请", { exact: true })).toHaveCount(0);
+        await expect(page.getByText(station.name)).toHaveCount(0);
+      } else {
+        await expect(page.getByText(station.name)).toBeVisible();
+      }
       await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
       expect(requests).toBe(0);
     });

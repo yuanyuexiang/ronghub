@@ -11,7 +11,7 @@ export function InspectionExport({
   query: QueueQuery;
   busy: boolean;
 }) {
-  const allowed = useCapability("statistics.export");
+  const allowed = useCapability("inspections.export", "statistics.export");
   const [exporting, setExporting] = useState(false),
     [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null),

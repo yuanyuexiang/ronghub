@@ -3,9 +3,39 @@ import secrets
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
+from app.authorization import BASE
 from app.db import SessionLocal
 from app.main import app
+from app.menu_grants_v1 import expand_menu_grants
 from app.models import Audit, LoginSession, RoleProfile, User
+
+
+def test_menu_actions_follow_identity_and_do_not_grant_publication():
+    for role, ceiling in BASE.items():
+        menus = sorted(
+            c for c in ceiling if c.endswith((".read", ".manage")) or c == "ratings.create"
+        )
+        grants = expand_menu_grants(role, menus)
+        assert set(grants) == ceiling - {"content.public"}
+        assert expand_menu_grants(role, grants) == grants
+
+    assert expand_menu_grants("operator", ["stations.read", "applications.read"]) == [
+        "applications.create",
+        "applications.edit",
+        "applications.export",
+        "applications.materials",
+        "applications.read",
+        "applications.submit",
+        "applications.withdraw",
+        "stations.export",
+        "stations.read",
+    ]
+    assert expand_menu_grants("association", ["stations.read"]) == [
+        "stations.export",
+        "stations.read",
+    ]
+    assert "content.manage" not in expand_menu_grants("regulator", ["content.read"])
+    assert "ratings.create" not in expand_menu_grants("operator", ["ratings.read"])
 
 
 def test_capability_revocation_and_bounded_delegation(accounts, staff, business_login):
@@ -77,6 +107,10 @@ def test_capability_revocation_and_bounded_delegation(accounts, staff, business_
         assert op.get("/api/v1/auth/me").status_code == 401
         oh = login(op, names[0])
         assert op.get("/api/v1/applications").status_code == 200
+        # Pull is available with access to the menu, even without application submission.
+        sync_url = "/api/v1/sync/tasks/me"
+        sync_request = {"request_key": secrets.token_hex(16)}
+        assert op.post(sync_url, headers=oh, json=sync_request).status_code == 409
         notice_export = "/api/v1/content/operator-notices/export"
         assert op.get(notice_export).status_code == 200
         assert reg.get(notice_export).status_code == 403
@@ -99,7 +133,8 @@ def test_capability_revocation_and_bounded_delegation(accounts, staff, business_
         )
         assert withdrawn.status_code == 200
         assert op.get("/api/v1/auth/me").status_code == 401
-        login(op, names[0])
+        oh = login(op, names[0])
+        assert op.post(sync_url, headers=oh, json=sync_request).status_code == 403
         assert op.get("/api/v1/applications").status_code == 403
         assert op.get(notice_export).status_code == 403
         assert op.get("/api/v1/dashboard").json()["pending"] is None
@@ -178,6 +213,20 @@ def test_capability_revocation_and_bounded_delegation(accounts, staff, business_
                     "role_profile_id": manager["id"],
                     "enabled": True,
                     "reason": "自行变更",
+                },
+            ).status_code
+            == 403
+        )
+        # A menu also delegates its actions. This manager cannot export stations.
+        assert (
+            limited.post(
+                "/api/v1/roles",
+                headers=lh,
+                json={
+                    "name": "菜单越权-" + secrets.token_hex(6),
+                    "base_role": "operator",
+                    "permissions": ["stations.read"],
+                    "by_menu": True,
                 },
             ).status_code
             == 403

@@ -9,11 +9,12 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.main import passwords
+from app.menu_grants_v1 import expand_menu_grants
 from app.models import Operator, RoleProfile, Station, User
 
 ROLE_PRESETS = [
     (
-        "监管查看员",
+        "监管业务员",
         "regulator",
         [
             "stations.read",
@@ -30,7 +31,7 @@ ROLE_PRESETS = [
     (
         "协会评审员",
         "association",
-        ["stations.read", "ratings.read", "ratings.review"],
+        ["stations.read", "ratings.read"],
     ),
     (
         "运营商申报员",
@@ -38,23 +39,9 @@ ROLE_PRESETS = [
         [
             "stations.read",
             "applications.read",
-            "applications.create",
-            "applications.edit",
-            "applications.materials",
-            "applications.submit",
-            "applications.withdraw",
             "subsidy.read",
-            "subsidy.create",
-            "subsidy.edit",
-            "subsidy.materials",
-            "subsidy.submit",
-            "subsidy.withdraw",
             "ratings.read",
             "ratings.create",
-            "ratings.edit",
-            "ratings.materials",
-            "ratings.submit",
-            "ratings.withdraw",
         ],
     ),
 ]
@@ -64,7 +51,7 @@ def seed_roles(db):
     db.execute(
         insert(RoleProfile)
         .values([
-            {"name": name, "base_role": role, "permissions": sorted(grants)}
+            {"name": name, "base_role": role, "permissions": expand_menu_grants(role, grants)}
             for name, role, grants in ROLE_PRESETS
         ])
         .on_conflict_do_nothing(index_elements=[RoleProfile.name])

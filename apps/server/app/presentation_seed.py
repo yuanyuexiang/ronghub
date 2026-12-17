@@ -29,6 +29,7 @@ from app.authorization import require
 from app.config import settings
 from app.db import SessionLocal
 from app.inspection_documents import ExecutionContact
+from app.menu_grants_v1 import expand_menu_grants
 from app.models import (
     AlertEvent,
     AlertRule,
@@ -1278,23 +1279,24 @@ def seed_role_samples(db):
     require(db, regulator, "accounts.manage")
     examples = (
         (
-            "演示·监管业务只读",
+            "演示·监管业务办理",
             "regulator",
             ["stations.read", "applications.read", "subsidy.read", "statistics.read"],
         ),
         (
             "演示·协会星级评审",
             "association",
-            ["stations.read", "ratings.read", "ratings.review", "statistics.read"],
+            ["stations.read", "ratings.read", "statistics.read"],
         ),
         (
-            "演示·运营商业务只读",
+            "演示·运营商业务办理",
             "operator",
             ["stations.read", "applications.read", "ratings.read", "subsidy.read"],
         ),
     )
     roles = {}
     for name, base, grants in examples:
+        grants = expand_menu_grants(base, grants)
         profile = db.scalar(select(RoleProfile).where(RoleProfile.name == name))
         if profile is None:
             validate_grant(db, regulator, base, grants)
@@ -1310,7 +1312,7 @@ def seed_role_samples(db):
     sample = db.scalar(select(User).where(User.username == username))
     if sample is None:
         profile = roles["operator"]
-        if not set(profile.permissions).issubset(examples[-1][2]):
+        if not set(profile.permissions).issubset(expand_menu_grants("operator", examples[-1][2])):
             raise ValueError(
                 "The example operator role was changed and cannot be assigned by the seed"
             )

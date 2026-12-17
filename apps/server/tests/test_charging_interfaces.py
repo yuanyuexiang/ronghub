@@ -16,6 +16,7 @@ from app.models import (
     ChargingPullHistory,
     Connector,
     Equipment,
+    RoleProfile,
     Station,
     SyncTask,
     User,
@@ -195,7 +196,27 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
                 ).status_code
                 == 403
             )
-            manual = operator.post(own_sync, json={**sync_request, "operator_id": other_id})
+            # An older menu-only role must be able to start a real inventory task
+            # without application submission rights or access to a second operator.
+            with SessionLocal.begin() as db:
+                profile = RoleProfile(
+                    name=f"access-menu-{tag}",
+                    base_role="operator",
+                    permissions=["stations.read", "applications.read"],
+                )
+                db.add(profile)
+                db.flush()
+                user = db.scalar(select(User).where(User.username == names[0]))
+                previous = user.role_profile_id
+                user.role_profile_id = profile_id = profile.id
+                user_id = user.id
+            try:
+                manual = operator.post(own_sync, json={**sync_request, "operator_id": other_id})
+            finally:
+                with SessionLocal.begin() as db:
+                    db.get(User, user_id).role_profile_id = previous
+                    db.flush()
+                    db.execute(delete(RoleProfile).where(RoleProfile.id == profile_id))
             assert manual.status_code == 202, manual.text
             assert manual.json()["operator_id"] == operator_id
             task_id = manual.json()["id"]

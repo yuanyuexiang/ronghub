@@ -205,6 +205,7 @@ def test_export_is_full_applied_query_not_a_page_and_refuses_overflow_without_tr
         (["inspections.read"], 200, 403),
         (["statistics.export"], 403, 403),
         (["inspections.read", "statistics.export"], 200, 200),
+        (["inspections.read", "inspections.export"], 200, 200),
     ],
 )
 def test_independent_read_and_export_permissions(case, grants, read_status, export_status):

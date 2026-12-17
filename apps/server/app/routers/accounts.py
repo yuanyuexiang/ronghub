@@ -23,6 +23,7 @@ from app.authorization import BASE, LABELS, normalize_grants, permissions, requi
 from app.config import settings
 from app.contracts import OkResponse
 from app.dependencies import DB, Actor, SnapshotActor, passwords
+from app.menu_grants_v1 import expand_menu_grants
 from app.models import (
     Audit,
     Operator,
@@ -45,10 +46,13 @@ class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     base_role: str
     permissions: list[str] = Field(max_length=100)
+    by_menu: bool = Field(default=False, description="按菜单配置角色，自动包含本身份的页面操作")
 
     @model_validator(mode="after")
-    def expand_legacy_grants(self):
+    def expand_grants(self):
         self.permissions = normalize_grants(self.base_role, self.permissions)
+        if self.by_menu:
+            self.permissions = expand_menu_grants(self.base_role, self.permissions)
         return self
 
 

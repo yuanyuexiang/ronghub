@@ -116,7 +116,7 @@ def own_station_sync(user: SnapshotActor, db: SnapshotDB):
 
 @router.post("/api/v1/sync/tasks/me", status_code=202, response_model=SyncTaskItem)
 def create_own_station_sync(body: SyncRequest, user: Actor, db: DB, request: Request):
-    authorize_business_write(db, user, request, "applications.submit")
+    authorize_business_write(db, user, request, "applications.read")
     operator_id = own_operator_id(db, user)
     db.get(Operator, operator_id, with_for_update=True)
     binding = own_inventory_binding(db, operator_id)

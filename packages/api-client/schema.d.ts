@@ -8773,6 +8773,12 @@ export interface components {
         ProfileEdit: {
             /** Base Role */
             base_role: string;
+            /**
+             * By Menu
+             * @description 按菜单配置角色，自动包含本身份的页面操作
+             * @default false
+             */
+            by_menu: boolean;
             /** Name */
             name: string;
             /** Permissions */
@@ -12440,6 +12446,12 @@ export interface components {
         app__routers__accounts__ProfileInput: {
             /** Base Role */
             base_role: string;
+            /**
+             * By Menu
+             * @description 按菜单配置角色，自动包含本身份的页面操作
+             * @default false
+             */
+            by_menu: boolean;
             /** Name */
             name: string;
             /** Permissions */

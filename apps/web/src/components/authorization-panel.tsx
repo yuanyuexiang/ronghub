@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, CircleCheck, KeyRound, UserRound } from "lucide-react";
+import { CircleCheck, KeyRound } from "lucide-react";
 import { useBusinessView } from "./business-view-context";
 import {
   WorkspaceViews,
@@ -166,7 +166,6 @@ export function AuthorizationPanel({
   const canRoles = useCapability("roles.manage"),
     canAccounts = useCapability("accounts.manage");
   const [profiles, setProfiles] = useState<Profile[]>([]),
-    [catalog, setCatalog] = useState<{ code: string; name: string }[]>([]),
     [bases, setBases] = useState<Record<string, string[]>>({}),
     [users, setUsers] = useState<Account[]>([]),
     [operators, setOperators] = useState<{ id: number; name: string }[]>([]),
@@ -193,6 +192,7 @@ export function AuthorizationPanel({
     [chosenRole, setChosenRole] = useState(""),
     [enabled, setEnabled] = useState(true),
     [reason, setReason] = useState(""),
+    [attemptedAccountSave, setAttemptedAccountSave] = useState(false),
     [showNew, setShowNew] = useState(false),
     [newName, setNewName] = useState(""),
     [newPassword, setNewPassword] = useState(""),
@@ -201,6 +201,7 @@ export function AuthorizationPanel({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [view, setView] = useBusinessView(canAccounts ? "accounts" : "roles");
+  const accountFormId = useId();
   const roleDirty =
     showRole &&
     !roleReadOnly &&
@@ -244,7 +245,6 @@ export function AuthorizationPanel({
       const data = await api.catalog(canRoles);
       if (generation !== loadSequence.current) return;
       setProfiles(data.items);
-      setCatalog(data.catalog || []);
       setBases(data.base_roles || {});
       if (canAccounts) {
         const filters = appliedListQuery.current;
@@ -348,13 +348,16 @@ export function AuthorizationPanel({
     setChosenRole(target.role_profile_id ? String(target.role_profile_id) : "");
     setEnabled(enabled);
     setReason("");
+    setAttemptedAccountSave(false);
   }
   const selectedNew = profiles.find((p) => String(p.id) === newRole);
   const accountRoles = account
     ? profiles.filter((p) => p.base_role === account.role)
     : [];
-  const canSaveAccount =
-    !busy && !!reason.trim() && accountRoles.some((role) => String(role.id) === chosenRole);
+  const selectedRole = accountRoles.find((role) => String(role.id) === chosenRole);
+  const missingRole = attemptedAccountSave && !selectedRole;
+  const missingReason = attemptedAccountSave && !reason.trim();
+  const roleUnavailable = editingAccountScope ? !selectedRole : !accountRoles.length;
   return (
     <div
       className="business-stack authorization-workspace"
@@ -447,6 +450,7 @@ export function AuthorizationPanel({
                     name: roleName,
                     base_role: base,
                     permissions: grants,
+                    by_menu: true,
                   };
                   if (profile)
                     await api.editRole(profile.id, {
@@ -602,9 +606,7 @@ export function AuthorizationPanel({
                   <tr key={p.id}>
                     <td
                       className="record-list-key"
-                      title={`${p.permissions
-                        .map((k) => catalog.find((c) => c.code === k)?.name || k)
-                        .join("、")}（V${p.version}${
+                      title={`（V${p.version}${
                         canAccounts && Object.values(p.linked_companies ?? {}).length
                           ? `；关联企业：${Object.values(p.linked_companies ?? {}).join("、")}`
                           : ""
@@ -758,11 +760,7 @@ export function AuthorizationPanel({
       )}
       {canAccounts && (
         <section
-          className={
-            account
-              ? "panel account-settings-panel account-detail-panel"
-              : showNew ? "panel account-settings-panel" : "panel record-list"
-          }
+          className={account || showNew ? "panel account-settings-panel" : "panel record-list"}
           hidden={view === "roles" || showRole}
         >
           {!showNew && !account && (
@@ -957,37 +955,45 @@ export function AuthorizationPanel({
           {(showNew || account) && (
             <div className="panel-title">
               {account ? (
-                <div className="account-detail-identity">
-                  <span className="account-detail-avatar" aria-hidden="true">
-                    <UserRound size={22} />
+                <div className="account-settings-heading">
+                  <h2>{account.username}</h2>
+                  <span className="muted">
+                    {roleNames[account.role]}账号{editingAccountScope ? " · 数据范围" : ""}
                   </span>
-                  <div className="account-settings-heading">
-                    <h2>{account.username}</h2>
-                    <p>{roleNames[account.role]}账号{editingAccountScope ? " · 数据范围" : ""}</p>
-                  </div>
                 </div>
               ) : (
                 <h2>新建业务账号</h2>
               )}
-              <button
-                type="button"
-                className={account ? "outline account-detail-back" : "outline"}
-                disabled={busy}
-                onClick={() => {
-                  if (canLeave()) {
-                    setAccount(null);
-                    setShowNew(false);
-                    setNewPassword("");
-                  }
-                }}
-              >
-                {account && <ArrowLeft size={16} aria-hidden="true" />}
-                返回账号列表
-              </button>
+              <div className="action-row view-heading-actions">
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    if (canLeave()) {
+                      setAccount(null);
+                      setShowNew(false);
+                      setNewPassword("");
+                      setError("");
+                    }
+                  }}
+                >
+                  返回账号列表
+                </button>
+                <button
+                  type="submit"
+                  form={accountFormId}
+                  className="primary"
+                  disabled={busy || (account ? roleUnavailable : !selectedNew)}
+                >
+                  {showNew ? "创建账号" : editingAccountScope ? "保存数据范围" : "保存账号授权"}
+                </button>
+              </div>
             </div>
           )}
           {showNew && (
             <form
+              id={accountFormId}
               className="account-settings-form account-create-form"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1087,11 +1093,6 @@ export function AuthorizationPanel({
                   onChange={setNewScope}
                 />
               </details>
-              <div className="account-settings-actions">
-                <button type="submit" className="primary" disabled={busy || !selectedNew}>
-                  创建账号
-                </button>
-              </div>
             </form>
           )}
           <div
@@ -1293,17 +1294,32 @@ export function AuthorizationPanel({
           )}
           {account && (
             <form
+              id={accountFormId}
               className="account-settings-form"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!canSaveAccount) return;
+                if (busy || roleUnavailable) return;
+                setAttemptedAccountSave(true);
+                if (!selectedRole || !reason.trim()) {
+                  e.currentTarget
+                    .querySelector<HTMLElement>(selectedRole ? "textarea" : "select:required")
+                    ?.focus();
+                  return;
+                }
                 void run(async () => {
                   await api.edit(account.id, {
                     version: account.version,
-                    role_profile_id: Number(chosenRole),
+                    role_profile_id: selectedRole.id,
                     enabled,
-                    reason,
+                    reason: reason.trim(),
                     ...(editingAccountScope ? { allowed_districts: accountScope } : {}),
+                  });
+                  setAccountNotice({
+                    title: editingAccountScope ? "数据范围已保存" : "账号授权已保存",
+                    detail: enabled
+                      ? `${account.username} 需重新登录后使用新权限。`
+                      : `${account.username} 已停用。`,
                   });
                   setAccount(null);
                   await load();
@@ -1319,6 +1335,9 @@ export function AuthorizationPanel({
                   </div>
                 </div>
               )}
+              {editingAccountScope && roleUnavailable && (
+                <p role="alert" className="error">当前关联角色不可用，请先在账号详情中选择可分配的角色。</p>
+              )}
               {editingAccountScope ? (
                 <DistrictScopeEditor
                   key={account.id}
@@ -1330,18 +1349,23 @@ export function AuthorizationPanel({
               ) : (
                 <div className="account-settings-fields">
                   <label>
-                    <span className="account-detail-label">关联角色</span>
+                    <span className="account-detail-label">
+                      关联角色 <span className="account-detail-required" aria-hidden="true">*</span>
+                    </span>
                     <RoleSelect
                       label="账号权限角色"
                       options={accountRoles}
                       value={chosenRole}
                       disabled={busy || !accountRoles.length}
                       required
+                      errorId={missingRole ? `${accountFormId}-role-error` : undefined}
                       emptyLabel={accountRoles.length ? "请选择同类型角色" : "暂无可选角色"}
                       onChange={setChosenRole}
                     />
-                    {!accountRoles.length && (
-                      <small className="muted">请先在「角色管理」配置同类型角色。</small>
+                    {!accountRoles.length ? (
+                      <small className="muted">暂无可分配的同类型角色，请先在「角色管理」中配置。</small>
+                    ) : missingRole && (
+                      <small id={`${accountFormId}-role-error`} role="alert">请选择关联角色</small>
                     )}
                   </label>
                   <label>
@@ -1364,21 +1388,23 @@ export function AuthorizationPanel({
                 </span>
                 <textarea
                   aria-label="账号权限变更依据"
+                  aria-invalid={missingReason || undefined}
+                  aria-describedby={missingReason ? `${accountFormId}-reason-error` : undefined}
                   disabled={busy}
                   required
-                  rows={2}
-                  placeholder="填写本次变更的原因"
+                  rows={3}
+                  placeholder="请填写本次变更原因，例如岗位调整"
                   maxLength={1000}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
+                {missingReason && (
+                  <small id={`${accountFormId}-reason-error`} role="alert">请填写变更依据</small>
+                )}
               </label>
-              <div className="account-settings-actions">
-                <small className="muted">保存后，该账号需重新登录。</small>
-                <button className="primary" disabled={!canSaveAccount}>
-                  {editingAccountScope ? "保存数据范围" : "保存账号授权"}
-                </button>
-              </div>
+              <small className="muted">
+                {enabled ? "保存后，该账号需重新登录。" : "保存后，该账号将无法登录。"}
+              </small>
             </form>
           )}
           {resetAccount && view === "accounts" && (

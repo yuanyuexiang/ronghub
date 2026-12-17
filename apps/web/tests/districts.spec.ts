@@ -48,12 +48,12 @@ test("district assignment narrows the same enterprise and scopes exports", async
       data: {
         name: fixture.name + "区域角色",
         base_role: "operator",
+        by_menu: true,
         permissions: [
           "stations.read",
+          "applications.read", // 信息推送 belongs to the operator's 接入申请 menu.
           "companies.read",
-          "companies.write",
           "statistics.read",
-          "statistics.export",
         ],
       },
     });
@@ -102,6 +102,8 @@ test("district assignment narrows the same enterprise and scopes exports", async
     await expect(
       op.getByText("授权区域：鼓楼区", { exact: true }),
     ).toBeVisible();
+    await expect(op.getByRole("button", { name: "同步电站" })).toHaveCount(0);
+    expect((await op.request.get("/api/v1/sync/tasks/me")).status()).toBe(403);
     expect(
       (
         await op.request.get("/api/v1/stations/" + fixture.stations[1].id)

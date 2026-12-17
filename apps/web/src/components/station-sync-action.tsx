@@ -11,10 +11,10 @@ export const isSyncRunning = (status?: string | null) =>
   status === "pending" || status === "running" || status === "retry";
 
 export function useCanSyncStations() {
-  const canSubmit = useCapability("applications.submit");
+  const hasAccessMenu = useCapability("applications.read");
   const canRead = useCapability("stations.read");
   const globalScope = useGlobalScope();
-  return canSubmit && canRead && globalScope;
+  return hasAccessMenu && canRead && globalScope;
 }
 
 function taskMessage(task?: SyncTask | null) {

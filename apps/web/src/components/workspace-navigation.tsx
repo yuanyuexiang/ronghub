@@ -116,7 +116,9 @@ export function flattenNavigation(groups: NavigationGroup[]) {
     ...flatten(g.items),
   ]);
 }
-export const workspaceMenuPermissions: Record<string, string> = {
+const workspaceMenuPermissions: Record<string, string> = {
+  场站台账: "stations.read",
+  接口接入: "applications.read",
   场站汇总: "statistics.read",
   全域地图: "stations.read",
   场站地图: "stations.read",
@@ -144,6 +146,12 @@ export const workspaceMenuPermissions: Record<string, string> = {
   统计分析: "statistics.read",
 };
 
+export function workspaceMenuGrant(tab: string, role: string) {
+  if (role === "operator" && tab === "场站台账") return "applications.read";
+  if (role === "regulator" && tab === "公告与通知") return "content.manage";
+  return workspaceMenuPermissions[tab];
+}
+
 export function workspaceMenu(
   role: string,
   permissions: readonly string[],
@@ -169,6 +177,7 @@ export function workspaceMenu(
             "工作台",
             "场站台账",
             "场站申请",
+            "接口接入",
             "企业告警",
             "整改任务",
             "隐患督办",
@@ -185,12 +194,12 @@ export function workspaceMenu(
     menu.push(role === "regulator" ? "企业台账" : "企业资料");
   menu.push("公告与通知", "监管协议", "统计分析");
   if (!globalScope) menu = menu.filter((item) => item !== "数据同步");
-  menu = menu.filter(
-    (item) => !workspaceMenuPermissions[item] || has(workspaceMenuPermissions[item]),
-  );
+  menu = menu.filter((item) => {
+    const grant = workspaceMenuGrant(item, role);
+    return !grant || has(grant);
+  });
   if (role === "regulator" && globalScope && has("audits.read"))
     menu.push("操作日志");
-  if (role === "operator" && has("applications.read")) menu.push("接口接入");
   if (has("accounts.manage") || has("roles.manage")) menu.push("权限与账号");
   return menu;
 }

@@ -3183,22 +3183,31 @@
   /* Account management (prototype OMp_fLzNF). */
   .account-settings-panel {
     --account-settings-inset: var(--space-6);
-    width: min(100%, 680px);
   }
   .account-settings-panel > .panel-title {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-4) var(--account-settings-inset);
     border-bottom: 1px solid var(--color-border-subtle);
   }
-  .account-settings-panel > .panel-title > button {
-    flex: none;
-    white-space: nowrap;
-  }
   .account-settings-heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
     min-width: 0;
+    gap: var(--space-1) var(--space-3);
     overflow-wrap: anywhere;
+  }
+  .account-settings-panel .view-heading-actions {
+    margin: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .account-settings-panel .view-heading-actions button {
+    width: auto;
+    margin: 0;
+    white-space: nowrap;
   }
   .account-settings-form {
     display: grid;
@@ -3212,7 +3221,7 @@
     gap: var(--space-3) var(--space-4);
   }
   .account-settings-fields {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
   }
   :where(.workspace main.content) :is(.account-settings-form, .account-reset-fields) label {
     display: grid;
@@ -3242,68 +3251,11 @@
   .account-settings-form .district-editor p {
     margin: 0;
   }
-  .account-settings-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--color-border-subtle);
+  .account-settings-form [aria-invalid="true"] {
+    border-color: var(--color-danger-solid);
   }
-  .account-settings-actions button {
-    width: auto;
-    margin: 0 0 0 auto;
-  }
-  .account-settings-actions button:disabled {
-    border-color: var(--color-border);
-    background-color: var(--color-canvas);
-    color: var(--color-ink-400);
-  }
-  .account-detail-panel {
-    width: min(100%, 760px);
-  }
-  .account-detail-panel > .panel-title {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding-block: var(--space-5);
-  }
-  .account-detail-identity {
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: var(--space-3);
-  }
-  .account-detail-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: var(--space-10);
-    aspect-ratio: 1;
-    border: 1px solid var(--color-primary-100);
-    border-radius: var(--radius-md);
-    background: var(--color-primary-50);
-    color: var(--color-info-fg);
-  }
-  .account-detail-panel .account-settings-heading h2 {
-    font-size: var(--text-title);
-    line-height: var(--leading-title);
-  }
-  .account-detail-panel .account-settings-heading p {
-    margin: var(--space-1) 0 0;
-  }
-  .account-detail-panel .account-detail-back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .account-detail-panel .account-settings-form {
-    gap: var(--space-5);
-    padding-block: var(--space-5) 0;
-  }
-  .account-detail-panel .account-settings-fields {
-    align-items: start;
+  .account-settings-form small[role="alert"] {
+    color: var(--color-danger-fg);
   }
   .account-detail-label {
     color: var(--color-ink-700);
@@ -3312,11 +3264,6 @@
   }
   .account-detail-required {
     color: var(--color-danger-fg);
-  }
-  .account-detail-panel .account-settings-actions {
-    margin-inline: calc(-1 * var(--account-settings-inset));
-    padding: var(--space-3) var(--account-settings-inset);
-    background: var(--color-surface-subtle);
   }
   .account-feedback {
     display: flex;
@@ -3352,10 +3299,6 @@
     --feedback-fg: var(--color-warning-fg);
     --feedback-bg: var(--color-warning-bg);
     --feedback-border: var(--color-warning-border);
-  }
-  .account-create-form .account-settings-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
   }
   .account-create-form .account-settings-fields input {
     width: 100%;
@@ -3420,16 +3363,8 @@
     .account-settings-panel {
       --account-settings-inset: var(--space-4);
     }
-    .account-settings-fields,
-    .account-create-form .account-settings-fields {
+    .account-settings-fields {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .account-detail-panel .account-settings-actions {
-      align-items: stretch;
-      flex-direction: column;
-    }
-    .account-detail-panel .account-settings-actions button {
-      margin: 0;
     }
   }
   @media (max-width: 400px) {

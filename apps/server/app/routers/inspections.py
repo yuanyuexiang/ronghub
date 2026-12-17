@@ -88,7 +88,6 @@ def beijing_clock(value):
 @router.get("/export", response_class=Response, responses=CSV_RESPONSES)
 def export(user: SnapshotActor, db: SnapshotDB, selected: queries.Filters):
     require(db, user, "inspections.read")
-    require(db, user, "statistics.export")
     at = now()
     stmt = queries.statement(user, selected, at).options(
         load_only(
