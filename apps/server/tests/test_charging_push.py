@@ -4,14 +4,22 @@ from datetime import timedelta
 from decimal import Decimal
 from itertools import count
 
+import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import delete, select
 
 from app.charging_interfaces import crypto_box
-from app.charging_push import CALLBACK_PATH, PushCredentials, process_one
-from app.charging_push_data import METHODS, order_energy_source
+from app.charging_push import CALLBACK_PATH, PushCredentials, decode_notification, process_one
+from app.charging_push_data import (
+    METHODS,
+    PushDataError,
+    StationData,
+    apply_message,
+    connector_targets,
+    order_energy_source,
+)
 from app.config import ChargingIntegration, settings
 from app.customer_charging import BEIJING
 from app.db import SessionLocal
@@ -50,6 +58,81 @@ def login(stack, username, password):
     assert response.status_code == 200, response.text
     client.headers["x-csrf-token"] = response.json()["csrf_token"]
     return client
+
+
+def test_station_status_mapping_and_stale_updates(accounts):
+    with SessionLocal() as db:
+        station = db.get(Station, accounts[2][0])
+        channel = ChargingPushChannel(
+            operator_id=station.operator_id, source=station.source, districts=[station.district]
+        )
+        submitted = now() - timedelta(minutes=1)
+        for code, state in (
+            (1, "constructing"),
+            (0, "unknown"),
+            (5, "offline"),
+            (6, "maintenance"),
+            (50, "normal"),
+        ):
+            submitted += timedelta(seconds=1)
+            data = StationData.model_validate(
+                {"StationInfo": [{"StationID": station.external_id, "StationStatus": code}]}
+            )
+            assert apply_message(db, channel, data, submitted) == 1
+            db.flush()
+            assert station.site_state == state
+            assert apply_message(db, channel, data, submitted - timedelta(seconds=1)) == 0
+
+
+def test_connector_binding_distinguishes_missing_and_duplicate_within_scope(accounts):
+    with SessionLocal() as db:
+        station, other = [db.get(Station, sid) for sid in accounts[2]]
+        channel = ChargingPushChannel(
+            operator_id=station.operator_id, source=station.source, districts=[station.district]
+        )
+
+        def add_gun(owner, device):
+            equipment = Equipment(station_id=owner.id, external_id=device, name=device, power_kw=60)
+            db.add(equipment)
+            db.flush()
+            db.add(Connector(equipment_id=equipment.id, external_id="gun"))
+            db.flush()
+
+        add_gun(other, "outside")
+        with pytest.raises(PushDataError, match="未找到枪口"):
+            connector_targets(db, channel, ["gun"])
+        add_gun(station, "first")
+        assert connector_targets(db, channel, ["gun"])["gun"][0].id == station.id
+        add_gun(station, "second")
+        with pytest.raises(PushDataError, match="枪口编号重复"):
+            connector_targets(db, channel, ["gun"])
+
+
+@pytest.mark.parametrize("code", [True, False, 99, "private-value"])
+def test_station_validation_identifies_field_without_disclosing_values(code):
+    wire = credentials().wire()
+    data = wire.encrypt({"StationInfo": [{"StationID": "private-id", "StationStatus": code}]})
+    with pytest.raises(PushDataError) as error:
+        decode_notification(wire, "notification_stationInfo", data)
+    assert str(error.value) == "StationInfo[0].StationStatus 须为 0、1、5、6 或 50"
+
+
+@pytest.mark.parametrize("soc", [-0.1, 100.1, 50.55])
+def test_invalid_soc_is_rejected(soc):
+    wire = credentials().wire()
+    info = {"ConnectorID": "gun", "Status": 3, "Time_stamp": 1, "SOC": soc}
+    with pytest.raises(PushDataError, match="ConnectorStatusInfo.SOC"):
+        decode_notification(
+            wire, "notification_stationStatus", wire.encrypt({"ConnectorStatusInfo": info})
+        )
+
+
+def test_notification_decryption_and_body_errors_are_distinct():
+    wire = credentials().wire()
+    with pytest.raises(PushDataError, match="报文解密失败"):
+        decode_notification(wire, "notification_stationStatus", "invalid-base64")
+    with pytest.raises(PushDataError, match="JSON 对象"):
+        decode_notification(wire, "notification_stationStatus", wire.encrypt([]))
 
 
 def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
@@ -113,6 +196,7 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
                 "Status": 3,
                 "Time_stamp": int(current.timestamp()),
                 "VoltageA": "220.5",
+                "SOC": 65.5,
             }
         },
         "notification_alarmInfo": {
@@ -282,6 +366,8 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
                 }
             }
             assert post(provider, wire, method, wrong_owner, live_token) == {"Status": 1}
+            rejected = operator.get(BASE + "/receipts").json()["items"][0]
+            assert "未找到枪口" in rejected["error"] and rejected["references"] == [other_gun]
             for name, payload in examples.items():
                 incoming = envelope(wire, payload)
                 assert post(provider, wire, name, payload, live_token, incoming) == {"Status": 0}
@@ -313,6 +399,20 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
             assert (
                 admin.get(BASE + "/receipts", params={"operator_id": other_id}).json()["total"] == 0
             )
+            no_stamp = {
+                "ConnectorStatusInfo": {
+                    "ConnectorID": gun,
+                    "Status": 3,
+                    "UpdateTime": "private-value",
+                }
+            }
+            assert post(provider, wire, method, no_stamp, live_token) == {"Status": 1}
+            rejected = operator.get(BASE + "/receipts").json()["items"][0]
+            assert rejected["error"] == "缺少必填字段 ConnectorStatusInfo.Time_stamp"
+            assert not rejected["retryable"] and rejected["references"] == []
+            assert "private-value" not in str(rejected)
+            with SessionLocal() as db:
+                assert db.get(ChargingPushReceipt, rejected["id"]).payload is None
             monkeypatch.setattr(
                 "app.sync.ChargingClient.query",
                 lambda _client, _endpoint, query: {

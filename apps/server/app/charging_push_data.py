@@ -5,12 +5,20 @@ from decimal import Decimal
 from hashlib import sha256
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StrictInt,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app import faults, orders
-from app.customer_charging import BEIJING
+from app.customer_charging import BEIJING, SITE_STATE
 from app.models import Connector, EnergyRecord, Equipment, FaultEvent, Station, now
 
 PushMethod = Literal[
@@ -60,7 +68,7 @@ class ConnectorStatus(BaseModel):
     Time_stamp: int = Field(ge=0, le=253402300799)
     CurrentA: Decimal | None = Field(default=None, max_digits=12)
     VoltageA: Decimal | None = Field(default=None, max_digits=12)
-    SOC: int | None = Field(default=None, ge=0, le=100)
+    SOC: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=1)
 
     def observed_at(self):
         stamp = datetime.fromtimestamp(self.Time_stamp, UTC)
@@ -95,12 +103,19 @@ class Order(BaseModel):
 class StationChange(BaseModel):
     StationID: IDENTITY
     OperatorID: str | None = Field(default=None, pattern=r"^[A-Z0-9]{9}$")
-    StationStatus: Literal[6, 50] | None = None
+    StationStatus: StrictInt | None = None
     StationTel: str | None = Field(default=None, max_length=80)
     ServiceTel: str | None = Field(default=None, max_length=80)
     BusineHours: str | None = Field(default=None, max_length=255)
     ParkFree: Literal[0, 1] | None = None
     ParkFee: str | None = Field(default=None, max_length=500)
+
+    @field_validator("StationStatus")
+    @classmethod
+    def known_status(cls, value):
+        if value is not None and value not in SITE_STATE:
+            raise ValueError("Unsupported station status")
+        return value
 
 
 class StatusData(BaseModel):
@@ -120,6 +135,29 @@ class StationData(BaseModel):
 
 
 PUSH_MODELS = dict(zip(METHODS, (StatusData, AlarmData, OrderData, StationData), strict=True))
+
+
+def validation_message(error: ValidationError) -> str:
+    # Only report schema field names and array indices, never payloads or exception text.
+    issue = error.errors(include_input=False, include_context=False, include_url=False)[0]
+    location = issue["loc"]
+    path = "".join(f"[{key}]" if isinstance(key, int) else f".{key}" for key in location)
+    field = path.lstrip(".") or "报文正文"
+    if issue["type"] == "missing":
+        return f"缺少必填字段 {field}"
+    hint = {
+        "StationStatus": "须为 0、1、5、6 或 50",
+        "Time_stamp": "须为秒级时间戳",
+        "SOC": "须在 0 到 100 之间，最多一位小数",
+    }.get(location[-1] if location else None)
+    if not hint:
+        hint = {
+            "list_type": "须为数组",
+            "model_type": "须为对象",
+            "literal_error": "取值不在协议范围内",
+            "string_type": "须为字符串",
+        }.get(issue["type"], "校验失败")
+    return f"{field} {hint}"
 
 
 def business_refs(data):
@@ -152,8 +190,10 @@ def connector_targets(db, channel, ids, *, lock=False):
     )
     rows = db.execute(stmt.with_for_update(of=Station) if lock else stmt).all()
     result = {row[2].external_id: row for row in rows}
-    if len(result) != len(rows) or result.keys() != set(ids):
-        raise PushDataError("枪口未绑定到获授权场站，或编号存在重复")
+    if len(result) != len(rows):
+        raise PushDataError("授权台账中枪口编号重复，请核对设备绑定")
+    if result.keys() != set(ids):
+        raise PushDataError("授权台账中未找到枪口，请核对编号、授权范围和电站同步情况")
     return result
 
 
@@ -330,7 +370,7 @@ def apply_message(db, channel, data, submitted_at):
         if station.source_station_push_at and submitted_at <= station.source_station_push_at:
             continue
         if item.StationStatus is not None:
-            station.site_state = "normal" if item.StationStatus == 50 else "maintenance"
+            station.site_state = SITE_STATE[item.StationStatus]
         if item.ServiceTel is not None or item.StationTel is not None:
             station.station_contact_phone = item.ServiceTel or item.StationTel or None
         if item.BusineHours is not None:

@@ -31,7 +31,7 @@ CONSTRUCTION = {
     301: "residential",
     255: "other",
 }
-SITE_STATE = {1: "constructing", 5: "offline", 6: "maintenance", 50: "normal"}
+SITE_STATE = {0: "unknown", 1: "constructing", 5: "offline", 6: "maintenance", 50: "normal"}
 EQUIPMENT_TYPE = {1: "dc", 2: "ac", 3: "ac_dc"}
 CONNECTOR_TYPE = {
     1: "家用插座（模式 2）",

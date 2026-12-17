@@ -20,6 +20,7 @@ from app.charging_push_data import (
     apply_message,
     business_refs,
     check_targets,
+    validation_message,
 )
 from app.charging_wire import ChargingWire
 from app.customer_charging import BEIJING, ChargingSyncError
@@ -202,6 +203,19 @@ def pending_test_channel(db, live):
     )
 
 
+def decode_notification(wire, method, data):
+    try:
+        body = wire.decrypt(data)
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
+        raise PushDataError("报文正文不是有效的 JSON 对象") from None
+    except ValueError:
+        raise PushDataError("报文解密失败，请核对密文和加密参数") from None
+    try:
+        return PUSH_MODELS[method].model_validate(body)
+    except ValidationError as error:
+        raise PushDataError(validation_message(error)) from None
+
+
 def receive(db, method, envelope, authorization):
     box = crypto_box()
     if not box:
@@ -265,7 +279,7 @@ def receive(db, method, envelope, authorization):
         )
     payload, rejection, references = None, None, []
     try:
-        candidate = PUSH_MODELS[method].model_validate(wire.decrypt(envelope.Data))
+        candidate = decode_notification(wire, method, envelope.Data)
         references = business_refs(candidate)
         check_targets(db, channel, candidate)
         payload = candidate.model_dump(mode="json")
@@ -277,8 +291,6 @@ def receive(db, method, envelope, authorization):
         )
     except PushDataError as error:
         rejection = str(error)
-    except (TypeError, ValueError):
-        rejection = "报文解密、格式或字段校验失败"
     accepted = rejection is None
     db.add(
         ChargingPushReceipt(
