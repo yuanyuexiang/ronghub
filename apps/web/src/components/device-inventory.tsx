@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
-import { Pager } from "./list-kit";
+import { Pager, QueryBar } from "./list-kit";
 type Device = ApiSchemas["InventoryDevice"];
 type DevicePage = ApiSchemas["InventoryDevicePage"];
 type ConnectorPage = ApiSchemas["InventoryConnectorPage"];
@@ -334,11 +334,16 @@ export function DeviceInventory({
         </section>
         )}
       </div>
-      <form
-        className="device-query"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery({ ...draft, page: 1 });
+      <QueryBar
+        label="场站设备查询条件"
+        collapsible={false}
+        busy={busy}
+        searchLabel="查询设备"
+        resetLabel="重置设备查询"
+        onSearch={() => setQuery({ ...draft, page: 1 })}
+        onReset={() => {
+          setDraft(initial);
+          setQuery(initial);
         }}
       >
         <label>
@@ -390,24 +395,7 @@ export function DeviceInventory({
             )}
           </select>
         </label>
-        <div className="device-query-actions">
-          <button className="primary" aria-label="查询设备" disabled={busy}>
-            查询
-          </button>
-          <button
-            type="button"
-            className="outline"
-            aria-label="重置设备查询"
-            disabled={busy}
-            onClick={() => {
-              setDraft(initial);
-              setQuery(initial);
-            }}
-          >
-            重置
-          </button>
-        </div>
-      </form>
+      </QueryBar>
       {error && (
         <p className="error" role="alert">
           {error}；保留上次查询结果。

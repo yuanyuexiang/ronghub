@@ -4306,16 +4306,13 @@
   .station-detail-workspace .device-overview-values .tone-red strong { color: var(--color-danger-fg); }
   .station-detail-workspace .device-overview-values .tone-amber strong { color: #d48806; }
   .station-detail-workspace .device-overview-values .tone-teal strong { color: #13a8a8; }
-  .station-detail-workspace .device-inventory .device-query {
+  .device-inventory > .query-bar {
     margin: 18px 0 6px;
+    padding: 0;
+    border-bottom: 0;
   }
-  .station-detail-workspace .device-query-actions {
-    display: flex;
-    flex: none;
-    gap: 8px;
-  }
-  .station-detail-workspace .device-query-actions button {
-    white-space: nowrap;
+  .device-inventory .query-fields > label {
+    max-width: none;
   }
   .station-detail-workspace .inventory-device {
     margin: 12px 0;
@@ -4371,6 +4368,9 @@
     }
   }
   @media (max-width: 599px) {
+    .device-inventory .query-fields > label:first-child {
+      flex-basis: 100%;
+    }
     .station-detail-workspace .station-info-block .station-facts > div {
       grid-template-columns: 96px minmax(0, 1fr);
     }

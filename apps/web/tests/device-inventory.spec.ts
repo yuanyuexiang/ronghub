@@ -1,4 +1,5 @@
 import { navigateWorkspace, test, expect, type Page } from "./fixtures";
+import type { Locator } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const password = JSON.parse(
@@ -13,6 +14,22 @@ async function login(page: Page, username: string) {
     page.getByRole("button", { name: "退出登录", exact: true }),
   ).toBeVisible();
 }
+async function checkDeviceFilters(panel: Locator, narrow = false) {
+  const controls = panel
+    .getByRole("form", { name: "场站设备查询条件" })
+    .locator("input, select, button");
+  const boxes = await controls.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { top, height } = node.getBoundingClientRect();
+      return { top, height };
+    }),
+  );
+  expect(boxes).toHaveLength(5);
+  for (const box of boxes) expect(box.height).toBe(boxes[0].height);
+  const row = narrow ? boxes.slice(-2) : boxes;
+  for (const box of row) expect(box.top).toBe(row[0].top);
+}
+
 async function open(page: Page, name: string) {
   await navigateWorkspace(
     page,
@@ -33,6 +50,7 @@ async function open(page: Page, name: string) {
   await expect(panel.getByLabel("场站设备分页", { exact: true })).toContainText(
     "共 23 条",
   );
+  await checkDeviceFilters(panel);
   return panel;
 }
 test("source device profiles and connector pages retain unknowns, independent search drafts and three-role scope", async ({
@@ -62,8 +80,13 @@ test("source device profiles and connector pages retain unknowns, independent se
     const [owner, regulator, association, outside] = await Promise.all(
       contexts.map((c) => c.newPage()),
     );
+    await owner.setViewportSize({ width: 1470, height: 830 });
     await login(owner, "operator_a");
     const panel = await open(owner, fixture.name);
+    await owner.screenshot({
+      path: test.info().outputPath("device-filters.png"),
+      animations: "disabled",
+    });
     const dialog = owner.getByRole("region", { name: "场站详情", exact: true });
     await expect(dialog.getByLabel("场站基本资料")).toContainText("私人共享桩");
     await expect(dialog.getByLabel("场站基本资料")).toContainText("加油加气站");
@@ -88,6 +111,14 @@ test("source device profiles and connector pages retain unknowns, independent se
       path: "test-results/device-inventory-desktop.png",
     });
     await owner.setViewportSize({ width: 390, height: 900 });
+    await checkDeviceFilters(panel, true);
+    await panel.getByRole("form", { name: "场站设备查询条件" }).evaluate(
+      (form) => form.scrollIntoView({ block: "center" }),
+    );
+    await owner.screenshot({
+      path: test.info().outputPath("device-filters-narrow.png"),
+      animations: "disabled",
+    });
     await first.scrollIntoViewIfNeeded();
     expect(
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
