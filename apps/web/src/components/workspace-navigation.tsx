@@ -52,6 +52,7 @@ const item = (
 });
 const domainIcons: Record<string, typeof Folder> = {
   全域监管: LayoutDashboard,
+  全域总览: LayoutDashboard,
   场站信息管理: Building2,
   智慧安全监管: ShieldCheck,
   补贴管理: WalletCards,
@@ -301,7 +302,7 @@ export function workspaceNavigation(
     ];
   else if (role === "association")
     groups = [
-      group("全域监管", [
+      group("全域总览", [
         item("场站地图", "可视化一张图"),
         item("场站台账", "多维度数据筛选"),
       ]),

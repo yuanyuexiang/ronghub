@@ -43,6 +43,11 @@ for (const role of ["regulator", "association", "operator"] as const)
       );
     });
     const expected = structuredClone(baseline[role]);
+    if (role === "association") {
+      const overview = expected.find(({ label }) => label === "全域监管");
+      expect(overview).toBeDefined();
+      overview!.label = "全域总览";
+    }
     if (role === "operator") {
       const group = expected.find(({ label }) => label === "接入申请");
       expect(group).toBeDefined();
@@ -60,12 +65,10 @@ for (const role of ["regulator", "association", "operator"] as const)
     await page.screenshot({
       path: `../../.backups/canvas-corrected-${role}-collapsed.png`,
     });
+    const groupLabel = role === "operator" ? "待办事项" : expected[0].label;
     const group = nav.locator(".navigation-group").filter({
       has: page.getByRole("button", {
-        name:
-          role === "operator"
-            ? "待办事项模块，展开或收起"
-            : "全域监管模块，展开或收起",
+        name: `${groupLabel}模块，展开或收起`,
         exact: true,
       }),
     });
@@ -86,6 +89,16 @@ for (const role of ["regulator", "association", "operator"] as const)
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
+    if (role === "association") {
+      const search = page.getByRole("textbox", { name: "筛选功能菜单" });
+      await search.fill("全域总览");
+      await expect(panel.getByRole("button", { name: "可视化一张图" })).toBeVisible();
+      await panel.getByRole("button", { name: "多维度数据筛选" }).click();
+      const breadcrumb = page.getByRole("navigation", { name: "当前位置" });
+      await expect(breadcrumb).toContainText("多维度数据筛选");
+      await expect(breadcrumb).toContainText("全域总览");
+      await search.clear();
+    }
     await page.setViewportSize({ width: 390, height: 900 });
     await navigateWorkspace(
       page,
