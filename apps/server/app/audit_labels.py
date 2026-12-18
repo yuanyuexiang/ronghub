@@ -52,7 +52,7 @@ MENU_PATHS = {
     "station": "场站信息管理-场站数据同步与场站信息查询",
     "stations": "场站信息管理-场站数据同步与场站信息查询",
     "sync": "场站信息管理-场站数据同步与场站信息查询",
-    "charging_interface": "场站信息管理-接口接入审核",
+    "charging_interface": "场站信息管理-接口配置",
     "inspection": "智慧安全监管-巡检任务管理",
     "inspections": "智慧安全监管-巡检任务管理",
     "hazard": "智慧安全监管-隐患督办管理",
@@ -93,7 +93,7 @@ SUBJECTS = {
     "applications": "场站接入申请",
     "stations": "场站台账",
     "sync": "场站数据",
-    "charging_interface": "接口接入申请",
+    "charging_interface": "主动拉取配置",
     "inspections": "巡检任务",
     "hazards": "隐患督办记录",
     "subsidy": "补贴申请",
@@ -127,6 +127,9 @@ def audit_labels(action, fallback_menu, object_id, detail):
     summary = f"{operation_type}{subject}"
     if operation_type in {"登录", "退出", "其他操作"}:
         summary = operation_type
+    if action in {"charging_interface.auto_enable", "charging_interface.auto_fail"}:
+        operation_type = "校验"
+        summary = "自动校验通过并启用主动拉取" if verb == "auto_enable" else "主动拉取自动校验失败"
     if action == "account.update":
         before = detail.get("before") or {}
         after = detail.get("after") or {}

@@ -7119,9 +7119,9 @@ export interface components {
         InterfaceReview: {
             /**
              * Action
-             * @enum {string}
+             * @constant
              */
-            action: "verify" | "approve" | "reject" | "pause";
+            action: "pause";
             /**
              * Note
              * @default
@@ -7159,18 +7159,13 @@ export interface components {
             operator_id: number;
             /** Operator Name */
             operator_name: string;
-            /**
-             * Review Ready
-             * @default false
-             */
-            review_ready: boolean;
             /** Service Origin */
             service_origin: string;
             /**
              * Status
              * @enum {string}
              */
-            status: "pilot" | "pending" | "rejected" | "approved" | "paused";
+            status: "pilot" | "pending" | "blocked" | "failed" | "rejected" | "approved" | "paused";
             /** Submitted At */
             submitted_at?: string | null;
             /** Upstream Operator Id */
@@ -8514,6 +8509,11 @@ export interface components {
             task?: components["schemas"]["SyncTaskItem"] | null;
             /** Unavailable Reason */
             unavailable_reason?: string | null;
+            /**
+             * Verifying
+             * @default false
+             */
+            verifying: boolean;
         };
         /** PasswordChanged */
         PasswordChanged: {
@@ -8945,7 +8945,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pilot" | "pending" | "rejected" | "approved" | "paused";
+            status: "pilot" | "pending" | "blocked" | "failed" | "rejected" | "approved" | "paused";
             /** Submitted At */
             submitted_at?: string | null;
             /** Upstream Operator Id */

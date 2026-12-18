@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 
 from app.charging_interfaces import candidate, validate_cloud_pull
 from app.config import ChargingEndpoint, settings
-from app.customer_charging import StationPull
+from app.customer_charging import ChargingSyncError, StationPull
 from app.db import SessionLocal
 from app.main import app
 from app.models import (
@@ -23,6 +23,7 @@ from app.models import (
     User,
     now,
 )
+from app.pull_verification import resume_pending
 from app.sync import claim, execute
 
 
@@ -61,7 +62,7 @@ def test_cloud_pull_preflight_checks_key_unique_destinations_and_http_opt_in(mon
 
 
 @pytest.mark.parametrize("scheme", ["https", "http"])
-def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch, scheme):
+def test_interface_automatic_verification_and_inventory(accounts, staff, monkeypatch, scheme):
     names, password, station_ids = accounts
     staff_names, _ = staff
     tag = secrets.token_hex(5)
@@ -113,7 +114,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
         "data_iv": "FEDCBA9876543210",
     }
 
-    def run_sync(purpose):
+    def run_sync(purpose, success=True):
         with SessionLocal() as db:
             task_id = db.scalar(
                 select(SyncTask.id)
@@ -122,7 +123,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
                 .limit(1)
             )
         assert task_id is not None
-        assert execute(claim(task_id))
+        assert execute(claim(task_id)) is success
 
     def inbox(client, kind):
         response = client.get("/api/v1/inbox", params={"kind": kind})
@@ -170,25 +171,40 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             assert invalid.json()["detail"][0]["loc"] == ["body", "base_url"]
             response = operator.post(own, json={**submission, "base_url": address + "-other"})
             assert response.status_code == 200, response.text
-            assert response.json()["status"] == "pending"
+            assert response.json()["status"] == "blocked"
             assert not response.json()["destination_ready"]
-            assert "配置不可用" in operator.get(own_sync).json()["unavailable_reason"]
-            assert review("verify", 1).status_code == 409
-            assert review("reject", 1, "请核对服务地址").json()["version"] == 2
-            assert "已退回" in operator.get(own_sync).json()["unavailable_reason"]
-
-            # Registration can precede deployment. Only an exact, authorized
-            # destination can enter verification, even if the caller sends a flag.
+            assert "授权清单" in operator.get(own_sync).json()["unavailable_reason"]
+            assert "private-path" not in response.text
+            for action in ("verify", "approve", "reject"):
+                assert review(action, 1).status_code == 422
+            assert not inbox(regulator, "tasks")
+            # Blocked saves must stay editable without an administrator returning them.
+            response = operator.post(
+                own, json={**submission, "version": 1, "base_url": address + "-again"}
+            )
+            assert response.json()["status"] == "blocked"
+            with SessionLocal() as db:
+                assert (
+                    db.scalar(select(SyncTask.id).where(SyncTask.operator_id == operator_id))
+                    is None
+                )
+            # Old pending entries and delayed endpoint authorization recover without a resubmission.
             with monkeypatch.context() as deployment:
                 deployment.setattr(endpoint_config, "allow_http", False)
                 response = operator.post(own, json={**submission, "version": 2, "allow_http": True})
+                assert response.status_code == 200, response.text
                 if scheme == "http":
-                    assert response.status_code == 200 and not response.json()["destination_ready"]
-                    assert review("verify", 3).status_code == 409
+                    assert response.json()["status"] == "blocked"
+                    assert "HTTP" in response.json()["verification_note"]
                     assert operator.post(own_sync, json=sync_request).status_code == 409
-            assert response.status_code == 200, response.text
-            assert operator.get(own).json()["interface"]["destination_ready"]
-            assert "审核中" in operator.get(own_sync).json()["unavailable_reason"]
+                else:
+                    assert response.json()["verification_status"] == "pending"
+            resume_pending()
+            resume_pending()
+            assert operator.get(own).json()["interface"]["verification_status"] == "pending"
+            assert "自动校验" in operator.get(own_sync).json()["unavailable_reason"]
+            assert operator.get(own_sync).json()["verifying"]
+            assert operator.post(own, json={**submission, "version": 3}).status_code == 409
             assert (
                 "example-test-secret" not in response.text and "private-path" not in response.text
             )
@@ -203,29 +219,45 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             )
             assert (
                 operator.post(
-                    f"{endpoint}/{operator_id}/review", json={"action": "verify", "version": 3}
+                    f"{endpoint}/{operator_id}/review", json={"action": "pause", "version": 3}
                 ).status_code
                 == 403
             )
-            assert any(item["record_id"] == operator_id for item in inbox(regulator, "tasks"))
-            assert review("approve", 3).status_code == 409
+            assert not inbox(regulator, "tasks")
+            assert review("approve", 3).status_code == 422
+            with monkeypatch.context() as offline:
 
-            assert review("verify", 3).status_code == 200
+                def connection_error(*args):
+                    raise ChargingSyncError("connection")
+
+                offline.setattr("app.sync.pull_stations", connection_error)
+                run_sync("verify", success=False)
+                resume_pending()
+                waiting = operator.get(own).json()
+                assert waiting["interface"]["verification_status"] == "retry"
+                assert "连接失败" in waiting["interface"]["verification_note"]
+                assert not waiting["pull_available"]
+            with SessionLocal.begin() as db:
+                retry = db.scalars(select(SyncTask).where(SyncTask.source == source)).one()
+                retry.available_at = now()
             run_sync("verify")
             with SessionLocal() as db:
                 assert db.scalar(select(Station.id).where(Station.source == source)) is None
+                assert list(
+                    db.scalars(
+                        select(SyncTask.purpose)
+                        .where(SyncTask.source == source)
+                        .order_by(SyncTask.id)
+                    )
+                ) == ["verify", "inventory"]
             result = regulator.get(endpoint)
             assert result.status_code == 200, result.text
             row = next(
                 item for item in result.json()["items"] if item["operator_id"] == operator_id
             )
-            assert row["review_ready"] and row["verified_stations"] == 1
-
-            approved = review("approve", 3)
-            assert approved.status_code == 200, approved.text
-            assert approved.json()["status"] == "approved"
-            assert all(item["record_id"] != operator_id for item in inbox(regulator, "tasks"))
-            assert any(item["title"] == "接口接入已启用" for item in inbox(operator, "messages"))
+            assert row["status"] == "approved" and row["version"] == 4
+            assert not inbox(regulator, "tasks")
+            assert any("已自动启用" in item["title"] for item in inbox(operator, "messages"))
             assert not inbox(other, "messages")
             assert operator.get(own).json()["last_success_at"] is None
             run_sync("inventory")
@@ -245,8 +277,17 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             if scheme == "http":
                 with monkeypatch.context() as deployment:
                     deployment.setattr(endpoint_config, "allow_http", False)
-                    assert not operator.get(own).json()["pull_available"]
+                    blocked = operator.get(own).json()
+                    assert not blocked["pull_available"]
+                    assert blocked["interface"]["status"] == "blocked"
+                    assert "HTTP" in blocked["interface"]["verification_note"]
                     assert operator.post(own_sync, json=sync_request).status_code == 409
+            with monkeypatch.context() as deployment:
+                deployment.setattr(endpoint_config, "area_codes", {"350103": "台江区"})
+                changed = operator.get(own).json()
+                assert not changed["pull_available"]
+                assert "授权范围已变更" in changed["interface"]["verification_note"]
+                assert not operator.get(own_sync).json()["verifying"]
             assert other.get(own_sync).json() == unconfigured
             assert (
                 other.post(
@@ -282,6 +323,7 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
                     blocked = operator.get(own_sync).json()
                     assert blocked["available"] is False and blocked["task"] is None
                     assert "配置不可用" in blocked["unavailable_reason"]
+                    assert "授权清单" in blocked["unavailable_reason"]
                     assert operator.post(own_sync, json=sync_request).status_code == 409
                 assert operator.get(own_sync).json()["available"] is True
                 manual = operator.post(own_sync, json={**sync_request, "operator_id": other_id})
@@ -303,12 +345,12 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             assert latest["result"]["stations"] == 1
             assert latest["result"]["stations_created"] == latest["result"]["stations_updated"] == 0
 
-            assert other.post(own, json=submission).status_code == 200
-            response = review("verify", 1, target=other_id)
-            assert response.status_code == 409 and "归属" in response.text
+            response = other.post(own, json=submission)
+            assert response.json()["status"] == "failed" and "归属" in response.text
+            assert not other.get(own_sync).json()["available"]
             assert review("pause", 3, "暂停测试").status_code == 409
             # An operator can rotate just one key. The old connection stays live through
-            # verification and rejection, and previous checks cannot approve a new version.
+            # validation and failure. Previous checks cannot activate a new version.
             edit = {
                 key: submission[key]
                 for key in ("client_operator_id", "upstream_operator_id", "contact_phone")
@@ -322,15 +364,17 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             assert pending.json()["changed_fields"] == ["contact_name"]
             assert operator.post(own, json=edit).status_code == 409
             assert operator.get(own_sync).json()["available"]
-            assert any(item["record_id"] == operator_id for item in inbox(regulator, "tasks"))
-            assert review("verify", 5).status_code == 200
-            run_sync("verify")
-            assert operator.get(own).json()["interface"]["review_ready"]
-            assert review("reject", 5, "核对申请").status_code == 200
+            assert not inbox(regulator, "tasks")
+            with monkeypatch.context() as provider:
+                bad = StationPull([], excluded=1, invalid=int(scheme == "http"))
+                provider.setattr("app.sync.pull_stations", lambda *args: bad)
+                run_sync("verify", success=False)
+            resume_pending()
             status = operator.get(own).json()
-            assert status["pull_available"] and status["interface"]["status"] == "rejected"
+            assert status["pull_available"] and status["interface"]["status"] == "failed"
+            assert ("不完整" if scheme == "http" else "授权范围") in status["interface"]["note"]
             assert status["interface"]["effective"]["version"] == 4
-            assert status["events"][0]["action"] == "reject_change"
+            assert status["events"][0]["action"] == "auto_fail"
             assert (
                 operator.post(
                     own, json={**edit, "version": 6, "sig_secret": "test-rotated-key"}
@@ -339,14 +383,12 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
             )
             proposal = operator.get(own).json()["interface"]
             assert set(proposal["changed_fields"]) == {"sig_secret", "contact_name"}
-            assert review("approve", 7).status_code == 409
-            assert review("verify", 7).status_code == 200
-            run_sync("verify")
+            assert review("approve", 7).status_code == 422
             with SessionLocal() as db:
                 approved = db.get(ChargingInterface, operator_id)
                 assert approved.version == 4
                 assert candidate(approved).sig_secret.get_secret_value() == submission["sig_secret"]
-            assert review("approve", 7).status_code == 200
+            run_sync("verify")
             run_sync("inventory")
             details = operator.get(own)
             assert details.json()["interface"]["effective"] is None
@@ -357,7 +399,13 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch,
                 assert updated.sig_secret.get_secret_value() == "test-rotated-key"
                 assert updated.data_iv.get_secret_value() == submission["data_iv"]
                 assert updated.base_url == address
+            # A scheduled verification must never undo a later pause.
+            edit.update(version=8, contact_name="待校验变更")
+            assert operator.post(own, json=edit).json()["status"] == "pending"
             assert review("pause", 8, "暂停测试").json()["status"] == "paused"
+            run_sync("verify", success=False)
+            resume_pending()
+            assert operator.get(own).json()["interface"]["status"] == "paused"
             paused = operator.get(own_sync).json()
             assert paused["available"] is False and paused["task"] is None
             assert "已暂停" in paused["unavailable_reason"]

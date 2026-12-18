@@ -1,11 +1,9 @@
 from datetime import datetime
 from typing import Literal
-from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import distinct, func, select
-from sqlalchemy.exc import IntegrityError
 
 from app.authorization import authorize_business_write, permissions, require
 from app.charging_interfaces import (
@@ -15,17 +13,17 @@ from app.charging_interfaces import (
     complete_submission,
     configured_source,
     crypto_box,
+    destination_issue,
     last_inventory_success,
     legacy_config,
     own_inventory_binding,
+    pending_verification,
     policy_hash,
     saved_fields,
     seal,
     service_origin,
-    source_conflicts,
 )
 from app.charging_revisions import ConfigEvent, config_events
-from app.customer_charging import ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
 from app.models import (
     Audit,
@@ -40,9 +38,9 @@ from app.models import (
     SyncTask,
     now,
 )
+from app.pull_verification import schedule_verification
 from app.reporting import SnapshotDB
 from app.scopes import require_global
-from app.sync import enqueue_once, lock_sync_source
 
 router = APIRouter(prefix="/api/v1/charging-interfaces", tags=["charging-interfaces"])
 
@@ -50,7 +48,7 @@ router = APIRouter(prefix="/api/v1/charging-interfaces", tags=["charging-interfa
 class PullDetails(BaseModel):
     operator_id: int
     operator_name: str
-    status: Literal["pilot", "pending", "rejected", "approved", "paused"]
+    status: Literal["pilot", "pending", "blocked", "failed", "rejected", "approved", "paused"]
     version: int
     service_origin: str
     client_operator_id: str
@@ -69,7 +67,6 @@ class InterfaceStatus(PullDetails):
     verification_status: str | None = None
     verification_note: str | None = None
     verified_stations: int | None = None
-    review_ready: bool = False
     destination_ready: bool = False
 
 
@@ -106,34 +103,9 @@ class InterfaceList(BaseModel):
 
 
 class InterfaceReview(BaseModel):
-    action: Literal["verify", "approve", "reject", "pause"]
+    action: Literal["pause"]
     version: int = Field(ge=1)
     note: str = Field(default="", max_length=300)
-
-
-def pending_verification(db, row):
-    return db.scalar(
-        select(SyncTask)
-        .where(
-            SyncTask.operator_id == row.operator_id,
-            SyncTask.purpose == "verify",
-            SyncTask.config_version == row.version,
-        )
-        .order_by(SyncTask.id.desc())
-        .limit(1)
-    )
-
-
-def review_ready(row, config, test) -> bool:
-    return bool(
-        config
-        and test
-        and row.policy_hash == policy_hash(config)
-        and test.source == config.source
-        and test.status == "succeeded"
-        and test.result.get("stations", 0) > 0
-        and test.result.get("invalid", 0) == 0
-    )
 
 
 def submitted_fields(db, row) -> list[str]:
@@ -147,7 +119,7 @@ def submitted_fields(db, row) -> list[str]:
         .order_by(Audit.id.desc())
         .limit(1)
     )
-    version = row.version - 1 if row.status == "rejected" else row.version
+    version = row.version - 1 if row.status in {"failed", "rejected"} else row.version
     if submission and submission.get("version") == version:
         return submission.get("fields", [])
     return []
@@ -176,10 +148,18 @@ def project(db, operator, row) -> InterfaceStatus | None:
         effective = project(db, operator, None)
     config = candidate(row)
     test = pending_verification(db, row) if row.status == "pending" else None
+    blocked = row.status in {"pending", "approved"} and not config
+    policy_changed = row.status == "approved" and config and row.policy_hash != policy_hash(config)
+    if blocked:
+        check_note = destination_issue(row)
+    elif policy_changed:
+        check_note = "平台的拉取授权范围已变更，请核对配置后重新保存并校验。"
+    else:
+        check_note = test.error if test else None
     return InterfaceStatus(
         operator_id=operator.id,
         operator_name=operator.name,
-        status=row.status,
+        status="blocked" if blocked or policy_changed else row.status,
         effective=effective,
         changed_fields=submitted_fields(db, row) if effective else [],
         credentials_saved=bool(saved_fields(row, operator.id)),
@@ -194,21 +174,20 @@ def project(db, operator, row) -> InterfaceStatus | None:
         authorized_districts=sorted(set(config.area_codes.values())) if config else [],
         destination_ready=config is not None,
         verification_status=test.status if test else None,
-        verification_note=test.error if test else None,
+        verification_note=check_note,
         verified_stations=test.result.get("stations") if test else None,
-        review_ready=review_ready(row, config, test),
     )
 
 
 def own_company(db, user) -> Operator:
     if user.role != "operator" or user.operator_id is None:
-        raise HTTPException(403, "仅运营商可办理本企业的接口申请")
+        raise HTTPException(403, "仅运营商可维护本企业的接口配置")
     return db.get(Operator, user.operator_id)
 
 
 def regulator(user):
     if user.role != "regulator":
-        raise HTTPException(403, "仅监管人员可审核接口接入")
+        raise HTTPException(403, "仅监管人员可管理拉取记录")
     require_global(user)
 
 
@@ -296,15 +275,23 @@ def submit(body: InterfaceSubmission, user: Actor, db: DB, request: Request):
     live = db.get(ChargingInterface, operator.id)
     change = db.get(ChargingInterfaceChange, operator.id)
     row = change or live
-    if body.version != (row.version if row else 0) or (row and row.status == "pending"):
+    if body.version != (row.version if row else 0):
         raise HTTPException(409, "办理进度已更新，请刷新后再提交")
-    # Returned changes can be corrected without touching the approved connection.
+    if row and row.status == "pending":
+        task = pending_verification(db, row)
+        if task and task.status in {"pending", "running", "retry"}:
+            raise HTTPException(409, "正在校验接口配置，请等待校验完成")
+    # A failed change can be corrected without touching the active connection.
     is_change = bool(
         change
         or (live and live.status == "approved")
         or (not (live and live.approved_source) and legacy_config(operator.id))
     )
-    retained = submitted_fields(db, row) if is_change and row and row.status == "rejected" else []
+    retained = (
+        submitted_fields(db, row)
+        if is_change and row and row.status in {"pending", "failed", "rejected"}
+        else []
+    )
     fields = [
         name
         for name in ("base_url", *CREDENTIALS)
@@ -316,7 +303,7 @@ def submit(body: InterfaceSubmission, user: Actor, db: DB, request: Request):
         for name in ("client_operator_id", "upstream_operator_id", "contact_name", "contact_phone")
         if not baseline or getattr(baseline, name) != getattr(body, name)
     )
-    if not fields and live and live.status == "approved":
+    if not fields and live and live.status == "approved" and own_inventory_binding(db, operator.id):
         raise HTTPException(422, "请先修改配置")
     body = complete_submission(body, row, operator.id)
     push = db.get(ChargingPushChannel, operator.id, with_for_update=True)
@@ -352,6 +339,8 @@ def submit(body: InterfaceSubmission, user: Actor, db: DB, request: Request):
         )
     )
     db.flush()
+    schedule_verification(db, operator, row)
+    db.flush()
     result = project(db, operator, row)
     db.commit()
     return result
@@ -384,91 +373,27 @@ def review(operator_id: int, body: InterfaceReview, user: Actor, db: DB, request
     operator = db.get(Operator, operator_id, with_for_update=True)
     live = db.get(ChargingInterface, operator_id)
     change = db.get(ChargingInterfaceChange, operator_id)
-    row = live if body.action == "pause" else change or live
-    if not operator or not row:
-        raise HTTPException(404, "接口接入申请不存在")
-    expected = "approved" if body.action == "pause" else "pending"
-    if body.version != row.version or row.status != expected:
-        raise HTTPException(409, "办理进度已更新，请刷新后再操作")
-    config = candidate(row) if body.action in {"verify", "approve"} else None
-    if body.action in {"verify", "approve"}:
-        if config is None:
-            raise HTTPException(409, "服务地址未获部署授权或凭据不可用")
-        if not operator.enabled:
-            raise HTTPException(409, "该运营商已停用")
-        lock_sync_source(db, config.source)
-        pilot = legacy_config(operator_id)
-        imported = db.get(ChargingPullHistory, operator_id)
-        assigned = live.approved_source or (pilot.source if pilot else None)
-        if not assigned and imported:
-            assigned = imported.source
-        if (assigned and assigned != config.source) or source_conflicts(db, config):
-            raise HTTPException(409, "数据源归属与现有台账绑定冲突")
-    is_change = change or (not live.approved_source and legacy_config(operator_id))
-    if body.action == "verify":
-        row.policy_hash = policy_hash(config)
-        enqueue(db, row, config, "verify")
-    else:
-        note = body.note.strip()
-        if body.action in {"reject", "pause"} and not note:
-            raise HTTPException(422, "请填写处理原因")
-        if body.action == "approve":
-            if not review_ready(row, config, pending_verification(db, row)):
-                raise HTTPException(409, "请先完成接口校验并核对场站归属")
-            if change:
-                for field in (
-                    "sealed_config",
-                    "service_origin",
-                    "client_operator_id",
-                    "upstream_operator_id",
-                    "contact_name",
-                    "contact_phone",
-                    "policy_hash",
-                    "submitted_at",
-                    "version",
-                ):
-                    setattr(live, field, getattr(change, field))
-                db.delete(change)
-                row = live
-            row.approved_source = config.source
-        elif body.action == "pause" and change:
-            row.version = change.version
-            db.delete(change)
-        row.status = {"approve": "approved", "reject": "rejected", "pause": "paused"}[body.action]
-        row.note, row.reviewed_at = note or None, now()
-        row.version += 1
-        if body.action == "approve":
-            enqueue(db, row, config, "inventory")
-    action = body.action
-    if is_change and action in {"reject", "approve"}:
-        action += "_change"
+    if not operator or not live:
+        raise HTTPException(404, "接口配置不存在")
+    if body.version != live.version or live.status != "approved":
+        raise HTTPException(409, "配置已更新，请刷新后再操作")
+    if not body.note.strip():
+        raise HTTPException(422, "请填写暂停原因")
+    if change:
+        live.version = change.version
+        db.delete(change)
+    live.status = "paused"
+    live.note, live.reviewed_at = body.note.strip(), now()
+    live.version += 1
     db.add(
         Audit(
             user_id=user.id,
-            action=f"charging_interface.{action}",
+            action="charging_interface.pause",
             object_id=operator_id,
-            detail={"version": row.version, "note": row.note},
+            detail={"version": live.version, "note": live.note},
         )
     )
-    try:
-        db.flush()
-        result = project(db, operator, row)
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "数据源已绑定，请重新核对运营商归属") from exc
+    db.flush()
+    result = project(db, operator, live)
+    db.commit()
     return result
-
-
-def enqueue(db, row, config, purpose):
-    try:
-        enqueue_once(
-            db,
-            row.operator_id,
-            uuid4().hex,
-            source=config.source,
-            purpose=purpose,
-            config_version=row.version,
-        )
-    except ChargingSyncError as exc:
-        raise HTTPException(409, str(exc)) from exc

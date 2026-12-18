@@ -28,7 +28,6 @@ const pilot = {
   client_operator_id: previous.client_operator_id,
   upstream_operator_id: previous.upstream_operator_id,
   authorized_districts: ["鼓楼区"],
-  review_ready: false,
   credentials_saved: true,
   destination_ready: false,
 } satisfies ApiSchemas["InterfaceStatus"];
@@ -173,7 +172,7 @@ for (const width of [1440, 944, 390]) {
     await page.setViewportSize({ width, height: 740 });
     const address = previous.service_origin + "/api/";
     let submitted = false;
-    const pending = { ...pilot, status: "pending", version: 1 };
+    const pending = { ...pilot, status: "blocked", version: 1, verification_note: "完整接口地址未匹配平台授权清单，请核对地址、端口和路径。" };
     await page.route("**/api/v1/charging-interfaces/me", (route) => {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON();
@@ -209,7 +208,7 @@ for (const width of [1440, 944, 390]) {
     const form = page.locator(".charging-interface-form");
     const base = form.getByLabel("互联互通接口地址");
     const iv = form.getByLabel("初始化向量");
-    const submit = form.getByRole("button", { name: "提交修改" });
+    const submit = form.getByRole("button", { name: "保存并校验" });
     await base.fill(address + "?bad");
     for (const input of await form.locator('input[type="password"]').all()) {
       await input.fill("0123456789ABCDEF");
@@ -234,11 +233,47 @@ for (const width of [1440, 944, 390]) {
     await iv.fill("FEDCBA9876543210");
     await submit.click();
     await expect(form).toHaveCount(0);
-    await expect(page.getByText(/当前配置尚无法校验/)).toBeVisible();
+    await expect(page.getByText(/完整接口地址未匹配/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "修改配置" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "同步电站" })).toBeDisabled();
     await expect(page.getByText(address)).toHaveCount(0);
   });
 }
+
+test("operators can retry a failed check and see the first sync without a review", async ({ page }) => {
+  const failed: ApiSchemas["InterfaceStatus"] = {
+    ...pilot, status: "failed", version: 2, contact_name: "对接人",
+    contact_phone: "0591-00000000", note: "上游鉴权失败，请核对运营商编号和密钥。",
+  };
+  const checking: ApiSchemas["InterfaceStatus"] = {
+    ...failed, status: "pending", version: 3, note: null, verification_status: "running",
+  };
+  let state: ApiSchemas["OwnInterface"] = { ...own, interface: failed };
+  await page.route("**/api/v1/charging-interfaces/me", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toMatchObject({ version: 2, sig_secret: "replacement-secret" });
+      state = { ...own, interface: checking };
+      return route.fulfill({ json: checking });
+    }
+    return route.fulfill({ json: state });
+  });
+  await page.goto(url);
+  const panel = page.getByRole("region", { name: "接口配置", exact: true });
+  await expect(panel.getByText(/上游鉴权失败/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "同步电站" })).toBeDisabled();
+  await panel.getByRole("button", { name: "修改配置" }).click();
+  await panel.getByLabel("签名密钥").fill("replacement-secret");
+  await panel.getByRole("button", { name: "保存并校验" }).click();
+  await expect(panel.getByText(/系统正在校验接口/)).toBeVisible();
+  await expect(panel.getByText(/待审核|提交审核/)).toHaveCount(0);
+  state = {
+    ...own, pull_available: true, sync_status: "succeeded", sync_at: previous.last_success_at,
+    inventory: previous.inventory, interface: { ...checking, version: 4, status: "approved", verification_status: null },
+  };
+  await expect(panel.getByText(/同步成功/)).toBeVisible({ timeout: 8000 });
+  await expect(panel.getByRole("button", { name: "同步电站" })).toBeEnabled();
+  await expect(panel.getByText(/上游鉴权失败/)).toHaveCount(0);
+});
 
 test("unconfigured operators see the open application", async ({ page }) => {
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
@@ -247,7 +282,7 @@ test("unconfigured operators see the open application", async ({ page }) => {
   await page.goto(url);
   await expect(page.getByText("未配置", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "同步电站" })).toBeDisabled();
-  await expect(page.getByText("接口接入申请表")).toBeVisible();
+  await expect(page.getByText("填写拉取配置")).toBeVisible();
   await expect(page.getByText("历史拉取配置")).toHaveCount(0);
 });
 
@@ -288,7 +323,7 @@ test("active pull submits one own inventory task and refreshes its summary after
   await expect(page.getByText("已启用", { exact: true })).toBeVisible();
   await expect(page.getByText("试点接口", { exact: true })).toBeVisible();
   await expect(page.getByText(/09:32/)).toBeVisible();
-  await expect(page.getByText("接口接入申请表")).toBeHidden();
+  await expect(page.getByText("填写拉取配置")).toBeHidden();
   const panel = page.getByRole("region", { name: "接口配置", exact: true });
   const sync = panel.getByRole("button", { name: "同步电站" });
   await expect(sync).toBeEnabled();
@@ -473,7 +508,7 @@ test.describe("station ledger sync", () => {
 test("the station application toolbar explains why sync is disabled and links to pull settings", async ({
   page,
 }, info) => {
-  const reason = "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」补齐完整接口地址、四项凭据和对接人信息，提交审核。";
+  const reason = "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」补齐完整接口地址、四项凭据和对接人信息，保存后自动校验。";
   await page.route("**/api/v1/auth/me", (route) =>
     route.fulfill({
       json: {
@@ -509,7 +544,7 @@ test("the station application toolbar explains why sync is disabled and links to
   await expect(page.getByText("待完善")).toBeVisible();
 });
 
-test("the same access menu enables station sync once pulling is active", async ({ page }) => {
+test("the application toolbar follows verification and enables sync without a reload", async ({ page }) => {
   await page.route("**/api/v1/auth/me", (route) =>
     route.fulfill({ json: { ...operator, permissions: ["applications.read", "stations.read"] } }),
   );
@@ -524,15 +559,17 @@ test("the same access menu enables station sync once pulling is active", async (
       return route.fulfill({ status: 202, json: { id: 5, status: "pending" } });
     }
     const task = submissions ? { id: 5, status: "pending" } : null;
-    return route.fulfill({ json: { available, task } });
+    return route.fulfill({ json: {
+      available, task, verifying: !available,
+      unavailable_reason: available ? null : "主动拉取正在自动校验，通过后将自动启用并同步电站。",
+    } });
   });
   await page.goto("/?module=场站申请&view=all");
   const toolbar = page.locator(".table-toolbar");
   const sync = toolbar.getByRole("button", { name: "同步电站" });
-  await expect(toolbar.getByText(/主动拉取尚未启用/)).toBeVisible();
+  await expect(toolbar.getByText(/主动拉取正在自动校验/)).toBeVisible();
   await expect(sync).toBeDisabled();
   available = true;
-  await page.reload();
   await expect(sync).toBeEnabled();
   await sync.click();
   await expect(toolbar.getByText("同步任务已提交，等待执行。")).toBeVisible();
@@ -565,7 +602,7 @@ test("read-only viewers can identify a previous connection without inventory acc
   await expect(page.getByText("场站所在区县")).toHaveCount(0);
   await expect(page.getByText("修改配置")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "同步电站" })).toHaveCount(0);
-  await expect(page.getByText("接口接入申请表")).toHaveCount(0);
+  await expect(page.getByText("填写拉取配置")).toHaveCount(0);
 });
 
 test("district-scoped operators cannot trigger a company-wide sync", async ({
@@ -604,7 +641,6 @@ test("editing one contact preserves saved pull credentials and shows the pending
     contact_phone: "00000",
     authorized_districts: ["鼓楼区"],
     credentials_saved: true,
-    review_ready: false,
     destination_ready: true,
   } satisfies ApiSchemas["InterfaceStatus"];
   let current: ApiSchemas["InterfaceStatus"] = active;
@@ -653,7 +689,7 @@ test("editing one contact preserves saved pull credentials and shows the pending
   await page.goto(url);
   const panel = page.getByRole("region", { name: "接口配置", exact: true });
   await expect(panel.getByText("已启用", { exact: true })).toBeVisible();
-  await panel.getByText("配置变更与审核记录").click();
+  await panel.getByText("配置变更与校验记录").click();
   await expect(panel.getByText("V4 · 通过并启用")).toBeVisible();
   await panel.screenshot({ path: info.outputPath("pull-active.png") });
   await panel.getByRole("button", { name: "修改配置" }).click();
@@ -662,8 +698,8 @@ test("editing one contact preserves saved pull credentials and shows the pending
   );
   await panel.getByLabel("对接人", { exact: true }).fill("新对接人");
   await panel.screenshot({ path: info.outputPath("pull-edit.png") });
-  await panel.getByRole("button", { name: "提交修改" }).click();
-  await expect(panel.getByText("变更审核中，原配置继续同步。")).toBeVisible();
+  await panel.getByRole("button", { name: "保存并校验" }).click();
+  await expect(panel.getByText("新配置正在自动校验，原配置继续同步。")).toBeVisible();
   await expect(panel.getByRole("button", { name: "同步电站" })).toBeEnabled();
   await expect(panel.getByText("本次修改 · 对接人")).toBeVisible();
   await expect(panel.getByText("原对接人")).toBeVisible();

@@ -54,6 +54,7 @@ export function StationSyncAction({
   const [refresh, setRefresh] = useState(0);
   const pageRevision = usePageRefresh();
   const running = isSyncRunning(state?.task?.status);
+  const polling = running || !!state?.verifying;
   const previousTask = useRef<SyncTask | null | undefined>(undefined);
 
   useEffect(() => {
@@ -83,11 +84,12 @@ export function StationSyncAction({
         if (!data) throw Error("同步状态读取失败");
         setState(data);
         setReadError(false);
-        if (data.available && isSyncRunning(data.task?.status)) timer = setTimeout(load, 2500);
+        if (data.verifying || (data.available && isSyncRunning(data.task?.status)))
+          timer = setTimeout(load, 2500);
       } catch {
         if (!controller.signal.aborted) {
           setReadError(true);
-          if (running) timer = setTimeout(load, 4000);
+          if (polling) timer = setTimeout(load, 4000);
         }
       }
     }
@@ -96,7 +98,7 @@ export function StationSyncAction({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [pageRevision, refresh, running]);
+  }, [pageRevision, refresh, polling]);
 
   const notice =
     error ||
@@ -114,7 +116,8 @@ export function StationSyncAction({
         running={running}
         onResult={(result) => {
           setError(result.error ?? "");
-          if (result.task) setState({ available: true, task: result.task });
+          if (result.task)
+            setState({ available: true, verifying: false, task: result.task });
           setRefresh((value) => value + 1);
         }}
       />

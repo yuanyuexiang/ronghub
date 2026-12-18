@@ -248,7 +248,7 @@ test("page actions stay inside their business workspace and auxiliary tools stay
     page.getByRole("heading", { name: "账号手机验证", exact: true }),
   ).toBeVisible();
 });
-test("interface review opens from an inbox task and stays under station data sync", async ({ page }) => {
+test("regulator monitors automatic pull checks under station data sync without approvals", async ({ page }) => {
   const existing = {
     operator_id: 101,
     operator_name: "已暂停的测试运营商",
@@ -258,7 +258,6 @@ test("interface review opens from an inbox task and stays under station data syn
     client_operator_id: "CLIENT001",
     upstream_operator_id: "SOURCE001",
     authorized_districts: ["鼓楼区"],
-    review_ready: false,
     credentials_saved: true,
     destination_ready: true,
   } satisfies ApiSchemas["InterfaceStatus"];
@@ -271,46 +270,19 @@ test("interface review opens from an inbox task and stays under station data syn
   await page.route("**/api/v1/charging-interfaces", (route) =>
     route.fulfill({ json: { items: [existing, pending] } }),
   );
-  await page.route("**/api/v1/inbox/count", (route) =>
-    route.fulfill({ json: { pending: 1, unread: 0 } }),
-  );
-  await page.route("**/api/v1/inbox?*", (route) =>
-    route.fulfill({
-      json: {
-        pending: 1,
-        unread: 0,
-        has_more: false,
-        items: [
-          {
-            key: "charging_interface:102:task",
-            target: "charging_interface",
-            record_id: pending.operator_id,
-            application_kind: null,
-            title: "接口接入待审核",
-            subject: pending.operator_name,
-            note: "",
-            task: true,
-            urgent: false,
-            unread: false,
-            occurred_at: "2026-12-09T00:00:00Z",
-          },
-        ],
-      } satisfies ApiSchemas["InboxPage"],
-    }),
-  );
   await login(page);
+  await page.goto("/?module=" + encodeURIComponent("数据同步") + "&view=interfaces");
   const nav = page.getByRole("navigation", { name: "业务模块导航" });
   await expect(nav.getByRole("button", { name: "接口接入审核", exact: true, includeHidden: true })).toHaveCount(0);
-
-  await page.getByRole("button", { name: /^通知中心/ }).click();
-  await page.getByRole("button", { name: /接口接入待审核/ }).click();
+  await page.getByRole("row", { name: /待核验的测试运营商/ }).getByRole("button", { name: "查看" }).click();
   await expect(page).toHaveURL(/view=interfaces/);
   await expect(page.getByRole("heading", { name: "场站数据同步", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: pending.operator_name, exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "校验接口", exact: true })).toBeEnabled();
+  await expect(page.getByText("待校验", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /校验接口|通过并启用|退回/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "返回接口记录" }).click();
-  const records = page.getByRole("table", { name: "接口接入申请" });
+  const records = page.getByRole("table", { name: "拉取配置记录" });
   await expect(records.getByRole("row", { name: /已暂停的测试运营商/ })).toContainText("已暂停");
   await page.getByRole("button", { name: "返回同步任务" }).click();
   await expect(page.getByRole("heading", { name: "数据同步任务" })).toBeVisible();

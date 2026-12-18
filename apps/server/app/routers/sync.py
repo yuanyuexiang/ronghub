@@ -3,7 +3,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.authorization import authorize_business_write, require
-from app.charging_interfaces import candidate, own_inventory_binding, service_origin, sync_config
+from app.charging_interfaces import (
+    candidate,
+    destination_issue,
+    own_inventory_binding,
+    service_origin,
+    sync_config,
+)
 from app.config import settings
 from app.contracts import OperatorList
 from app.customer_charging import ChargingSyncError
@@ -44,6 +50,7 @@ class SyncOperatorChoices(OperatorList):
 
 class OwnStationSync(BaseModel):
     available: bool
+    verifying: bool = False
     task: SyncTaskItem | None = None
     unavailable_reason: str | None = None
 
@@ -102,15 +109,22 @@ def pull_unavailable_reason(db, operator_id: int) -> str:
         if db.get(ChargingPullHistory, operator_id):
             return (
                 "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」"
-                "补齐完整接口地址、四项凭据和对接人信息，提交审核。"
+                "补齐完整接口地址、四项凭据和对接人信息，保存后自动校验。"
             )
-        return "主动拉取尚未启用。请在「接口配置 → 主动拉取」填写接入资料并提交审核。"
+        return "主动拉取尚未启用。请在「接口配置 → 主动拉取」填写接入资料，保存后自动校验。"
     if row.status == "paused":
         return "主动拉取已暂停。请在「接口配置」查看暂停原因。"
     if row.status == "rejected":
-        return "主动拉取申请已退回。请在「接口配置」查看原因，修改后重新提交。"
-    if row.status == "pending" and candidate(row):
-        return "主动拉取正在审核中，监管端校验通过并启用后即可同步。"
+        return "旧配置已退回，请在「接口配置」核对资料后保存并校验。"
+    if row.status == "failed":
+        reason = (row.note or "请核对配置").rstrip("。")
+        return f"拉取校验失败。{reason}。请在「接口配置」修改或重新校验。"
+    if row.status == "pending":
+        if not candidate(row):
+            return destination_issue(row)
+        return "主动拉取正在自动校验，通过后将自动启用并同步电站。"
+    if row.status == "approved" and not candidate(row):
+        return f"主动拉取配置不可用。{destination_issue(row)}"
     return "主动拉取配置不可用。请联系平台管理员核对拉取地址、凭据和授权区域。"
 
 
@@ -119,8 +133,11 @@ def own_station_sync(user: SnapshotActor, db: SnapshotDB):
     operator_id = own_operator_id(db, user)
     binding = own_inventory_binding(db, operator_id)
     if binding is None:
+        row = db.get(ChargingInterface, operator_id)
         return OwnStationSync(
-            available=False, unavailable_reason=pull_unavailable_reason(db, operator_id)
+            available=False,
+            verifying=bool(row and row.status == "pending" and candidate(row)),
+            unavailable_reason=pull_unavailable_reason(db, operator_id),
         )
     source, _ = binding
     task = db.scalar(

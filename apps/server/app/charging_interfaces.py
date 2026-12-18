@@ -13,6 +13,7 @@ from app.config import ChargingIntegration, settings
 from app.models import (
     ChargingInterface,
     ChargingInterfaceChange,
+    ChargingPullHistory,
     Operator,
     PullSettings,
     Station,
@@ -137,7 +138,7 @@ def validate_cloud_pull() -> None:
 def seal(body: CompleteSubmission) -> str:
     box = crypto_box()
     if not box:
-        raise HTTPException(503, "当前环境尚未启用接口申请")
+        raise HTTPException(503, "当前环境尚未启用接口配置")
     payload = {
         "base_url": body.base_url,
         "operator_secret": body.operator_secret.get_secret_value(),
@@ -179,7 +180,9 @@ def candidate(row: PullSettings) -> ChargingIntegration | None:
         if not policy:
             return None
         channel, endpoint = policy
-        local_http = isinstance(endpoint, ChargingIntegration) and endpoint.allow_http_for_local_demo
+        local_http = (
+            isinstance(endpoint, ChargingIntegration) and endpoint.allow_http_for_local_demo
+        )
         if local_http and not settings.is_loopback_demo():
             return None
         return ChargingIntegration(
@@ -194,6 +197,35 @@ def candidate(row: PullSettings) -> ChargingIntegration | None:
         )
     except (InvalidToken, ValidationError, ValueError, KeyError):
         return None
+
+
+def destination_issue(row: PullSettings) -> str:
+    """Give a safe correction without disclosing the endpoint list, path or keys."""
+    if not crypto_box():
+        return "平台未配置拉取凭据加密密钥，请联系管理员。"
+    values = saved_fields(row, row.operator_id)
+    if not values:
+        return "无法读取已保存的接口凭据，请重新填写完整地址和四项凭据。"
+    policy = endpoint_policy(values["base_url"])
+    if not policy:
+        return "完整接口地址未匹配平台授权清单，请核对地址、端口和路径，或联系管理员配置该地址及区县映射。"
+    _, endpoint = policy
+    if urlsplit(values["base_url"]).scheme == "http" and not endpoint.allow_http:
+        return "平台尚未允许访问该 HTTP 接口，请联系管理员核对该地址的访问授权。"
+    return "接口配置不可用，请核对运营商编号和凭据。"
+
+
+def pending_verification(db, row):
+    return db.scalar(
+        select(SyncTask)
+        .where(
+            SyncTask.operator_id == row.operator_id,
+            SyncTask.purpose == "verify",
+            SyncTask.config_version == row.version,
+        )
+        .order_by(SyncTask.id.desc())
+        .limit(1)
+    )
 
 
 def policy_hash(config: ChargingIntegration) -> str:
@@ -216,6 +248,7 @@ def source_conflicts(db, config: ChargingIntegration) -> bool:
         return True
     for model, source_column in (
         (ChargingInterface, ChargingInterface.approved_source),
+        (ChargingPullHistory, ChargingPullHistory.source),
         (Station, Station.source),
         (SyncTask, SyncTask.source),
     ):

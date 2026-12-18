@@ -32,6 +32,7 @@ from app.customer_charging import (
 )
 from app.db import SessionLocal
 from app.models import ChargingPushChannel, Connector, Equipment, Operator, Station, SyncTask, now
+from app.pull_verification import complete_verification, resume_pending
 
 
 class Adapter(Protocol):
@@ -686,11 +687,15 @@ def execute(claimed, adapter: Adapter | None = None):
             if source == "demo":
                 require_demo_operator(db, operator_id)
                 result = ingest(db, source, operator_id, records)
-            elif not sync_config(db, operator_id, source, purpose, config_version):
+            elif not (config := sync_config(db, operator_id, source, purpose, config_version)):
                 raise ChargingSyncError("binding")
             elif purpose == "orders":
                 result = import_customer_orders(db, source, operator_id, records)
             elif purpose == "verify":
+                if pulled.invalid:
+                    raise ChargingSyncError("invalid_inventory")
+                if not records:
+                    raise ChargingSyncError("empty_inventory")
                 result = {"stations": len(records), "excluded": pulled.excluded, "invalid": pulled.invalid}
             else:
                 result = ingest(db, source, operator_id, records, inventory_only=True)
@@ -700,6 +705,8 @@ def execute(claimed, adapter: Adapter | None = None):
             task.result = result
             task.status, task.completed_at, task.error = "succeeded", now(), None
             task.lease_owner, task.lease_until = None, None
+            if purpose == "verify":
+                complete_verification(db, task, config)
         return True
     except Exception as error:  # noqa: BLE001 - persist sanitized failures at the worker boundary
         # Do not persist upstream payloads or exception strings that may contain credentials.
@@ -718,6 +725,9 @@ def execute(claimed, adapter: Adapter | None = None):
                 )
                 task.available_at = now() + timedelta(seconds=30 * task.attempts)
                 task.lease_owner, task.lease_until = None, None
+                if task.purpose == "verify" and task.status == "failed":
+                    db.get(Operator, operator_id, with_for_update=True)
+                    complete_verification(db, task)
         return False
 
 
@@ -744,7 +754,11 @@ def main():
     args = parser.parse_args()
     if not args.once:
         threading.Thread(target=push_worker, name="charging-callbacks", daemon=True).start()
+    next_check = 0
     while True:
+        if time.monotonic() >= next_check:
+            resume_pending()
+            next_check = time.monotonic() + 15
         task = claim()
         if task:
             execute(task)

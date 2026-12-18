@@ -14,10 +14,11 @@ import { changedFields, ConfigEvents } from "./charging-config-events";
 import { StatusTag } from "./ui/status-tag";
 
 type Interface = ApiSchemas["InterfaceStatus"];
-type ReviewAction = ApiSchemas["InterfaceReview"]["action"];
 const labels: Record<Interface["status"], string> = {
   pilot: "已启用试点接口",
-  pending: "待审核",
+  pending: "待校验",
+  blocked: "无法校验",
+  failed: "校验失败",
   rejected: "已退回",
   approved: "已启用",
   paused: "已暂停",
@@ -119,14 +120,12 @@ function SyncSummary({ own }: { own: Own }) {
 function InterfaceDetails({
   item,
   title,
-  review = false,
 }: {
   item: Interface | Details | ApiSchemas["PreviousPull"];
   title: string;
-  review?: boolean;
 }) {
   const config = "status" in item ? item : null;
-  const check = "review_ready" in item ? item : null;
+  const check = "destination_ready" in item ? item : null;
   return (
     <section className="sync-interface pull-info">
       <h3>{title}</h3>
@@ -156,14 +155,14 @@ function InterfaceDetails({
               <dd>
                 {config.status === "pilot"
                   ? "试点接口"
-                  : config.status === "approved" && !review
-                    ? "审核通过"
+                  : config.status === "approved"
+                    ? "校验通过"
                     : labels[config.status]}
               </dd>
             </div>
             {config.submitted_at && (
               <div>
-                <dt>提交时间（北京）</dt>
+                <dt>保存时间（北京）</dt>
                 <dd>{submittedTime.format(new Date(config.submitted_at))}</dd>
               </div>
             )}
@@ -185,7 +184,12 @@ function InterfaceDetails({
           {check.verification_note && ` · ${check.verification_note}`}
         </p>
       )}
-      {config?.note && <p>监管意见 · {config.note}</p>}
+      {check?.status === "blocked" && !check.verification_status && (
+        <p className="pull-hint" role="status">{check.verification_note}</p>
+      )}
+      {config?.note && (
+        <p className="pull-hint">{config.status === "failed" ? "失败原因" : "监管意见"} · {config.note}</p>
+      )}
     </section>
   );
 }
@@ -282,12 +286,9 @@ export function ChargingInterfacePanel({
   const editing = !existing || expanded;
   const syncing = !!own?.pull_available && isSyncRunning(own.sync_status);
   const waiting = review
-    ? items?.some((item) =>
-        ["pending", "running", "retry"].includes(
-          item.verification_status ?? "",
-        ),
-      )
+    ? items?.some((item) => item.status === "pending")
     : ownItem?.status === "pending";
+  const blocked = !editing && ownItem?.status === "blocked";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -304,7 +305,7 @@ export function ChargingInterfacePanel({
             options,
           );
           if (!result.data)
-            throw Error(apiError(result.error, "接口申请读取失败"));
+            throw Error(apiError(result.error, "接口配置读取失败"));
           if (!controller.signal.aborted) setItems(result.data.items);
         } else {
           const result = await typedApi.GET(
@@ -320,8 +321,8 @@ export function ChargingInterfacePanel({
         if (!controller.signal.aborted)
           setLoadError(reason instanceof Error ? reason.message : "读取失败");
       } finally {
-        if (!controller.signal.aborted && (waiting || syncing))
-          timer = window.setTimeout(load, syncing ? 2500 : 5000);
+        if (!controller.signal.aborted && (waiting || syncing || blocked))
+          timer = window.setTimeout(load, syncing ? 2500 : blocked ? 15000 : 3000);
       }
     }
     if (!busy) void load();
@@ -329,7 +330,7 @@ export function ChargingInterfacePanel({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [review, revision, syncRevision, waiting, syncing, busy]);
+  }, [review, revision, syncRevision, waiting, syncing, blocked, busy]);
 
   useEffect(() => {
     if (invalid && !busy) {
@@ -362,21 +363,21 @@ export function ChargingInterfacePanel({
           return;
         }
         throw Error(
-          apiError(result.error, "提交接口申请失败，请核对接入资料。"),
+          apiError(result.error, "保存配置失败，请核对接入资料。"),
         );
       }
       setOwn({ ...own, interface: result.data });
       setExpanded(false);
       form.reset();
-      setMessage(existing ? "配置修改已提交。" : "接口资料已提交。");
+      setMessage("拉取配置已保存。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "提交失败");
+      setError(reason instanceof Error ? reason.message : "保存失败");
     } finally {
       setBusy(false);
     }
   }
 
-  async function decide(action: ReviewAction) {
+  async function pause() {
     if (!current || busy) return;
     setBusy(true);
     setError("");
@@ -388,16 +389,13 @@ export function ChargingInterfacePanel({
           params: { path: { operator_id: current.operator_id } },
           headers: { "x-csrf-token": csrf },
           body: {
-            version:
-              action === "pause"
-                ? (current.effective?.version ?? current.version)
-                : current.version,
-            action,
+            version: current.effective?.version ?? current.version,
+            action: "pause",
             note,
           },
         },
       );
-      if (!result.data) throw Error(apiError(result.error, "接口审核操作失败"));
+      if (!result.data) throw Error(apiError(result.error, "暂停同步失败"));
       setItems(
         (previous) =>
           previous?.map((item) =>
@@ -405,14 +403,7 @@ export function ChargingInterfacePanel({
           ) ?? [],
       );
       setNote("");
-      setMessage(
-        {
-          verify: "接口校验已提交，结果会自动更新。",
-          approve: "接口已启用，已安排首次台账同步。",
-          reject: "申请已退回运营商。",
-          pause: "接口已暂停。",
-        }[action],
-      );
+      setMessage("接口已暂停。");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "操作失败");
     } finally {
@@ -519,7 +510,9 @@ export function ChargingInterfacePanel({
                 <StatusTag tone="warning">
                   {ownItem.status === "approved" || ownItem.status === "pilot"
                     ? "当前未启用"
-                    : labels[ownItem.status]}
+                    : ownItem.status === "pending"
+                      ? verificationLabels[ownItem.verification_status ?? "pending"]
+                      : labels[ownItem.status]}
                 </StatusTag>
               ) : own.previous_pull ? (
                 <StatusTag tone="warning">待完善</StatusTag>
@@ -581,7 +574,7 @@ export function ChargingInterfacePanel({
               {ownItem ? (
                 <InterfaceDetails
                   item={ownItem}
-                  title={ownItem.effective ? "变更申请" : "接入信息"}
+                  title={ownItem.effective ? "新配置" : "接入信息"}
                 />
               ) : (
                 own.previous_pull && (
@@ -591,38 +584,34 @@ export function ChargingInterfacePanel({
                       title="接入信息"
                     />
                     <p className="pull-hint">
-                      已迁入场站台账。请补全接口地址、四项凭据和对接人信息，审核通过并启用后即可同步电站。
+                      已迁入场站台账。请补全接口地址、四项凭据和对接人信息，保存后系统将自动校验，通过后自动同步电站。
                     </p>
                   </>
                 )
               )}
               {ownItem?.status === "pending" && (
-                <p className="pull-hint">
-                  {!ownItem.destination_ready
-                    ? "当前配置尚无法校验，请联系平台管理员核对完整接口地址、访问授权和凭据。"
-                    : own.pull_available
-                      ? "变更审核中，原配置继续同步。"
-                      : "资料已提交，监管审核通过并启用后即可同步电站。"}
-                  {!ownItem.destination_ready &&
-                    own.pull_available &&
-                    "原配置继续同步。"}
+                <p className="pull-hint" role="status">
+                  {own.pull_available
+                    ? "新配置正在自动校验，原配置继续同步。"
+                    : "系统正在校验接口和场站归属，通过后将自动启用并同步电站。"}
                 </p>
               )}
-              {ownItem?.status === "rejected" && own.pull_available && (
+              {ownItem && ["blocked", "failed", "rejected"].includes(ownItem.status) && (
                 <p className="pull-hint">
-                  变更已退回，原配置继续同步。可修改退回的资料后再次提交。
+                  {own.pull_available && "原配置继续同步。"}
+                  {canSubmit && "可点击「修改配置」更正资料或重新校验。"}
                 </p>
               )}
             </>
           )}
           {!own.submission_enabled && canSubmit && (
             <p className="sync-request-receipt">
-              当前账号或环境未开通接口资料提交。
+              当前账号或环境暂不支持保存配置，请核对企业状态、全区域权限和平台加密密钥。
             </p>
           )}
           {ownItem?.status === "pilot" && !canSubmit && (
             <p className="sync-request-receipt">
-              当前账号可查看试点资料。提交申请需本企业的接入申报权限。
+              当前账号可查看试点资料。修改配置需本企业的接入申报权限。
             </p>
           )}
           {showForm && (
@@ -633,16 +622,16 @@ export function ChargingInterfacePanel({
               onSubmit={submit}
               autoComplete="off"
             >
-              <h3>{existing ? "修改拉取配置" : "接口接入申请表"}</h3>
+              <h3>{existing ? "修改拉取配置" : "填写拉取配置"}</h3>
               <p className="muted">
                 {canKeep
                   ? ownItem?.status === "rejected"
-                    ? "修改退回的资料时，地址和密钥留空将沿用上次提交的值。"
+                    ? "修改配置时，地址和密钥留空将沿用上次保存的值。"
                     : "只需填写要更换的内容，地址和密钥留空即可沿用。"
                   : own.previous_pull
                     ? `已带入双方编号，原服务主机为 ${own.previous_pull.service_origin}。请按供数方提供的原地址填写，包含完整接口路径。`
-                    : "填写供数方发放的接入资料，监管审核通过并启用后即可同步电站。"}
-                {own.pull_available && "审核通过前，原配置继续同步。"}
+                    : "填写供数方发放的接入资料，保存后系统将自动校验，通过后自动同步电站。"}
+                {own.pull_available && "新配置校验通过前，原配置继续同步。"}
               </p>
               <fieldset>
                 <legend>接入信息</legend>
@@ -673,7 +662,7 @@ export function ChargingInterfacePanel({
               )}
               <div className="action-row">
                 <button type="submit" className="primary" disabled={busy}>
-                  {existing ? "提交修改" : "提交审核"}
+                  保存并校验
                 </button>
               </div>
             </form>
@@ -681,14 +670,14 @@ export function ChargingInterfacePanel({
           {!editing && (
             <>
               <SyncSummary own={own} />
-              <ConfigEvents events={own.events} />
+              <ConfigEvents events={own.events} pull />
             </>
           )}
         </>
       )}
       {review && items && !current && (
         <div className="table-wrap">
-          <table aria-label="接口接入申请">
+          <table aria-label="拉取配置记录">
             <thead>
               <tr>
                 <th>运营商</th>
@@ -725,7 +714,7 @@ export function ChargingInterfacePanel({
               ))}
             </tbody>
           </table>
-          {!items.length && <p className="empty">暂无接口接入申请。</p>}
+          {!items.length && <p className="empty">暂无拉取配置记录。</p>}
         </div>
       )}
       {review && current && (
@@ -734,24 +723,18 @@ export function ChargingInterfacePanel({
             <InterfaceDetails
               item={current.effective}
               title={current.operator_name + " · 当前生效配置"}
-              review
             />
           )}
           <InterfaceDetails
             item={current}
-            title={current.effective ? "变更申请" : current.operator_name}
-            review
+            title={current.effective ? "新配置" : current.operator_name}
           />
           {canReviewSync &&
             canReviewApplication &&
-            (["pending", "approved"].includes(current.status) ||
-              current.effective?.status === "approved") && (
+            (current.status === "approved" || current.effective?.status === "approved") && (
               <div className="charging-interface-form">
-                {current.status === "pending" && !current.destination_ready && (
-                  <p>该地址尚未获部署授权。请核对供数地址后安排联调。</p>
-                )}
                 <label>
-                  处理意见（退回、暂停时必填）
+                  暂停原因（必填）
                   <textarea
                     rows={2}
                     maxLength={300}
@@ -760,51 +743,14 @@ export function ChargingInterfacePanel({
                   />
                 </label>
                 <div className="action-row">
-                  {current.status === "pending" && (
-                    <>
-                      <button
-                        type="button"
-                        className="outline"
-                        disabled={
-                          busy ||
-                          !current.destination_ready ||
-                          ["pending", "running", "retry"].includes(
-                            current.verification_status ?? "",
-                          )
-                        }
-                        onClick={() => decide("verify")}
-                      >
-                        校验接口
-                      </button>
-                      <button
-                        type="button"
-                        className="primary"
-                        disabled={busy || !current.review_ready}
-                        onClick={() => decide("approve")}
-                      >
-                        通过并启用
-                      </button>
-                      <button
-                        type="button"
-                        className="outline"
-                        disabled={busy || !note.trim()}
-                        onClick={() => decide("reject")}
-                      >
-                        退回
-                      </button>
-                    </>
-                  )}
-                  {(current.status === "approved" ||
-                    current.effective?.status === "approved") && (
-                    <button
-                      type="button"
-                      className="outline"
-                      disabled={busy || !note.trim()}
-                      onClick={() => decide("pause")}
-                    >
-                      {current.effective ? "暂停同步并终止变更" : "暂停同步"}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy || !note.trim()}
+                    onClick={pause}
+                  >
+                    {current.effective ? "暂停同步并终止变更" : "暂停同步"}
+                  </button>
                 </div>
               </div>
             )}

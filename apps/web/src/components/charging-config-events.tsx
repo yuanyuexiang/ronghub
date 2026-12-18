@@ -4,6 +4,8 @@ const actions: Record<string, string> = {
   submit: "提交配置",
   submit_change: "提交变更",
   verify: "发起校验",
+  auto_enable: "自动校验通过并启用",
+  auto_fail: "自动校验失败",
   approve: "通过并启用",
   approve_change: "变更通过",
   reject: "退回申请",
@@ -36,14 +38,16 @@ export function changedFields(keys: string[]) {
 
 export function ConfigEvents({
   events,
+  pull = false,
 }: {
+  pull?: boolean;
   events?: ApiSchemas["ConfigEvent"][];
 }) {
   const rows = events?.filter((event) => actions[event.action]);
   if (!rows?.length) return null;
   return (
     <details className="charging-events">
-      <summary>配置变更与审核记录</summary>
+      <summary>{pull ? "配置变更与校验记录" : "配置变更与审核记录"}</summary>
       <ol>
         {rows.map((event, index) => (
           <li key={index}>
@@ -54,7 +58,8 @@ export function ConfigEvents({
               })}
             </time>
             <strong>
-              V{event.version} · {actions[event.action]}
+              V{event.version} · {pull && event.action === "submit" ? "保存配置"
+                : pull && event.action === "submit_change" ? "保存变更" : actions[event.action]}
             </strong>
             <span>{event.note || changedFields(event.fields)}</span>
           </li>
