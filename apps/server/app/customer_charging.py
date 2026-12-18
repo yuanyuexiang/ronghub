@@ -71,7 +71,8 @@ class TokenExpired(Exception):
 
 
 class ChargingClient:
-    def __init__(self, config: ChargingIntegration, http: httpx.Client):
+    def __init__(self, config: ChargingIntegration, http: httpx.Client, trace=None):
+        self.trace = trace
         self.config = config
         self.http = http
         self.wire = ChargingWire(
@@ -105,12 +106,40 @@ class ChargingClient:
         }
 
     def _post(self, endpoint: str, payload: dict, token: str = "") -> dict:
+        envelope = self._envelope(payload)
+        if self.trace:
+            self.trace.begin(self.config, endpoint, envelope, payload, token)
+        try:
+            return self._send(endpoint, envelope, token)
+        except TokenExpired:
+            if self.trace:
+                self.trace.finish(ChargingSyncError("auth"))
+            raise
+        finally:
+            if self.trace and self.trace.current:
+                self.trace.elapsed = int((time.monotonic() - self.trace.started) * 1000)
+
+    def _send(self, endpoint: str, envelope: dict, token: str) -> dict:
         url = self.config.base_url.rstrip("/") + "/" + endpoint
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
             with self.http.stream(
-                "POST", url, json=self._envelope(payload), headers=headers
+                "POST", url, json=envelope, headers=headers
             ) as res:
+                if self.trace:
+                    self.trace.response(res.status_code)
+                    if not res.is_success:
+                        # Bound error bodies as well. Never retain arbitrary HTML or headers.
+                        try:
+                            error_body = bytearray()
+                            for chunk in res.iter_bytes(chunk_size=16384):
+                                error_body.extend(chunk)
+                                if len(error_body) > 65536:
+                                    break
+                            else:
+                                self.trace.reply = json.loads(error_body)
+                        except (ValueError, RecursionError, httpx.RequestError):
+                            pass
                 if token and res.status_code == 401:
                     raise TokenExpired
                 if res.status_code in {401, 403}:
@@ -128,6 +157,8 @@ class ChargingClient:
             raise ChargingSyncError("connection") from error
         try:
             reply = json.loads(body)
+            if self.trace:
+                self.trace.reply = reply
             ret = reply["Ret"]
             if type(ret) is not int:
                 raise ValueError
@@ -145,7 +176,10 @@ class ChargingClient:
             # Confirm the provider's response signing convention against its test vectors.
             if not self.wire.matches(f"{ret}{message}{data}", signature):
                 raise ChargingSyncError("signature")
-            return self.wire.decrypt(data)
+            decoded = self.wire.decrypt(data)
+            if self.trace:
+                self.trace.decoded = decoded
+            return decoded
         except (KeyError, TypeError, ValueError) as error:
             raise ChargingSyncError("payload") from error
 
@@ -347,12 +381,15 @@ def pull_stations(
             or received + len(rows) > total
         ):
             raise ChargingSyncError("pagination")
-        for row in rows:
+        trace = getattr(client, "trace", None)
+        for index, row in enumerate(rows, 1):
             if not isinstance(row, dict) or any(
                 not isinstance(row.get(key), str) or not row[key].strip()
                 for key in ("OperatorID", "CountryCode", "AreaCode", "StationID")
             ):
                 result.invalid += 1
+                if trace:
+                    trace.parsed_row(index, reason="跳过 · 缺少场站编号或归属信息")
                 continue
             station_key = (row["OperatorID"], row["StationID"])
             if station_key in station_ids:
@@ -364,12 +401,19 @@ def pull_stations(
                 or row["CountryCode"] != "CN"
                 or not district
             ):
+                if trace:
+                    trace.parsed_row(index, reason="跳过 · 超出运营商或区县授权范围")
                 result.excluded += 1
                 continue
             try:
                 station = StationRecord.model_validate(row)
                 record = station.normalized(district)
-            except (ValidationError, ValueError):
+            except (ValidationError, ValueError) as error:
+                if trace:
+                    field = ""
+                    if isinstance(error, ValidationError):
+                        field = " · " + ".".join(map(str, error.errors(include_input=False)[0]["loc"]))
+                    trace.parsed_row(index, reason="跳过 · 场站或设备字段无效" + field)
                 result.invalid += 1
                 continue
             devices = [item.EquipmentID for item in station.EquipmentInfos]
@@ -385,6 +429,8 @@ def pull_stations(
                 raise ChargingSyncError("pagination")
             equipment_ids.update(devices)
             connector_ids.update(guns)
+            if trace:
+                trace.parsed_row(index, record=record)
             result.records.append(record)
         received += len(rows)
         if page >= pages:

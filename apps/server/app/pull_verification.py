@@ -71,6 +71,7 @@ def finish(db, row, config=None, error=None):
             secrets.token_hex(16),
             source=config.source,
             purpose="inventory",
+            pull_trigger="activation",
             config_version=row.version,
         )
 
@@ -132,6 +133,7 @@ def schedule_verification(db, operator, row):
             secrets.token_hex(16),
             source=config.source,
             purpose="verify",
+            pull_trigger="verification",
             config_version=row.version,
         )
         row.policy_hash = policy_hash(config)

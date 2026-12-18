@@ -465,6 +465,11 @@ def request_capability(request):
         return "applications.read"
     if head == "sync":
         return head + (".read" if read else ".write")
+    if read and parts[:3] == ["charging-interfaces", "me", "records"]:
+        if len(parts) in (3, 4):
+            return "applications.read"
+        if len(parts) == 6 and parts[4] == "calls":
+            return "applications.submit"
     if parts == ["charging-interfaces", "me"]:
         return "applications.read" if read else "applications.submit"
     if parts == ["charging-interfaces"] and read:

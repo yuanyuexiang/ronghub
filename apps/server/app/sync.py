@@ -19,6 +19,7 @@ from app import device_metadata, station_metadata
 from app.alert_period_demo import records as demo_period_records
 from app.alert_period_worker import process_one
 from app.charging_interfaces import configured_source, sync_config
+from app.charging_pull_logs import PullTrace, purge_expired_pulls
 from app.charging_push import process_one as process_push
 from app.charging_push_data import Order, apply_order, connector_targets, source_time
 from app.charging_push_logs import purge_expired
@@ -243,6 +244,7 @@ def lock_sync_source(db, source: str):
 def enqueue_once(
     db, operator_id: int, request_key: str, *, source: str = "demo",
     purpose: str = "inventory", config_version: int | None = None, query_day: date | None = None,
+    pull_trigger: str | None = None,
 ):
     same_request = select(SyncTask).where(
         SyncTask.source == source, SyncTask.request_key == request_key
@@ -272,7 +274,8 @@ def enqueue_once(
     task_id = db.scalar(
         insert(SyncTask)
         .values(source=source, operator_id=operator_id, request_key=request_key,
-                purpose=purpose, config_version=config_version, query_day=query_day)
+                purpose=purpose, config_version=config_version, query_day=query_day,
+                pull_trigger=pull_trigger)
         .on_conflict_do_nothing(index_elements=["source", "request_key"])
         .returning(SyncTask.id)
     )
@@ -374,7 +377,7 @@ def lease_heartbeat(task_id: int, token: str, interval: float = 30):
             lost.set()
 
 
-def ingest(db, source, operator_id, records, *, inventory_only=False):
+def ingest(db, source, operator_id, records, *, inventory_only=False, changes=None):
     from app import (
         alert_period_facts,
         faults,
@@ -510,6 +513,10 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
                 stations_created += 1
             elif before != tuple(after):
                 stations_updated += 1
+            if changes is not None:
+                changes[record["external_id"]] = (
+                    "新增" if before is None else "更新" if before != tuple(after) else "无变化"
+                )
         if "subsidy_device_scopes" in record:
             subsidy_device_scopes.ingest(
                 db,
@@ -595,7 +602,7 @@ def ingest(db, source, operator_id, records, *, inventory_only=False):
 
 
 def fetch_customer_inventory(
-    source: str, operator_id: int, purpose: str, config_version: int | None
+    source: str, operator_id: int, purpose: str, config_version: int | None, trace=None
 ) -> tuple[StationPull, datetime]:
     with SessionLocal() as db:
         config = sync_config(db, operator_id, source, purpose, config_version)
@@ -612,7 +619,7 @@ def fetch_customer_inventory(
     anchor = now()
     since = last_cursor - timedelta(minutes=5) if last_cursor else None
     with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
-        result = pull_stations(config, ChargingClient(config, http), since)
+        result = pull_stations(config, ChargingClient(config, http, trace), since)
     return result, anchor
 
 
@@ -662,6 +669,7 @@ def import_customer_orders(db, source, operator_id, records):
 
 def execute(claimed, adapter: Adapter | None = None):
     task_id, token, operator_id, source = claimed
+    trace = None
     try:
         pulled = None
         with lease_heartbeat(task_id, token) as lease_lost:
@@ -675,7 +683,9 @@ def execute(claimed, adapter: Adapter | None = None):
             elif purpose == "orders":
                 records = fetch_customer_orders(source, operator_id, config_version, query_day)
             else:
-                pulled, anchor = fetch_customer_inventory(source, operator_id, purpose, config_version)
+                trace = PullTrace(task)
+                pulled, anchor = fetch_customer_inventory(source, operator_id, purpose, config_version, trace)
+                trace.finish()
                 records = pulled.records
         if lease_lost.is_set():
             return False
@@ -698,13 +708,15 @@ def execute(claimed, adapter: Adapter | None = None):
                     raise ChargingSyncError("empty_inventory")
                 result = {"stations": len(records), "excluded": pulled.excluded, "invalid": pulled.invalid}
             else:
-                result = ingest(db, source, operator_id, records, inventory_only=True)
+                result = ingest(db, source, operator_id, records, inventory_only=True, changes=trace.changes)
                 result.update(excluded=pulled.excluded, invalid=pulled.invalid)
                 if records and not pulled.invalid:
                     task.source_cursor = anchor
             task.result = result
             task.status, task.completed_at, task.error = "succeeded", now(), None
             task.lease_owner, task.lease_until = None, None
+            if trace:
+                trace.store(db, task)
             if purpose == "verify":
                 complete_verification(db, task, config)
         return True
@@ -725,10 +737,16 @@ def execute(claimed, adapter: Adapter | None = None):
                 )
                 task.available_at = now() + timedelta(seconds=30 * task.attempts)
                 task.lease_owner, task.lease_until = None, None
+                if trace:
+                    trace.finish(error)
+                    trace.store(db, task)
                 if task.purpose == "verify" and task.status == "failed":
                     db.get(Operator, operator_id, with_for_update=True)
                     complete_verification(db, task)
         return False
+    finally:
+        if trace:
+            trace.close()
 
 
 def push_worker():
@@ -736,7 +754,8 @@ def push_worker():
     while True:
         if time.monotonic() >= next_cleanup:
             try:
-                next_cleanup = time.monotonic() + (1 if purge_expired() else 3600)
+                more_pulls = purge_expired_pulls()
+                next_cleanup = time.monotonic() + (1 if purge_expired() or more_pulls else 3600)
             except SQLAlchemyError:
                 logging.getLogger(__name__).warning("Charging callback log cleanup failed")
                 next_cleanup = time.monotonic() + 60
@@ -766,6 +785,7 @@ def main():
         if args.once:
             process_push()
             purge_expired()
+            purge_expired_pulls()
             break
         if not task:
             time.sleep(2)

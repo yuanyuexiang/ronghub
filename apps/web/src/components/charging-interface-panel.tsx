@@ -254,9 +254,11 @@ function invalidField(error: unknown) {
 export function ChargingInterfacePanel({
   csrf,
   review,
+  onRecords,
   onBack,
 }: { csrf: string } & (
-  { review: true; onBack: () => void } | { review: false; onBack?: never }
+  { review: true; onBack: () => void; onRecords?: never } |
+  { review: false; onBack?: never; onRecords: () => void }
 )) {
   const revision = usePageRefresh();
   const canSubmit = useCapability("applications.submit");
@@ -522,6 +524,11 @@ export function ChargingInterfacePanel({
               <span className="muted">{own.operator_name}</span>
             </div>
             <div className="action-row">
+              {canSyncStations && !expanded && (
+                <button type="button" className="outline" onClick={onRecords} disabled={busy}>
+                  查看拉取记录
+                </button>
+              )}
               {canSyncStations && !expanded && (
                 <StationSyncButton
                   csrf={csrf}

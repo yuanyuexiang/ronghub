@@ -61,6 +61,7 @@ import { StationDetail } from "../components/station-detail";
 import { SyncPanel } from "../components/sync-panel";
 import { ChargingInterfacePanel } from "../components/charging-interface-panel";
 import { OperatorPushPanel, RegulatorPushPanel } from "../components/charging-push-panel";
+import { ChargingPullRecords } from "../components/charging-pull-records";
 import { ChargingPushRecords } from "../components/charging-push-records";
 import { ApplicationPanel } from "../components/application-panel";
 import { useCallback, useEffect, useState, useRef, FormEvent } from "react";
@@ -497,7 +498,7 @@ export default function Home() {
       ...(has("statistics.read") && has("stations.read") ? ["data"] : []),
     ],
     数据同步: ["interfaces", "push-channels", "push-records"],
-    接口接入: ["push", "push-records"],
+    接口接入: ["pull-records", "push", "push-records"],
     告警中心: ["", "station_metric", "device_charging"],
     公告与通知: [
       "all",
@@ -1063,7 +1064,9 @@ export default function Home() {
                     />
                   )
                 ) : tab === "接口接入" ? (
-                  workspaceView === "push-records" ? (
+                  workspaceView === "pull-records" ? (
+                    <ChargingPullRecords onBack={() => navigateWorkspace({ tab, label: "接口配置", view: "" })} />
+                  ) : workspaceView === "push-records" ? (
                     <ChargingPushRecords
                       review={false} csrf={me.csrf_token}
                       onBack={() => navigateWorkspace({ tab, label: "接口配置", view: "push" })}
@@ -1101,7 +1104,11 @@ export default function Home() {
                           onRecords={() => navigateWorkspace({ tab, label: "推送记录", view: "push-records" })}
                         />
                       ) : (
-                        <ChargingInterfacePanel csrf={me.csrf_token} review={false} />
+                        <ChargingInterfacePanel
+                          csrf={me.csrf_token}
+                          review={false}
+                          onRecords={() => navigateWorkspace({ tab, label: "拉取记录", view: "pull-records" })}
+                        />
                       )}
                     </div>
                   )

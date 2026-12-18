@@ -16,12 +16,26 @@ export function ReceiptTabs({ enabled, receipt, revision, children }: {
   revision: string;
   children: ReactNode;
 }) {
-  const id = useId();
   const [tab, setTab] = useState<Tab>("基本信息");
   if (!enabled) return children;
   return (
+    <LogTabs label="推送记录详情" tabs={tabs} tab={tab} setTab={setTab}>
+      <ReceiptPanel key={revision} receipt={receipt} tab={tab}>{children}</ReceiptPanel>
+    </LogTabs>
+  );
+}
+
+export function LogTabs<T extends string>({ label, tabs, tab, setTab, children }: {
+  label: string;
+  tabs: readonly T[];
+  tab: T;
+  setTab: (next: T) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
     <>
-      <div className="tab-strip receipt-tabs" role="tablist" aria-label="推送记录详情">
+      <div className="tab-strip receipt-tabs" role="tablist" aria-label={label}>
         {tabs.map((label, index) => (
           <button key={label} id={id + index} type="button" role="tab" aria-selected={tab === label}
             aria-controls={id} tabIndex={tab === label ? 0 : -1} onClick={() => setTab(label)}
@@ -41,7 +55,7 @@ export function ReceiptTabs({ enabled, receipt, revision, children }: {
         ))}
       </div>
       <div role="tabpanel" id={id} aria-labelledby={id + tabs.indexOf(tab)} tabIndex={0}>
-        <ReceiptPanel key={revision} receipt={receipt} tab={tab}>{children}</ReceiptPanel>
+        {children}
       </div>
     </>
   );
@@ -103,7 +117,7 @@ function ReceiptPanel({ receipt, tab, children }: { receipt: Receipt; tab: Tab; 
   );
 }
 
-function CopyLog({ text }: { text: string }) {
+export function CopyLog({ text }: { text: string }) {
   const [message, setMessage] = useState("");
   async function copy() {
     try {

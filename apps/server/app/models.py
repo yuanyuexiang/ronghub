@@ -375,7 +375,10 @@ class Connector(Base):
 
 class SyncTask(Base):
     __tablename__ = "sync_tasks"
-    __table_args__ = (UniqueConstraint("source", "request_key"),)
+    __table_args__ = (
+        UniqueConstraint("source", "request_key"),
+        Index("ix_pull_tasks_operator_time", "operator_id", "created_at", "id"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     source: Mapped[str] = mapped_column(String(50))
     request_key: Mapped[str] = mapped_column(String(100))
@@ -394,6 +397,24 @@ class SyncTask(Base):
     config_version: Mapped[int | None]
     error: Mapped[str | None] = mapped_column(String(300))
     result: Mapped[dict] = mapped_column(JSON, default=dict)
+    pull_trigger: Mapped[str | None] = mapped_column(String(20))
+
+
+class ChargingPullLog(Base):
+    __tablename__ = "charging_pull_logs"
+    __table_args__ = (UniqueConstraint("task_id", "attempt", "sequence", name="uq_pull_call"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("sync_tasks.id", ondelete="CASCADE"))
+    attempt: Mapped[int]
+    sequence: Mapped[int]
+    method: Mapped[str] = mapped_column(String(40))
+    page: Mapped[int | None]
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    duration_ms: Mapped[int]
+    http_status: Mapped[int | None]
+    error: Mapped[str | None] = mapped_column(String(300))
+    sealed_log: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class StationApplication(Base):

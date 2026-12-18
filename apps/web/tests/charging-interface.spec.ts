@@ -999,3 +999,101 @@ test.describe("push record diagnostics", () => {
     expect(requests).toBe(0);
   });
 });
+
+test.describe("station pull diagnostics", () => {
+  const record = {
+    id: 83, status: "succeeded", purpose: "inventory", trigger: "operator",
+    created_at: "2026-12-01T03:01:00Z", completed_at: "2026-12-01T03:01:01Z",
+    attempts: 1, error: null, result: { stations: 3, stations_created: 1, stations_updated: 2, equipment: 4, connectors: 9 },
+    duration_ms: 532, last_http_status: 200, call_count: 2, methods: ["query_token", "query_stations_info"],
+  } satisfies ApiSchemas["PullRecord"];
+  const calls = (["query_token", "query_stations_info"] as const).map((method, index) => ({
+    method, id: index + 1, sequence: index + 1, attempt: 1, http_status: 200,
+    duration_ms: 266, error: null, requested_at: record.created_at, available: true, page: index || null,
+  }));
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/charging-interfaces/me", (route) =>
+      route.fulfill({ json: { ...own, interface: { ...pilot, status: "approved" }, pull_available: true } }));
+    await page.route("**/charging-interfaces/me/records?*", (route) =>
+      route.fulfill({ json: { items: [record], total: 1, page: 1, page_size: 20 } }));
+    await page.route("**/charging-interfaces/me/records/83", (route) =>
+      route.fulfill({ json: { ...record, calls } }));
+  });
+
+  test("preserves filters, changes calls, and copies unrounded JSON", async ({ page }) => {
+    const decoded = '{\n  "StationLng": 119.30000000000000001\n}';
+    const log: ApiSchemas["PullLogView"] = {
+      url: "https://example.test/v1/query_stations_info", request_json: '{"Seq":"0002"}',
+      params_json: '{"PageNo":1}', response_json: '{"Ret":0}', decoded_json: decoded,
+      parsed_json: '[{"入库":"新增"}]', masked: false, expires_at: "2026-12-08T03:01:00Z",
+    };
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async (text: string) => { document.body.dataset.copied = text; },
+      } });
+    });
+    const reads: string[] = [];
+    await page.route("**/charging-interfaces/me/records/83/calls/*", (route) => {
+      reads.push(route.request().url());
+      return route.fulfill({ json: reads.length === 1 ? log : { ...log, decoded_json: '{"AccessToken":"****"}', masked: true } });
+    });
+    await page.goto(url);
+    await page.getByRole("button", { name: "查看拉取记录" }).click();
+    await expect(page).toHaveURL(url + "&view=pull-records");
+    const panel = page.getByRole("region", { name: "拉取记录", exact: true });
+    await panel.getByLabel("接口名称").selectOption("query_stations_info");
+    await panel.getByLabel("执行状态").selectOption("succeeded");
+    await panel.getByLabel("拉取开始日期").fill("2026-12-01");
+    await panel.getByLabel("拉取结束日期").fill("2026-12-02");
+    const query = page.waitForRequest((r) => r.url().includes("records?") && r.url().includes("from_at="));
+    await panel.getByRole("button", { name: /查询/ }).click();
+    const params = new URL((await query).url()).searchParams;
+    expect(params.get("to_at")).toBe("2026-12-03T00:00:00+08:00");
+    expect(params.get("method")).toBe("query_stations_info");
+    expect(params.get("status")).toBe("succeeded");
+    expect(reads).toHaveLength(0);
+    await panel.getByText("详情", { exact: true }).click();
+    await expect(panel.getByLabel("请求报文内容")).toContainText("0002");
+    await panel.getByRole("tab", { name: "解析与入库" }).click();
+    await expect(panel.getByLabel("解析与入库内容")).toContainText("新增");
+    await panel.getByRole("tab", { name: "解密数据" }).click();
+    await panel.getByRole("button", { name: "折叠" }).click();
+    await expect(panel.locator("pre")).toHaveCount(0);
+    await panel.getByRole("button", { name: "展开" }).click();
+    await panel.getByRole("button", { name: "复制内容" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-copied", decoded);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await panel.getByRole("button", { name: "上一个请求" }).click();
+    await expect(panel.getByLabel("解密数据内容")).toContainText("****");
+    await expect(panel.getByLabel("解密数据内容")).not.toContainText("StationLng");
+    expect(reads).toHaveLength(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await panel.getByRole("button", { name: "返回拉取记录" }).click();
+    await expect(panel.getByLabel("执行状态")).toHaveValue("succeeded");
+    await panel.getByLabel("接口名称").selectOption("query_token");
+    await panel.getByRole("button", { name: /查询/ }).click();
+    await panel.getByRole("button", { name: "查看拉取记录 #83" }).click();
+    await expect(panel.getByLabel("选择请求")).toHaveValue("1");
+    await expect(panel.getByText("POST query_token", { exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "返回拉取记录" }).click();
+    await panel.getByRole("button", { name: "返回拉取配置" }).click();
+    await expect(page).toHaveURL(url);
+  });
+
+  for (const mode of ["read-only", "expired", "history"]) {
+    test(mode + " records do not request a body", async ({ page }) => {
+      const readOnly = mode === "read-only";
+      if (readOnly) await page.route("**/auth/me", (route) =>
+        route.fulfill({ json: { ...operator, permissions: ["applications.read", "stations.read"] } }));
+      await page.route("**/charging-interfaces/me/records/83", (route) =>
+        route.fulfill({ json: { ...record, calls: mode === "history" ? [] : calls.map(c => ({ ...c, available: readOnly })) } }));
+      let reads = 0;
+      await page.route("**/records/83/calls/*", (route) => { reads++; return route.abort(); });
+      await page.goto(url + "&view=pull-records");
+      await page.getByText("详情", { exact: true }).click();
+      await expect(page.getByText(readOnly ? /查看报文需要/ : /未留存报文/)).toBeVisible();
+      await expect(page.getByRole("tab", { name: "解密数据" })).toHaveCount(0);
+      expect(reads).toBe(0);
+    });
+  }
+});

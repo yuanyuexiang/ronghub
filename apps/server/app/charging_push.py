@@ -180,7 +180,8 @@ def request_missing_inventory(db, channel, data):
     key = f"push-inventory-{channel.operator_id}-{int(now().timestamp()) // 300}"
     try:
         task, _ = enqueue_once(
-            db, channel.operator_id, key, source=channel.source, config_version=version
+            db, channel.operator_id, key, source=channel.source, config_version=version,
+            pull_trigger="callback",
         )
     except ChargingSyncError:
         return None

@@ -77,7 +77,8 @@ def enqueue_task(db, user, operator_id, source, request_key, config_version):
 
     try:
         task, created = enqueue_once(
-            db, operator_id, request_key, source=source, config_version=config_version
+            db, operator_id, request_key, source=source, config_version=config_version,
+            pull_trigger=user.role if source != "demo" else None,
         )
     except ChargingSyncError as exc:
         raise HTTPException(409, str(exc)) from exc
