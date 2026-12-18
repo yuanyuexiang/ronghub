@@ -166,6 +166,80 @@ test("migrated pull can be completed without treating the connection as active",
   await panel.screenshot({ path: info.outputPath("pull-mobile.png") });
 });
 
+for (const width of [1440, 944, 390]) {
+  test(`migrated HTTP submission shows field errors and preserves the supplied URL at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 740 });
+    const address = previous.service_origin + "/api/";
+    let submitted = false;
+    const pending = { ...pilot, status: "pending", version: 1 };
+    await page.route("**/api/v1/charging-interfaces/me", (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        const field =
+          body.base_url !== address
+            ? "base_url"
+            : body.data_iv.length !== 16
+              ? "data_iv"
+              : null;
+        if (field) {
+          return route.fulfill({
+            status: 422,
+            json: {
+              detail: [
+                { loc: ["body", field], msg: "private-validation-input" },
+              ],
+            },
+          });
+        }
+        submitted = true;
+        return route.fulfill({ json: pending });
+      }
+      return route.fulfill({
+        json: {
+          ...own,
+          previous_pull: previous,
+          interface: submitted ? pending : null,
+        },
+      });
+    });
+    await page.goto(url);
+    await page.getByRole("button", { name: "修改配置" }).click();
+    const form = page.locator(".charging-interface-form");
+    const base = form.getByLabel("互联互通接口地址");
+    const iv = form.getByLabel("初始化向量");
+    const submit = form.getByRole("button", { name: "提交修改" });
+    await base.fill(address + "?bad");
+    for (const input of await form.locator('input[type="password"]').all()) {
+      await input.fill("0123456789ABCDEF");
+    }
+    await iv.fill("short");
+    await form.getByLabel("对接人", { exact: true }).fill("测试人员");
+    await form.getByLabel("联系电话").fill("0591-00000000");
+    await submit.click();
+    const alert = form.getByRole("alert");
+    await expect(base).toBeFocused();
+    await expect(alert).toBeInViewport();
+    await expect(alert).toContainText("完整的 HTTP 或 HTTPS 接口地址");
+    await expect(form).not.toContainText("private-validation-input");
+    await page.screenshot({
+      path: info.outputPath(`address-error-${width}.png`),
+    });
+    await base.fill(address);
+    await submit.click();
+    await expect(iv).toBeFocused();
+    await expect(alert).toHaveText("初始化向量须为 16 字节。");
+    await expect(base).toHaveValue(address);
+    await iv.fill("FEDCBA9876543210");
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    await expect(page.getByText(/当前配置尚无法校验/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "同步电站" })).toBeDisabled();
+    await expect(page.getByText(address)).toHaveCount(0);
+  });
+}
+
 test("unconfigured operators see the open application", async ({ page }) => {
   await page.route("**/api/v1/charging-interfaces/me", (route) =>
     route.fulfill({ json: own }),
@@ -399,7 +473,7 @@ test.describe("station ledger sync", () => {
 test("the station application toolbar explains why sync is disabled and links to pull settings", async ({
   page,
 }, info) => {
-  const reason = "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」补齐 HTTPS 地址、四项凭据和对接人信息，提交审核。";
+  const reason = "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」补齐完整接口地址、四项凭据和对接人信息，提交审核。";
   await page.route("**/api/v1/auth/me", (route) =>
     route.fulfill({
       json: {

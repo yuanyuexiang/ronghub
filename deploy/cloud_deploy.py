@@ -29,7 +29,7 @@ def check_cloud_pull(stack):
     except subprocess.CalledProcessError:
         raise SystemExit(
             "Cloud pull preflight failed. Check CHARGING_INTERFACE_KEY, "
-            "CHARGING_INTERFACE_ENDPOINTS (unique HTTPS URLs and district mappings) "
+            "CHARGING_INTERFACE_ENDPOINTS (unique URLs, HTTP opt-in and district mappings) "
             "and the API image."
         ) from None
 

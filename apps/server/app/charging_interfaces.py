@@ -58,15 +58,15 @@ class InterfaceSubmission(BaseModel):
     def service_address(cls, value):
         if value is None:
             return None
-        message = "请输入完整的服务地址，正式环境仅支持 HTTPS"
+        message = "请输入供数方提供的完整 HTTP 或 HTTPS 接口地址"
         try:
             url = urlsplit(value)
             port = url.port
         except ValueError:
             raise ValueError(message) from None
-        schemes = {"https", "http"} if settings.is_loopback_demo() else {"https"}
+        # Registration does not grant access. Only candidate() resolves a network target.
         if (
-            url.scheme not in schemes
+            url.scheme not in {"https", "http"}
             or not url.hostname
             or url.username is not None
             or len(url.netloc) > 265
@@ -124,9 +124,14 @@ def validate_cloud_pull() -> None:
     endpoints = settings.charging_interface_endpoints
     if not crypto_box() or not endpoints or settings.is_loopback_demo():
         raise ValueError("Missing or invalid cloud pull configuration")
-    urls = [InterfaceSubmission.service_address(item.base_url) for item in endpoints.values()]
-    if len(set(urls)) != len(urls):
-        raise ValueError("Each approved URL must resolve to one channel")
+    urls = set()
+    for item in endpoints.values():
+        address = InterfaceSubmission.service_address(item.base_url)
+        if urlsplit(address).scheme == "http" and not item.allow_http:
+            raise ValueError("HTTP requires explicit approval for this endpoint")
+        if address in urls:
+            raise ValueError("Each approved URL must resolve to one channel")
+        urls.add(address)
 
 
 def seal(body: CompleteSubmission) -> str:
@@ -157,10 +162,10 @@ def endpoint_policy(address: str):
     """Only exact deployment-approved URLs are eligible for a network connection."""
     pilot = settings.charging_integration
     if pilot and pilot.base_url.rstrip("/") == address:
-        return pilot.channel, pilot.area_codes, pilot.allow_http_for_local_demo
+        return pilot.channel, pilot
     for channel, policy in (settings.charging_interface_endpoints or {}).items():
         if policy.base_url.rstrip("/") == address:
-            return channel, policy.area_codes, False
+            return channel, policy
     return None
 
 
@@ -173,14 +178,16 @@ def candidate(row: PullSettings) -> ChargingIntegration | None:
         policy = endpoint_policy(payload["base_url"])
         if not policy:
             return None
-        channel, areas, allow_http = policy
-        if allow_http and not settings.is_loopback_demo():
+        channel, endpoint = policy
+        local_http = isinstance(endpoint, ChargingIntegration) and endpoint.allow_http_for_local_demo
+        if local_http and not settings.is_loopback_demo():
             return None
         return ChargingIntegration(
             **payload,
             channel=channel,
-            area_codes=areas,
-            allow_http_for_local_demo=allow_http,
+            area_codes=endpoint.area_codes,
+            allow_http=endpoint.allow_http,
+            allow_http_for_local_demo=local_http,
             local_operator_id=row.operator_id,
             client_operator_id=row.client_operator_id,
             upstream_operator_id=row.upstream_operator_id,
@@ -190,7 +197,12 @@ def candidate(row: PullSettings) -> ChargingIntegration | None:
 
 
 def policy_hash(config: ChargingIntegration) -> str:
-    policy = [config.base_url, config.source, config.area_codes, config.allow_http_for_local_demo]
+    policy = [
+        config.base_url,
+        config.source,
+        config.area_codes,
+        config.allow_http_for_local_demo or config.allow_http,
+    ]
     return hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
 
 

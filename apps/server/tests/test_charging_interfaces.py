@@ -26,7 +26,7 @@ from app.models import (
 from app.sync import claim, execute
 
 
-def test_cloud_pull_preflight_checks_key_and_unique_https_destinations(monkeypatch):
+def test_cloud_pull_preflight_checks_key_unique_destinations_and_http_opt_in(monkeypatch):
     monkeypatch.setattr(settings, "allowed_origins", ["https://cloud.example.test"])
     endpoint = ChargingEndpoint(
         base_url="https://provider.example.test/api/", area_codes={"350102": "鼓楼区"}
@@ -47,22 +47,35 @@ def test_cloud_pull_preflight_checks_key_and_unique_https_destinations(monkeypat
     monkeypatch.setattr(endpoint, "base_url", "http://provider.example.test/api")
     with pytest.raises(ValueError):
         validate_cloud_pull()
+    monkeypatch.setattr(endpoint, "allow_http", True)
+    validate_cloud_pull()
+    for invalid in (
+        "ftp://provider.example.test/api",
+        "http://user@provider.example.test/api",
+        "http://provider.example.test/api?q=1",
+        "http://provider.example.test:0",
+    ):
+        monkeypatch.setattr(endpoint, "base_url", invalid)
+        with pytest.raises(ValueError):
+            validate_cloud_pull()
 
 
-def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch):
+@pytest.mark.parametrize("scheme", ["https", "http"])
+def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch, scheme):
     names, password, station_ids = accounts
     staff_names, _ = staff
     tag = secrets.token_hex(5)
-    address = "https://charging.example.test/private-path"
+    address = f"{scheme}://charging.example.test:8080/private-path"
+    monkeypatch.setattr(settings, "allowed_origins", ["https://cloud.example.test"])
     monkeypatch.setattr(settings, "charging_integration", None)
     monkeypatch.setattr(
         settings, "charging_interface_key", SecretStr(Fernet.generate_key().decode())
     )
-    monkeypatch.setattr(
-        settings,
-        "charging_interface_endpoints",
-        {tag: ChargingEndpoint(base_url=address, area_codes={"350102": "鼓楼区"})},
+    endpoint_config = ChargingEndpoint(
+        base_url=address + "/", area_codes={"350102": "鼓楼区"}, allow_http=scheme == "http"
     )
+    monkeypatch.setattr(settings, "charging_interface_endpoints", {tag: endpoint_config})
+    validate_cloud_pull()
     with SessionLocal() as db:
         operator_id, other_id = [db.get(Station, sid).operator_id for sid in station_ids]
 
@@ -77,7 +90,12 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
         "equipment": [],
     }
     batch = StationPull([record], excluded=0, invalid=0)
-    monkeypatch.setattr("app.sync.pull_stations", lambda *_args: batch)
+
+    def pull(config, client, since):
+        assert config.base_url == address
+        return batch
+
+    monkeypatch.setattr("app.sync.pull_stations", pull)
     endpoint = "/api/v1/charging-interfaces"
     own = endpoint + "/me"
     own_sync = "/api/v1/sync/tasks/me"
@@ -147,17 +165,29 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             invalid = operator.post(own, json={**submission, "data_iv": "invalid-private-iv"})
             assert invalid.status_code == 422
             assert "invalid-private-iv" not in invalid.text
+            invalid = operator.post(own, json={**submission, "base_url": address + "?token=bad"})
+            assert invalid.status_code == 422 and "private-path" not in invalid.text
+            assert invalid.json()["detail"][0]["loc"] == ["body", "base_url"]
             response = operator.post(own, json={**submission, "base_url": address + "-other"})
             assert response.status_code == 200, response.text
             assert response.json()["status"] == "pending"
+            assert not response.json()["destination_ready"]
             assert "配置不可用" in operator.get(own_sync).json()["unavailable_reason"]
             assert review("verify", 1).status_code == 409
             assert review("reject", 1, "请核对服务地址").json()["version"] == 2
             assert "已退回" in operator.get(own_sync).json()["unavailable_reason"]
 
-            response = operator.post(own, json={**submission, "version": 2})
+            # Registration can precede deployment. Only an exact, authorized
+            # destination can enter verification, even if the caller sends a flag.
+            with monkeypatch.context() as deployment:
+                deployment.setattr(endpoint_config, "allow_http", False)
+                response = operator.post(own, json={**submission, "version": 2, "allow_http": True})
+                if scheme == "http":
+                    assert response.status_code == 200 and not response.json()["destination_ready"]
+                    assert review("verify", 3).status_code == 409
+                    assert operator.post(own_sync, json=sync_request).status_code == 409
             assert response.status_code == 200, response.text
-            assert response.json()["destination_ready"]
+            assert operator.get(own).json()["interface"]["destination_ready"]
             assert "审核中" in operator.get(own_sync).json()["unavailable_reason"]
             assert (
                 "example-test-secret" not in response.text and "private-path" not in response.text
@@ -212,6 +242,11 @@ def test_interface_submission_review_and_inventory(accounts, staff, monkeypatch)
             assert initial["unavailable_reason"] is None
             assert initial["task"]["result"]["stations_created"] == 1
             assert initial["task"]["result"]["stations_updated"] == 0
+            if scheme == "http":
+                with monkeypatch.context() as deployment:
+                    deployment.setattr(endpoint_config, "allow_http", False)
+                    assert not operator.get(own).json()["pull_available"]
+                    assert operator.post(own_sync, json=sync_request).status_code == 409
             assert other.get(own_sync).json() == unconfigured
             assert (
                 other.post(
@@ -374,7 +409,7 @@ def test_migrated_pull_is_scoped_and_never_enables_sync(accounts, business_login
             business_login(another, names[1], password)
             assert another.get(own).json()["previous_pull"] is None
             reason = client.get("/api/v1/sync/tasks/me").json()["unavailable_reason"]
-            assert "台账已迁入" in reason and "HTTPS" in reason and "四项凭据" in reason
+            assert "台账已迁入" in reason and "完整接口地址" in reason and "四项凭据" in reason
             assert "台账已迁入" not in another.get("/api/v1/sync/tasks/me").text
             result = client.get(own).json()
             assert result["interface"] is None and result["last_success_at"] is None

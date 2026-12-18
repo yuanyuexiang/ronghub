@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { useInboxTarget } from "./business-view-context";
 import { usePageRefresh } from "./page-refresh";
@@ -219,6 +219,34 @@ type InterfaceField = (
   typeof connectionFields | typeof credentialFields | typeof contactFields
 )[number];
 
+const fieldErrors: Record<InterfaceField["key"], string> = {
+  base_url:
+    "请填写完整的 HTTP 或 HTTPS 接口地址，不能包含账号、查询参数或片段。",
+  client_operator_id: "调用方编号须为 9 位大写字母或数字。",
+  upstream_operator_id: "上游运营商编号须为 9 位大写字母或数字。",
+  operator_secret: "请填写有效的运营商密钥。",
+  sig_secret: "请填写有效的签名密钥。",
+  data_secret: "数据加密密钥须为 16 字节。",
+  data_iv: "初始化向量须为 16 字节。",
+  contact_name: "请填写对接人姓名。",
+  contact_phone: "联系电话至少需要 5 个字符。",
+};
+
+function invalidField(error: unknown) {
+  if (
+    !error ||
+    typeof error !== "object" ||
+    !("detail" in error) ||
+    !Array.isArray(error.detail)
+  )
+    return;
+  // Use only the field location. Never echo validation inputs from a credential form.
+  const key = error.detail[0]?.loc?.[1];
+  return [...connectionFields, ...credentialFields, ...contactFields].find(
+    (field) => field.key === key,
+  )?.key;
+}
+
 export function ChargingInterfacePanel({
   csrf,
   review,
@@ -242,6 +270,8 @@ export function ChargingInterfacePanel({
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [invalid, setInvalid] = useState<InterfaceField["key"]>();
+  const invalidInput = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
   const current = items?.find((item) => item.operator_id === selected);
   const ownItem = own?.interface;
@@ -301,6 +331,13 @@ export function ChargingInterfacePanel({
     };
   }, [review, revision, syncRevision, waiting, syncing, busy]);
 
+  useEffect(() => {
+    if (invalid && !busy) {
+      invalidInput.current?.focus({ preventScroll: true });
+      invalidInput.current?.scrollIntoView({ block: "center" });
+    }
+  }, [invalid, busy]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !own) return;
@@ -311,21 +348,27 @@ export function ChargingInterfacePanel({
     >;
     setBusy(true);
     setError("");
+    setInvalid(undefined);
     setMessage("");
     try {
       const result = await typedApi.POST("/api/v1/charging-interfaces/me", {
         headers: { "x-csrf-token": csrf },
         body: { ...values, version: ownItem?.version ?? 0 },
       });
-      if (!result.data) throw Error(apiError(result.error, "提交接口申请失败"));
+      if (!result.data) {
+        const field = invalidField(result.error);
+        if (field) {
+          setInvalid(field);
+          return;
+        }
+        throw Error(
+          apiError(result.error, "提交接口申请失败，请核对接入资料。"),
+        );
+      }
       setOwn({ ...own, interface: result.data });
       setExpanded(false);
       form.reset();
-      setMessage(
-        existing
-          ? "配置修改已提交，等待监管审核。"
-          : "接口资料已提交，等待监管审核。",
-      );
+      setMessage(existing ? "配置修改已提交。" : "接口资料已提交。");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "提交失败");
     } finally {
@@ -379,6 +422,7 @@ export function ChargingInterfacePanel({
 
   const formAvailable =
     own?.submission_enabled && canSubmit && ownItem?.status !== "pending";
+  const showForm = !review && formAvailable && editing;
   const loading = review ? items === null : own === null;
 
   function renderField({ key, label, type, max }: InterfaceField) {
@@ -386,6 +430,13 @@ export function ChargingInterfacePanel({
       <label key={key} data-interface-field={key}>
         {label}
         <input
+          ref={invalid === key ? invalidInput : undefined}
+          aria-label={label}
+          aria-invalid={invalid === key || undefined}
+          aria-describedby={invalid === key ? formId + "-error" : undefined}
+          onChange={() => {
+            if (invalid === key) setInvalid(undefined);
+          }}
           name={key}
           type={type}
           maxLength={max}
@@ -396,7 +447,7 @@ export function ChargingInterfacePanel({
               : type === "url"
                 ? canKeep
                   ? ownItem?.service_origin + "　留空保留完整地址"
-                  : "请输入供数方提供的完整 HTTPS 地址"
+                  : "请输入供数方提供的完整接口地址"
                 : undefined
           }
           disabled={busy}
@@ -410,6 +461,11 @@ export function ChargingInterfacePanel({
                 : ""
           }
         />
+        {invalid === key && (
+          <span className="error" id={formId + "-error"} role="alert">
+            {fieldErrors[key]}
+          </span>
+        )}
       </label>
     );
   }
@@ -441,9 +497,9 @@ export function ChargingInterfacePanel({
           </button>
         </div>
       )}
-      {(error || loadError) && (
+      {((!showForm && error) || loadError) && (
         <p className="error" role="alert">
-          {error || loadError}
+          {loadError || error}
         </p>
       )}
       {message && (
@@ -504,6 +560,7 @@ export function ChargingInterfacePanel({
                   disabled={busy}
                   onClick={() => {
                     setExpanded(!expanded);
+                    setInvalid(undefined);
                     setError("");
                     setMessage("");
                   }}
@@ -534,17 +591,21 @@ export function ChargingInterfacePanel({
                       title="接入信息"
                     />
                     <p className="pull-hint">
-                      已迁入场站台账。请补全 HTTPS
-                      接口地址、四项凭据和对接人信息，审核通过并启用后即可同步电站。
+                      已迁入场站台账。请补全接口地址、四项凭据和对接人信息，审核通过并启用后即可同步电站。
                     </p>
                   </>
                 )
               )}
               {ownItem?.status === "pending" && (
                 <p className="pull-hint">
-                  {own.pull_available
-                    ? "变更审核中，原配置继续同步。"
-                    : "资料已提交，监管审核通过并启用后即可同步电站。"}
+                  {!ownItem.destination_ready
+                    ? "当前配置尚无法校验，请联系平台管理员核对完整接口地址、访问授权和凭据。"
+                    : own.pull_available
+                      ? "变更审核中，原配置继续同步。"
+                      : "资料已提交，监管审核通过并启用后即可同步电站。"}
+                  {!ownItem.destination_ready &&
+                    own.pull_available &&
+                    "原配置继续同步。"}
                 </p>
               )}
               {ownItem?.status === "rejected" && own.pull_available && (
@@ -564,7 +625,7 @@ export function ChargingInterfacePanel({
               当前账号可查看试点资料。提交申请需本企业的接入申报权限。
             </p>
           )}
-          {formAvailable && editing && (
+          {showForm && (
             <form
               key={ownItem?.version ?? 0}
               id={formId}
@@ -579,7 +640,7 @@ export function ChargingInterfacePanel({
                     ? "修改退回的资料时，地址和密钥留空将沿用上次提交的值。"
                     : "只需填写要更换的内容，地址和密钥留空即可沿用。"
                   : own.previous_pull
-                    ? `已带入双方编号，已保存的主机为 ${own.previous_pull.service_origin}。请补全 HTTPS 接口地址、凭据和对接人信息。`
+                    ? `已带入双方编号，原服务主机为 ${own.previous_pull.service_origin}。请按供数方提供的原地址填写，包含完整接口路径。`
                     : "填写供数方发放的接入资料，监管审核通过并启用后即可同步电站。"}
                 {own.pull_available && "审核通过前，原配置继续同步。"}
               </p>
@@ -605,6 +666,11 @@ export function ChargingInterfacePanel({
                   {contactFields.map(renderField)}
                 </div>
               </fieldset>
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
               <div className="action-row">
                 <button type="submit" className="primary" disabled={busy}>
                   {existing ? "提交修改" : "提交审核"}

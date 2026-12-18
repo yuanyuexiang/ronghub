@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_LOGIN_THROTTLE_SECONDS = 900
@@ -14,6 +14,8 @@ class ChargingEndpoint(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
     base_url: str
     area_codes: dict[str, str] = Field(min_length=1)
+    # Only the private endpoint list can authorize HTTP for a reviewed connection.
+    allow_http: StrictBool = False
 
     @model_validator(mode="after")
     def validate_areas(self):
@@ -32,7 +34,7 @@ class ChargingEndpoint(BaseModel):
 
 
 class ChargingIntegration(ChargingEndpoint):
-    """One explicitly assigned operator for the customer-data pilot."""
+    """A connection resolved for one approved operator or the local pilot."""
 
     channel: ChargingChannel
     client_operator_id: str = Field(pattern=r"^[A-Z0-9]{9}$")
@@ -51,7 +53,7 @@ class ChargingIntegration(ChargingEndpoint):
         url = urlsplit(self.base_url)
         port = url.port
         allowed_scheme = url.scheme == "https" or (
-            url.scheme == "http" and self.allow_http_for_local_demo
+            url.scheme == "http" and (self.allow_http or self.allow_http_for_local_demo)
         )
         if (
             not allowed_scheme
@@ -100,6 +102,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def enforce_charging_http_boundary(self):
         integration = self.charging_integration
+        if integration and integration.allow_http:
+            raise ValueError("allow_http belongs to the approved endpoint list, not the pilot")
         if integration and integration.allow_http_for_local_demo and not self.is_loopback_demo():
             raise ValueError("Charging integration HTTP opt-in requires a loopback-only demo")
         return self

@@ -39,6 +39,18 @@ def test_customer_http_requires_explicit_opt_in():
         ChargingIntegration.model_validate(config)
 
 
+def test_private_endpoint_http_option_cannot_authorize_a_legacy_pilot():
+    config = configuration().model_dump()
+    config.update(base_url="http://charging.example.test/api", allow_http=True)
+    with pytest.raises(ValidationError, match="approved endpoint list"):
+        Settings(
+            _env_file=None,
+            database_url="postgresql+psycopg://localhost/test",
+            allowed_origins=["https://cloud.example.test"],
+            charging_integration=config,
+        )
+
+
 @pytest.mark.parametrize(
     ("demo_mode", "allowed_origins", "allowed"),
     [

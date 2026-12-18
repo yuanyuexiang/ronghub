@@ -102,7 +102,7 @@ def pull_unavailable_reason(db, operator_id: int) -> str:
         if db.get(ChargingPullHistory, operator_id):
             return (
                 "台账已迁入，主动拉取尚未启用。请在「接口配置 → 主动拉取」"
-                "补齐 HTTPS 地址、四项凭据和对接人信息，提交审核。"
+                "补齐完整接口地址、四项凭据和对接人信息，提交审核。"
             )
         return "主动拉取尚未启用。请在「接口配置 → 主动拉取」填写接入资料并提交审核。"
     if row.status == "paused":
