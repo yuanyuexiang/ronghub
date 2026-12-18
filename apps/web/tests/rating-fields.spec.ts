@@ -40,36 +40,36 @@ test("indicator configuration versions preserve effective dates, frozen platform
   );
   const code = "browser-config-" + randomBytes(8).toString("hex"),
     name = "字段阈值配置 " + code;
-  const association = await browser.newContext(),
+  const regulator = await browser.newContext(),
     operator = await browser.newContext();
   try {
-    const ass = await association.newPage(),
+    const reg = await regulator.newPage(),
       op = await operator.newPage();
-    await login(ass, "association");
-    await navigateWorkspace(ass, "星级评价");
-    await navigateWorkspace(ass, "评价标准管理");
-    await openFirstStandardEditor(ass);
-    await ass.getByLabel("标准代码", { exact: true }).fill(code);
-    await ass.getByLabel("标准名称", { exact: true }).fill(name);
-    const today = await ass
+    await login(reg, "regulator");
+    await navigateWorkspace(reg, "星级评价");
+    await navigateWorkspace(reg, "评价标准管理");
+    await openFirstStandardEditor(reg);
+    await reg.getByLabel("标准代码", { exact: true }).fill(code);
+    await reg.getByLabel("标准名称", { exact: true }).fill(name);
+    const today = await reg
       .getByLabel("指标1生效日期", { exact: true })
       .inputValue();
-    await ass.getByLabel("指标2来源", { exact: true }).selectOption("runtime");
-    await expect(ass.getByLabel("指标2字段", { exact: true })).toBeEnabled();
-    await ass
+    await reg.getByLabel("指标2来源", { exact: true }).selectOption("runtime");
+    await expect(reg.getByLabel("指标2字段", { exact: true })).toBeEnabled();
+    await reg
       .getByLabel("指标2字段", { exact: true })
       .selectOption("equipment_count");
-    await expect(ass.getByLabel("2星最低总分", { exact: true })).toBeVisible();
-    await expect(ass.getByLabel("4星最低总分", { exact: true })).toBeVisible();
-    await ass
+    await expect(reg.getByLabel("2星最低总分", { exact: true })).toBeVisible();
+    await expect(reg.getByLabel("4星最低总分", { exact: true })).toBeVisible();
+    await reg
       .locator("form.standard-builder")
       .screenshot({ path: "test-results/rating-configured-builder.png" });
-    const created = ass.waitForResponse(
+    const created = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
     );
-    await ass
+    await reg
       .getByRole("button", { name: "保存标准版本", exact: true })
       .click();
     const response = await created;
@@ -80,32 +80,32 @@ test("indicator configuration versions preserve effective dates, frozen platform
       standard.rules.thresholds.map((item: { stars: number }) => item.stars),
     ).toEqual([1, 2, 3, 4, 5]);
     expect(standard.effective_on).toBe(today);
-    const safetyRow = ass.getByRole("row").filter({ hasText: "安全材料" });
+    const safetyRow = reg.getByRole("row").filter({ hasText: "安全材料" });
     await safetyRow.getByRole("button", { name: "详情", exact: true }).click();
-    const details = ass.getByRole("region", { name: "指标详情", exact: true });
+    const details = reg.getByRole("region", { name: "指标详情", exact: true });
     await expect(details).toContainText("设备数量");
     await expect(details).toContainText("优秀");
     await details
       .getByRole("button", { name: "返回指标列表", exact: true })
       .click();
     await safetyRow.getByRole("button", { name: "修改", exact: true }).click();
-    await ass
+    await reg
       .getByRole("button", { name: "查看完整配置", exact: true })
       .click();
-    await expect(ass.getByLabel("标准代码", { exact: true })).toHaveValue(code);
-    await expect(ass.getByLabel("指标2字段", { exact: true })).toHaveValue(
+    await expect(reg.getByLabel("标准代码", { exact: true })).toHaveValue(code);
+    await expect(reg.getByLabel("指标2字段", { exact: true })).toHaveValue(
       "equipment_count",
     );
     const future = new Date(today + "T00:00:00Z");
     future.setUTCDate(future.getUTCDate() + 1);
     const tomorrow = future.toISOString().slice(0, 10);
-    await ass.getByLabel("指标1生效日期", { exact: true }).fill(tomorrow);
-    const saved = ass.waitForResponse(
+    await reg.getByLabel("指标1生效日期", { exact: true }).fill(tomorrow);
+    const saved = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
     );
-    await ass
+    await reg
       .getByRole("button", { name: "保存标准版本", exact: true })
       .click();
     const scheduled = await (await saved).json();
@@ -158,24 +158,24 @@ test("indicator configuration versions preserve effective dates, frozen platform
         })
       ).status(),
     ).toBe(200);
-    await ass.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await returnToBusinessList(ass, "星级");
-    await ass
+    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await returnToBusinessList(reg, "星级");
+    await reg
       .getByLabel("星级检索编号", { exact: true })
       .fill(String(createdApplication.id));
-    await ass
+    await reg
       .getByRole("button", { name: "查询星级记录", exact: true })
       .click();
-    await ass
+    await reg
       .getByRole("row")
       .filter({ hasText: `RATE-${createdApplication.id}` })
       .getByRole("button", { name: "详情", exact: true })
       .click();
-    await expect(ass.getByLabel("复核-service", { exact: true })).toBeVisible();
-    await expect(ass.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
-    const identity = await (await ass.request.get("/api/v1/auth/me")).json();
+    await expect(reg.getByLabel("复核-service", { exact: true })).toBeVisible();
+    await expect(reg.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
+    const identity = await (await reg.request.get("/api/v1/auth/me")).json();
     const action = async (action: string, version: number, extra = {}) =>
-      ass.request.post(path + "/actions", {
+      reg.request.post(path + "/actions", {
         headers: { "x-csrf-token": identity.csrf_token },
         data: { action, version, comment: "核对冻结字段与分档", ...extra },
       });
@@ -195,36 +195,36 @@ test("indicator configuration versions preserve effective dates, frozen platform
         })
       ).status(),
     ).toBe(200);
-    const report = await ass.request.get(path + "/report");
+    const report = await reg.request.get(path + "/report");
     expect(report.status()).toBe(200);
     const html = await report.text();
     expect(html).toContain("复核字段原值");
     expect(html).toContain("映射档位");
     expect(html).toContain("equipment_count");
     expect(html).toContain("76.00");
-    await ass.getByRole("button", { name: "刷新数据", exact: true }).click();
-    await returnToBusinessList(ass, "星级");
-    await ass
+    await reg.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await returnToBusinessList(reg, "星级");
+    await reg
       .getByLabel("星级检索编号", { exact: true })
       .fill(String(createdApplication.id));
-    await ass
+    await reg
       .getByRole("button", { name: "查询星级记录", exact: true })
       .click();
-    await ass
+    await reg
       .getByRole("row")
       .filter({ hasText: `RATE-${createdApplication.id}` })
       .getByRole("button", { name: "详情", exact: true })
       .click();
-    await expect(ass.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
+    await expect(reg.getByLabel("复核-safety", { exact: true })).toHaveCount(0);
     const after = await (await op.request.get(path)).json();
     expect(after.rule_snapshot).toEqual(original.rule_snapshot);
-    await ass.screenshot({
+    await reg.screenshot({
       path: "test-results/rating-configured-evidence.png",
       fullPage: true,
     });
-    await returnToBusinessList(ass, "星级");
-    await navigateWorkspace(ass, "评价标准管理");
-    const catalogue = ass.getByRole("region", {
+    await returnToBusinessList(reg, "星级");
+    await navigateWorkspace(reg, "评价标准管理");
+    const catalogue = reg.getByRole("region", {
       name: "分类评价指标",
       exact: true,
     });
@@ -234,14 +234,14 @@ test("indicator configuration versions preserve effective dates, frozen platform
       .getByRole("button", { name: "删除", exact: true })
       .click();
     await expect(
-      ass.getByRole("heading", { name: "确认从新版本移除指标" }),
+      reg.getByRole("heading", { name: "确认从新版本移除指标" }),
     ).toBeVisible();
-    const savedRemoval = ass.waitForResponse(
+    const savedRemoval = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
     );
-    await ass
+    await reg
       .getByRole("button", { name: "保存标准版本", exact: true })
       .click();
     const removal = await savedRemoval;
@@ -252,14 +252,14 @@ test("indicator configuration versions preserve effective dates, frozen platform
       updatedRules.rules.indicators.map((item: { code: string }) => item.code),
     ).toEqual(["service"]);
     const catalogAfter = (
-      await (await ass.request.get("/api/v1/ratings/standards")).json()
+      await (await reg.request.get("/api/v1/ratings/standards")).json()
     ).items;
     expect(
       catalogAfter.find((item: { id: number }) => item.id === standard.id).rules
         .indicators,
     ).toEqual(standard.rules.indicators);
   } finally {
-    await association.close();
+    await regulator.close();
     await operator.close();
     execFileSync(
       "uv",

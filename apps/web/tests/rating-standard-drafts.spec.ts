@@ -34,7 +34,7 @@ test("standard draft survives partial save, refresh and conflict then finalizes 
   const code = "browser-config-" + randomBytes(8).toString("hex"),
     name = "草稿定稿 " + code;
   try {
-    await login(page, "association");
+    await login(page, "regulator");
     await navigateWorkspace(page, "星级评价");
     await navigateWorkspace(page, "评价标准管理");
     await openFirstStandardEditor(page);
@@ -197,29 +197,29 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
       { cwd: "../server", encoding: "utf8" },
     ),
   );
-  const association = await browser.newContext(),
+  const regulator = await browser.newContext(),
     operator = await browser.newContext();
   try {
-    const ass = await association.newPage(),
+    const reg = await regulator.newPage(),
       op = await operator.newPage();
-    await login(ass, "association");
-    await navigateWorkspace(ass, "星级评价");
-    await navigateWorkspace(ass, "评价标准管理");
-    await openFirstStandardEditor(ass);
-    await ass.getByLabel("标准代码", { exact: true }).fill(code);
-    await ass.getByLabel("标准名称", { exact: true }).fill(name);
-    const saved = ass.waitForResponse(
+    await login(reg, "regulator");
+    await navigateWorkspace(reg, "星级评价");
+    await navigateWorkspace(reg, "评价标准管理");
+    await openFirstStandardEditor(reg);
+    await reg.getByLabel("标准代码", { exact: true }).fill(code);
+    await reg.getByLabel("标准名称", { exact: true }).fill(name);
+    const saved = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
     );
-    await ass
+    await reg
       .getByRole("button", { name: "保存标准版本", exact: true })
       .click();
     const standard = await (await saved).json();
     await login(op, "operator_a");
     const ot = await csrf(op),
-      at = await csrf(ass);
+      at = await csrf(reg);
     const application = await op.request.post("/api/v1/ratings/applications", {
       headers: { "x-csrf-token": ot },
       data: {
@@ -233,13 +233,13 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
     const path = `/api/v1/ratings/applications/${claim.id}`;
     const before = await (await op.request.get(path)).json();
     const standardPath = `/api/v1/ratings/standards/${standard.id}`;
-    const archive = await ass.request.delete(standardPath, {
+    const archive = await reg.request.delete(standardPath, {
       headers: { "x-csrf-token": at },
       params: { revision: standard.revision },
     });
     expect(archive.status()).toBe(409);
     expect((await archive.json()).detail).toContain("标准已被申请引用");
-    const disabled = await ass.request.post(standardPath + "/availability", {
+    const disabled = await reg.request.post(standardPath + "/availability", {
       headers: { "x-csrf-token": at },
       data: { revision: standard.revision, enabled: false },
     });
@@ -265,7 +265,7 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
     expect((await (await op.request.get(path)).json()).rule_snapshot).toEqual(
       before.rule_snapshot,
     );
-    const created = await ass.request.post("/api/v1/ratings/standard-drafts", {
+    const created = await reg.request.post("/api/v1/ratings/standard-drafts", {
       headers: { "x-csrf-token": at },
       data: { data: { code, name: "待删除草稿", version: "" } },
     });
@@ -276,8 +276,8 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
         await op.request.get(`/api/v1/ratings/standard-drafts/${draft.id}`)
       ).status(),
     ).toBe(403);
-    await ass.getByRole("button", { name: "新增指标", exact: true }).click();
-    const work = ass.getByRole("region", {
+    await reg.getByRole("button", { name: "新增指标", exact: true }).click();
+    const work = reg.getByRole("region", {
       name: "标准草稿工作区",
       exact: true,
     });
@@ -313,12 +313,12 @@ test("referenced standards can be disabled but not deleted and deleted drafts st
         exact: true,
       }),
     ).toBeVisible();
-    await ass.screenshot({
+    await reg.screenshot({
       path: "test-results/standard-draft-deleted.png",
       fullPage: true,
     });
   } finally {
-    await association.close();
+    await regulator.close();
     await operator.close();
     execFileSync(
       "uv",

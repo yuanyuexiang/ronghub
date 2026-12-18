@@ -179,10 +179,10 @@ def standards(user: Actor, db: DB, include_archived: bool = False):
 def create_standard(body: StandardInput, user: Actor, db: DB, request: Request):
     authorize_business_write(db, user, request, "ratings.standards")
     rating.demo_only()
-    if user.role != "association":
-        raise HTTPException(403, "仅协会人员可制定标准")
     from app.standard_lifecycle import create_standard as persist_standard
+    from app.standard_lifecycle import manager
 
+    manager(db, user)
     try:
         s = persist_standard(db, user, body)
         result = RatingStandardResponse.model_validate(standard_output(s))

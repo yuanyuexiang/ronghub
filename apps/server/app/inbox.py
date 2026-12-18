@@ -226,9 +226,6 @@ def regulation(user, has):
         )
     if has("alerts.read"):
         yield alert_entries(user, can_acknowledge=has("alerts.acknowledge"))
-
-
-def association(user, has):
     if has("ratings.read", "ratings.review"):
         yield station_task(
             user,
@@ -472,7 +469,7 @@ def entries(db, user):
     def has(*capabilities):
         return grants.issuperset(capabilities)
 
-    by_role = {"regulator": regulation, "association": association, "operator": operator}
+    by_role = {"regulator": regulation, "operator": operator}
     queries = list(by_role[user.role](user, has)) if user.role in by_role else []
     if has("content.read"):
         queries.extend(articles(user, has))

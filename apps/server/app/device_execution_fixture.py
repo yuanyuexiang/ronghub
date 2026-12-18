@@ -42,7 +42,7 @@ def main():
         standard = db.scalar(
             select(RatingStandard).where(RatingStandard.is_demo.is_(True)).limit(1)
         )
-        actor = db.scalar(select(User).where(User.username == "association"))
+        actor = db.scalar(select(User).where(User.username == "regulator"))
         if not standard or not actor:
             raise SystemExit("Seed demo users and rating standard first")
         db.add(

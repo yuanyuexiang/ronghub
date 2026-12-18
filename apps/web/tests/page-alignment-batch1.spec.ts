@@ -65,7 +65,7 @@ test("regulator process and both station result workspaces show actual events, p
     ] as const)
       await login(page, user);
     const opMe = await (await op.request.get("/api/v1/auth/me")).json(),
-      assMe = await (await assoc.request.get("/api/v1/auth/me")).json();
+      regMe = await (await reg.request.get("/api/v1/auth/me")).json();
     const standards = await (
         await op.request.get("/api/v1/ratings/standards")
       ).json(),
@@ -73,7 +73,7 @@ test("regulator process and both station result workspaces show actual events, p
         (s: { code: string; version: number }) =>
           s.code === "DEMO-RATING" && s.version === 1,
       );
-    await navigateWorkspace(reg, "评审结果查看");
+    await navigateWorkspace(reg, "评价结果管理");
     await pickStation(reg, "评价结果场站", fixture);
     await reg
       .getByRole("button", { name: "查询场站结果", exact: true })
@@ -114,8 +114,8 @@ test("regulator process and both station result workspaces show actual events, p
     let record = await created.json();
     for (const [page, csrf, action] of [
       [op, opMe.csrf_token, "submit"],
-      [assoc, assMe.csrf_token, "review"],
-      [assoc, assMe.csrf_token, "publish"],
+      [reg, regMe.csrf_token, "review"],
+      [reg, regMe.csrf_token, "publish"],
     ] as const) {
       const r = await page.request.post(
         `/api/v1/ratings/applications/${record.id}/actions`,
@@ -161,7 +161,7 @@ test("regulator process and both station result workspaces show actual events, p
       },
     );
     expect(submittedReassessment.status()).toBe(200);
-    await navigateWorkspace(reg, "评审过程查看");
+    await navigateWorkspace(reg, "评审过程管理");
     await reg
       .getByLabel("评审过程场站企业", { exact: true })
       .fill(fixture.name);
@@ -189,8 +189,8 @@ test("regulator process and both station result workspaces show actual events, p
       path: "../../.backups/page-batch1-regulator-process.png",
     });
     for (const [page, label] of [
-      [reg, "评审结果查看"],
-      [assoc, "评价结果管理"],
+      [reg, "评价结果管理"],
+      [assoc, "评审结果查看"],
     ] as const) {
       await navigateWorkspace(page, label);
       await pickStation(page, "评价结果场站", fixture);
@@ -235,6 +235,8 @@ test("regulator process and both station result workspaces show actual events, p
       ).toBeVisible();
       if (page === assoc) {
         await expect(card).toContainText("当前岗位不可查看");
+        await expect(card.getByRole("button", { name: /升降级|摘牌办理/ })).toHaveCount(0);
+      } else {
         await card.getByRole("button", { name: "升降级", exact: true }).click();
         const reassessments = page.getByRole("region", {
           name: "当前场站升降级",

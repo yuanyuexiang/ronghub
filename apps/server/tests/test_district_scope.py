@@ -232,6 +232,14 @@ def test_regional_station_objects_actions_materials_and_exports(regional_data, a
             assert (
                 assoc.get(f"/api/v1/ratings/applications/{d['ratings'][index]}").status_code == 404
             )
+            assert (
+                reg.post(
+                    f"/api/v1/ratings/applications/{d['ratings'][index]}/actions",
+                    headers=headers[0],
+                    json={"action": "review", "version": 1, "comment": "越区"},
+                ).status_code
+                == 404
+            )
             assert reg.get(f"/api/v1/inspections/{d['tasks'][index]}").status_code == 404
             assert reg.get(f"/api/v1/alerts/{d['alerts'][index]}").status_code == 404
             assert (

@@ -1,6 +1,6 @@
 import { test, expect, navigateWorkspace, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
-import baseline from "./fixtures/canvas-navigation.json";
+import { ratingNavigation } from "./fixtures/current-navigation";
 import type { ApiSchemas } from "../src/lib/typed-api";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
@@ -42,7 +42,7 @@ for (const role of ["regulator", "association", "operator"] as const)
         }),
       );
     });
-    const expected = structuredClone(baseline[role]);
+    const expected = ratingNavigation(role);
     if (role === "association") {
       const overview = expected.find(({ label }) => label === "全域监管");
       expect(overview).toBeDefined();
@@ -103,12 +103,14 @@ for (const role of ["regulator", "association", "operator"] as const)
     await navigateWorkspace(
       page,
       role === "regulator"
-        ? "企业申报查看"
+        ? "企业申报管理"
         : role === "association"
-          ? "企业申报管理"
+          ? "企业申报查看"
           : "评定进度查询",
     );
     await expect(nav).toBeHidden();
+    if (role !== "operator")
+      await expect(page.getByRole("button", { name: "导出申请清单", exact: true })).toBeEnabled();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -320,10 +322,10 @@ test("interface review opens from an inbox task and stays under station data syn
   await expect(records).toBeVisible();
 });
 
-test("association collaboration distinguishes shared published results from an unavailable external sync", async ({
+test("regulator collaboration distinguishes shared published results from an unavailable external sync", async ({
   page,
 }) => {
-  await login(page, "association");
+  await login(page, "regulator");
   await navigateWorkspace(page, "监管协同应用");
   await expect(
     page.getByRole("region", { name: "监管协同应用", exact: true }),

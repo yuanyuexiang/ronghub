@@ -880,20 +880,20 @@ print('Seeded one synthetic closed period and explicit fixture monitor start.')
             "indicators":[{"enabled":True,"code":"inventory","name":"Observed inventory","weight":"100","max_score":"100","source":"runtime","category":"general","description":"Current database inventory observation; not a formal runtime ratio","effective_from":"2026-01-01","field_name":"equipment_count","bands":[{"lower":"0","upper":"1","score":"0","label":"No observed devices"},{"lower":"1","upper":None,"score":"100","label":"Observed devices"}]}],
             "thresholds":[{"minimum":"90","stars":5}]}
         configured_body["indicators"].append({"enabled":False,"code":"omitted","name":"Disabled rubric","weight":"900","max_score":"100","source":"manual","category":"general","description":"Disabled prospective metric; not a missing or zero score","effective_from":"2099-01-01","field_name":"expert_score","bands":[{"lower":"0","upper":None,"score":"100","label":"Disabled sample band"}]})
-        configured_plan = association.request("/api/v1/ratings/standards/preview",configured_body)
+        configured_plan = reg.request("/api/v1/ratings/standards/preview",configured_body)
         assert configured_plan["excluded"]==["omitted"] and configured_plan["items"][0]["normalization_weight"]=="100"
-        assert not any(row["code"]==configured_body["code"] for row in association.request("/api/v1/ratings/standards")["items"])
-        configured_standard = association.request("/api/v1/ratings/standards",configured_body,expected=201)
+        assert not any(row["code"]==configured_body["code"] for row in reg.request("/api/v1/ratings/standards")["items"])
+        configured_standard = reg.request("/api/v1/ratings/standards",configured_body,expected=201)
         assert configured_standard["rules"]["indicator_status_version"]==1 and configured_standard["effective_on"]=="2026-01-01"
         assert configured_standard["activation_state"]=="effective" and configured_standard["rules"]["configuration_version"]==2
         configured = owner.request("/api/v1/ratings/applications",{"station_id":annual_station_ids[0],"standard_id":configured_standard["id"],"scores":{},"evidence_note":"Demo frozen current inventory"},expected=201)
         configured_path=f"/api/v1/ratings/applications/{configured['id']}"
         assert configured["calculation"]["total"]=="100.00"
         owner.request(configured_path+"/actions",{"action":"submit","version":1})
-        association.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Demo verify frozen inventory","scores":{"inventory":"100"}},expected=422)
-        association.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Reject a supplied disabled score","scores":{"omitted":"0"}},expected=422)
-        association.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Demo verify frozen inventory","scores":{}})
-        association.request(configured_path+"/actions",{"action":"publish","version":3,"comment":"Demo configured publication","valid_until":(datetime.now(ZoneInfo("Asia/Shanghai")).date()+timedelta(days=30)).isoformat()})
+        reg.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Demo verify frozen inventory","scores":{"inventory":"100"}},expected=422)
+        reg.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Reject a supplied disabled score","scores":{"omitted":"0"}},expected=422)
+        reg.request(configured_path+"/actions",{"action":"review","version":2,"comment":"Demo verify frozen inventory","scores":{}})
+        reg.request(configured_path+"/actions",{"action":"publish","version":3,"comment":"Demo configured publication","valid_until":(datetime.now(ZoneInfo("Asia/Shanghai")).date()+timedelta(days=30)).isoformat()})
         configured_before=owner.request(configured_path)
         assert configured_before["rule_snapshot"]["evaluation_context"]["fields"]["equipment_count"]=="1"
         assert configured_before["calculation"]["details"][0]["raw_value"]=="1"
@@ -902,26 +902,26 @@ print('Seeded one synthetic closed period and explicit fixture monitor start.')
         configured_report=owner.request(configured_path+"/report")
         assert "映射档位" in configured_report.decode() and "equipment_count" in configured_report.decode()
         # Configuration lifecycle data must survive the same backup as the frozen rating report.
-        standard_draft_before = association.request("/api/v1/ratings/standard-drafts", {"data":{"name":"Demo incomplete recoverable draft"}}, expected=201)
-        association.request(f"/api/v1/ratings/standard-drafts/{standard_draft_before['id']}/finalize", {"version":1}, expected=422)
+        standard_draft_before = reg.request("/api/v1/ratings/standard-drafts", {"data":{"name":"Demo incomplete recoverable draft"}}, expected=201)
+        reg.request(f"/api/v1/ratings/standard-drafts/{standard_draft_before['id']}/finalize", {"version":1}, expected=422)
         complete_draft = {"code":"RESTORE-DRAFT-"+key,"name":"Demo standard draft finalization","version":"1","categories":configured_standard["rules"]["categories"] or [],"indicators":configured_standard["rules"]["indicators"],"thresholds":[{"minimum":row["minimum"],"stars":str(row["stars"])} for row in configured_standard["rules"]["thresholds"]]}
-        publishing_draft = association.request("/api/v1/ratings/standard-drafts", {"data":complete_draft}, expected=201)
-        finalized_draft = association.request(f"/api/v1/ratings/standard-drafts/{publishing_draft['id']}/finalize", {"version":1})
+        publishing_draft = reg.request("/api/v1/ratings/standard-drafts", {"data":complete_draft}, expected=201)
+        finalized_draft = reg.request(f"/api/v1/ratings/standard-drafts/{publishing_draft['id']}/finalize", {"version":1})
         assert finalized_draft["draft"]["status"]=="published" and finalized_draft["draft"]["version"]==2
         unused_standard_path=f"/api/v1/ratings/standards/{finalized_draft['standard']['id']}"
-        association.request(unused_standard_path+"/availability", {"revision":1,"enabled":False})
-        archived_standard_before=association.request(unused_standard_path+"?revision=2",method="DELETE")
+        reg.request(unused_standard_path+"/availability", {"revision":1,"enabled":False})
+        archived_standard_before=reg.request(unused_standard_path+"?revision=2",method="DELETE")
         assert archived_standard_before["archived"] and archived_standard_before["revision"]==3
         owner.request(unused_standard_path,expected=403)
-        deleted_draft = association.request("/api/v1/ratings/standard-drafts", {"data":{"name":"Demo deleted draft"}}, expected=201)
-        deleted_draft=association.request(f"/api/v1/ratings/standard-drafts/{deleted_draft['id']}?version=1",method="DELETE")
-        draft_details_before={f"/api/v1/ratings/standard-drafts/{row['id']}":association.request(f"/api/v1/ratings/standard-drafts/{row['id']}") for row in [standard_draft_before,finalized_draft["draft"],deleted_draft]}
+        deleted_draft = reg.request("/api/v1/ratings/standard-drafts", {"data":{"name":"Demo deleted draft"}}, expected=201)
+        deleted_draft=reg.request(f"/api/v1/ratings/standard-drafts/{deleted_draft['id']}?version=1",method="DELETE")
+        draft_details_before={f"/api/v1/ratings/standard-drafts/{row['id']}":reg.request(f"/api/v1/ratings/standard-drafts/{row['id']}") for row in [standard_draft_before,finalized_draft["draft"],deleted_draft]}
         assert deleted_draft["status"]=="deleted" and deleted_draft["version"]==2
         owner.request(next(iter(draft_details_before)),expected=403)
         # Disabling a referenced version blocks new claims but does not rewrite published evidence.
         referenced_standard_path=f"/api/v1/ratings/standards/{configured_standard['id']}"
-        association.request(referenced_standard_path+"?revision=1",method="DELETE",expected=409)
-        disabled_standard_before=association.request(referenced_standard_path+"/availability",{"revision":1,"enabled":False})
+        reg.request(referenced_standard_path+"?revision=1",method="DELETE",expected=409)
+        disabled_standard_before=reg.request(referenced_standard_path+"/availability",{"revision":1,"enabled":False})
         assert disabled_standard_before["revision"]==2 and not disabled_standard_before["enabled"]
         assert owner.request(configured_path)==configured_before
         claim = owner.request("/api/v1/subsidy/claims", {"station_id":operating["id"],"policy_id":policy["id"],"start_date":"2026-11-01","end_date":"2026-11-02"}, expected=201)
@@ -1149,10 +1149,12 @@ with SessionLocal.begin() as db:
         assert restored.request(configured_path+"/report")==configured_report
         restored_association=Client(target.values["PUBLIC_ORIGIN"],target)
         restored_association.login("association",source.values["DEMO_PASSWORD"])
+        restored_manager = Client(target.values["PUBLIC_ORIGIN"], target)
+        restored_manager.login("regulator",source.values["DEMO_PASSWORD"])
         for path, detail_before in draft_details_before.items():
-            assert restored_association.request(path)==detail_before
-        assert restored_association.request(unused_standard_path)==archived_standard_before
-        assert restored_association.request(referenced_standard_path)==disabled_standard_before
+            assert restored_manager.request(path)==detail_before
+        assert restored_manager.request(unused_standard_path)==archived_standard_before
+        assert restored_manager.request(referenced_standard_path)==disabled_standard_before
         restored.request(next(iter(draft_details_before)),expected=403)
         restored.request(unused_standard_path,expected=403)
         assert restored.request("/api/v1/subsidy/annual-batches",raw=annual_raw,content_type=annual_type,expected=201)=={"replayed":True,"receipt":annual_result["receipt"]}
@@ -1166,8 +1168,6 @@ with SessionLocal.begin() as db:
         assert content_after["attachments"] == content_before["attachments"]
         for path,expected_hash in content_downloads:
             assert hashlib.sha256(restored.request(path)).hexdigest() == expected_hash
-        restored_manager = Client(target.values["PUBLIC_ORIGIN"], target)
-        restored_manager.login("regulator",source.values["DEMO_PASSWORD"])
         for path, before in query_views_before.items():
             view = restored.request(path, private=True)
             view.pop("generated_at", None)

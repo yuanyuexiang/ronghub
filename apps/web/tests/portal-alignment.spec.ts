@@ -105,8 +105,8 @@ async function signIn(page: Page, account: string) {
 }
 
 for (const [account, publicationTitle] of [
-  ["regulator", "公示查询查看"],
-  ["association", "公示查询服务"],
+  ["regulator", "公示查询服务"],
+  ["association", "公示查询查看"],
   ["operator_a", "评价结果与公示"],
 ]) {
   test(`unified login resumes station publications for ${account}`, async ({ page }) => {

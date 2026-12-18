@@ -879,6 +879,25 @@ def main():
                 text("UPDATE rating_standards SET archived=false WHERE id=:id"), {"id": standard_id}
             )
         subprocess.run(["uv", "run", "alembic", "downgrade", "0043"], cwd=root, env=env, check=True)
+        subprocess.run(["uv", "run", "alembic", "upgrade", "0074"], cwd=root, env=env, check=True)
+        with scratch.begin() as connection:
+            # Explicit reviewer-only grants created after the menu expansion must stay narrow.
+            connection.execute(text("""
+                INSERT INTO role_profiles(name,base_role,permissions,version)
+                VALUES ('reviewer-only','regulator','["stations.read","ratings.read","ratings.review"]',1)
+            """))
+            connection.execute(text("""
+                INSERT INTO users(username,password_hash,role,role_profile_id,enabled)
+                SELECT name,'unused',base_role,id,true FROM role_profiles
+                WHERE name IN ('migration-association','migration-operator','migration-readonly','reviewer-only')
+            """))
+            connection.execute(text("""
+                INSERT INTO login_sessions(token_hash,user_id,csrf,expires_at)
+                SELECT md5(username),id,'fixture-csrf',now()+interval '1 hour'
+                FROM users WHERE username IN ('migration-association','migration-operator',
+                    'migration-readonly','reviewer-only','migration-verification')
+            """))
+            history = connection.execute(text("SELECT * FROM rating_actions ORDER BY id")).all()
         subprocess.run(["uv", "run", "alembic", "upgrade", "head"], cwd=root, env=env, check=True)
         subprocess.run(["uv", "run", "alembic", "check"], cwd=root, env=env, check=True)
         with Session(scratch) as db:
@@ -886,8 +905,22 @@ def main():
                 row.name: row
                 for row in db.execute(text("SELECT name,permissions,version FROM role_profiles"))
             }
+            assert db.execute(text("SELECT * FROM rating_actions ORDER BY id")).all() == history
+            assert set(db.scalars(text("""
+                SELECT u.username FROM users u JOIN login_sessions s ON u.id=s.user_id
+            """))) == {"migration-operator", "migration-readonly"}
+            assert upgraded["reviewer-only"].version == 1
+            assert set(upgraded["reviewer-only"].permissions) == {
+                "stations.read", "ratings.read", "ratings.review"
+            }
             for role, old in grants.items():
                 current = upgraded["migration-" + role]
+                if role == "association":
+                    assert current.version == old["version"] + 2
+                    assert set(current.permissions) == {
+                        "stations.read", "stations.export", "ratings.read", "ratings.export"
+                    }
+                    continue
                 assert current.version == old["version"] + 1
                 assert set(old["permissions"]).issubset(current.permissions)
                 assert "stations.export" in current.permissions

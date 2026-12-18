@@ -29,7 +29,7 @@ from app.authorization import require
 from app.config import settings
 from app.db import SessionLocal
 from app.inspection_documents import ExecutionContact
-from app.menu_grants_v1 import expand_menu_grants
+from app.menu_grants import expand_menu_grants
 from app.models import (
     AlertEvent,
     AlertRule,
@@ -258,7 +258,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
         raise ValueError("Base account roles do not match")
     if actors["operator_a"].operator_id == actors["operator_b"].operator_id:
         raise ValueError("Two distinct operators are required")
-    reg, assoc = actors["regulator"], actors["association"]
+    reg = actors["regulator"]
     for capability in [
         "applications.review",
         "content.create",
@@ -271,7 +271,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
     if publish_portal:
         require(db, reg, "content.public")
     for capability in ["ratings.review", "ratings.publish"]:
-        require(db, assoc, capability)
+        require(db, reg, capability)
     for key in ["operator_a", "operator_b"]:
         for capability in [
             "applications.create",
@@ -679,7 +679,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
         )
         db.add(standard)
         db.flush()
-    seed_rating_catalogue(db, assoc, namespace=namespace, day=today)
+    seed_rating_catalogue(db, reg, namespace=namespace, day=today)
     db.flush()
     # Read numeric/date defaults back in their persisted form before freezing evidence.
     db.expire_all()
@@ -714,15 +714,15 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
             if index % 6 != 5:
                 rating.act(db, owner, app.id, "submit", app.version, "资料提交", {})
                 if index % 6 == 4:
-                    rating.act(db, assoc, app.id, "reject", app.version, "请补充现场资料说明", {})
+                    rating.act(db, reg, app.id, "reject", app.version, "请补充现场资料说明", {})
                 elif index % 6 != 3:
                     rating.act(
-                        db, assoc, app.id, "review", app.version, "已完成本场景资料复核", values
+                        db, reg, app.id, "review", app.version, "已完成本场景资料复核", values
                     )
                     if index % 6 < 2:
                         rating.act(
                             db,
-                            assoc,
+                            reg,
                             app.id,
                             "publish",
                             app.version,
@@ -981,7 +981,7 @@ def seed(db, *, namespace=SOURCE, publish_portal=False, actor_names=None, paths=
     return result
 
 
-def seed_rating_catalogue(db, association, *, namespace=SOURCE, day=None):
+def seed_rating_catalogue(db, regulator, *, namespace=SOURCE, day=None):
     """Add the showcase catalogue as a new version while older applications use V1."""
     from app.rating_results import local_day
     from app.routers.rating import StandardInput
@@ -1012,7 +1012,7 @@ def seed_rating_catalogue(db, association, *, namespace=SOURCE, day=None):
     ):
         return None
 
-    manager(db, association)
+    manager(db, regulator)
     effective_from = day or local_day()
     indicators = []
     for category, entries in [
@@ -1066,7 +1066,7 @@ def seed_rating_catalogue(db, association, *, namespace=SOURCE, day=None):
             )
     return create_standard(
         db,
-        association,
+        regulator,
         StandardInput.model_validate(
             {
                 "code": code,
@@ -1115,7 +1115,7 @@ def seed_rating_review_sample(db, paths):
 
     lock_key = int.from_bytes(hashlib.sha256(SOURCE.encode()).digest()[:8], "big")
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key & 0x7FFFFFFFFFFFFFFF})
-    note = "新版评价标准演示申请，附场站资料及运营服务记录，已提交协会评审。"
+    note = "新版评价标准演示申请，附场站资料及运营服务记录，已提交监管评审。"
     existing = db.scalar(
         select(RatingApplication)
         .where(
@@ -1156,9 +1156,9 @@ def seed_map_samples(db, paths):
     lock_key = int.from_bytes(hashlib.sha256(SOURCE.encode()).digest()[:8], "big")
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key & 0x7FFFFFFFFFFFFFFF})
 
-    association = db.scalar(
+    regulator = db.scalar(
         select(User).where(
-            User.username == "association", User.role == "association", User.enabled.is_(True)
+            User.username == "regulator", User.role == "regulator", User.enabled.is_(True)
         )
     )
     standard = db.scalar(
@@ -1168,10 +1168,10 @@ def seed_map_samples(db, paths):
             RatingStandard.is_demo.is_(True),
         )
     )
-    if association is None or standard is None:
+    if regulator is None or standard is None:
         raise ValueError("The base presentation users and rating catalogue are required")
     for capability in ("ratings.review", "ratings.publish"):
-        require(db, association, capability)
+        require(db, regulator, capability)
 
     result = []
     for code, score in (("RH-017", "92"), ("RH-018", "96")):
@@ -1229,12 +1229,12 @@ def seed_map_samples(db, paths):
             db.flush()
         rating.act(db, owner, application.id, "submit", application.version, "提交样例资料", {})
         rating.act(
-            db, association, application.id, "review", application.version, "复核样例", scores
+            db, regulator, application.id, "review", application.version, "复核样例", scores
         )
         valid_until = now().astimezone(TZ).date() + timedelta(days=365)
         rating.act(
             db,
-            association,
+            regulator,
             application.id,
             "publish",
             application.version,
@@ -1281,10 +1281,10 @@ def seed_role_samples(db):
         (
             "演示·监管业务办理",
             "regulator",
-            ["stations.read", "applications.read", "subsidy.read", "statistics.read"],
+            ["stations.read", "applications.read", "subsidy.read", "ratings.read", "statistics.read"],
         ),
         (
-            "演示·协会星级评审",
+            "演示·协会星级监督",
             "association",
             ["stations.read", "ratings.read", "statistics.read"],
         ),

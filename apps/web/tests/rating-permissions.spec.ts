@@ -37,7 +37,7 @@ async function open(page: Page, id: number) {
     .getByRole("button", { name: "详情", exact: true })
     .click();
 }
-test("association review and publication can be assigned to different staff", async ({
+test("regulator review and publication can be assigned to different staff", async ({
   browser,
 }) => {
   const station = fixture("app.browser_fixture", ["create", "--operating"]),
@@ -130,7 +130,12 @@ test("association review and publication can be assigned to different staff", as
     await expect(
       review.getByRole("button", { name: "发布星级结果", exact: true }),
     ).toHaveCount(0);
-    await open(publish, record.id);
+    await publish.getByRole("button", { name: /^通知中心/ }).click();
+    await publish.getByRole("button", { name: /星级评价待公示/ })
+      .filter({ hasText: station.name })
+      .click();
+    await expect(publish.getByRole("heading", { name: "企业申报管理", level: 1 })).toBeVisible();
+    await expect(publish.getByTestId("rating-submission-info")).toContainText(station.name);
     await expect(
       publish.getByLabel("复核-service", { exact: true }),
     ).toHaveCount(0);

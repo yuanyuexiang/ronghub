@@ -93,10 +93,6 @@ BASE = {
         "stations.export",
         "ratings.read",
         "ratings.export",
-        "ratings.review",
-        "ratings.publish",
-        "ratings.delist",
-        "ratings.standards",
         "content.read",
         "statistics.read",
     },
@@ -194,11 +190,7 @@ def normalize_grants(role, grants):
     for module in ["subsidy", "applications", "ratings", "inspections", "alerts", "content"]:
         legacy = module + ".write"
         if legacy in result:
-            if role not in (
-                {"operator", "regulator", "association"}
-                if module == "ratings"
-                else {"operator", "regulator"}
-            ):
+            if role not in {"operator", "regulator"}:
                 raise ValueError("当前基础身份无此模块办理权限")
             if module in {"alerts", "content"} and role != "regulator":
                 raise ValueError("仅监管身份可办理此模块")

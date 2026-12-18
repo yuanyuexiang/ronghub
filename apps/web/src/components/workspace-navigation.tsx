@@ -170,7 +170,7 @@ export function workspaceMenu(
           "巡检督办",
           "隐患督办",
           "补贴管理",
-          "星级查看",
+          "星级评价",
         ]
       : role === "operator"
         ? [
@@ -184,7 +184,7 @@ export function workspaceMenu(
             "补贴申报",
             "星级申报",
           ]
-        : ["工作台", "场站台账", "星级评价"];
+        : ["工作台", "场站台账", "星级查看"];
   if (role !== "association")
     menu.push("充电订单", "订单汇总", "充电时段", "故障分析", "运行状态");
   if (globalScope && has("accounts.manage")) menu.push("人员账号申请");
@@ -273,15 +273,16 @@ export function workspaceNavigation(
         { ...item("告警中心", "告警配置"), alertView: "rules" },
       ]),
       group("星级评价管理", [
-        item("星级查看", "评价标准查看", "standards"),
+        item("星级评价", "评价标准管理", "standards"),
         {
-          ...item("星级查看", "企业申报查看", "applications"),
-          matchViews: ["applications.pending"],
+          ...item("星级评价", "企业申报管理", "applications"),
+          matchViews: ["applications.pending", "applications.publication"],
         },
-        ...(data ? [item("星级查看", "数据支撑查看", "data")] : []),
-        item("星级查看", "评审过程查看", "process"),
-        item("星级查看", "评审结果查看", "results"),
-        item("星级查看", "公示查询查看", "publications"),
+        ...(data ? [item("星级评价", "数据支撑评价", "data")] : []),
+        item("星级评价", "评审过程管理", "process"),
+        item("星级评价", "评价结果管理", "results"),
+        item("星级评价", "公示查询服务", "publications"),
+        item("星级评价", "监管协同应用", "collaboration"),
       ]),
       group("统计分析", [
         item("统计分析", "建站统计（区域）", "district"),
@@ -316,16 +317,15 @@ export function workspaceNavigation(
         item("场站台账", "多维度数据筛选"),
       ]),
       group("星级评价管理", [
-        item("星级评价", "评价标准管理", "standards"),
+        item("星级查看", "评价标准查看", "standards"),
         {
-          ...item("星级评价", "企业申报管理", "applications"),
-          matchViews: ["applications.pending", "applications.publication"],
+          ...item("星级查看", "企业申报查看", "applications"),
+          matchViews: ["applications.pending"],
         },
-        ...(data ? [item("星级评价", "数据支撑评价", "data")] : []),
-        item("星级评价", "评审过程管理", "process"),
-        item("星级评价", "评价结果管理", "results"),
-        item("星级评价", "公示查询服务", "publications"),
-        item("星级评价", "监管协同应用", "collaboration"),
+        ...(data ? [item("星级查看", "数据支撑查看", "data")] : []),
+        item("星级查看", "评审过程查看", "process"),
+        item("星级查看", "评审结果查看", "results"),
+        item("星级查看", "公示查询查看", "publications"),
       ]),
     ];
   else
@@ -428,10 +428,9 @@ export function contextualNavigation(
   canManageAlertNotifications: boolean,
 ): NavigationItem[] {
   const entries: NavigationItem[] = [];
-  if (role === "association") {
-    entries.push(item("星级评价", "待公示申报", "applications.publication"));
-  }
   if (role === "regulator") {
+    if (menu.includes("星级评价") && permissions.includes("ratings.publish"))
+      entries.push(item("星级评价", "待公示申报", "applications.publication"));
     if (menu.includes("告警中心")) {
       entries.push({ ...item("告警中心", "来源与观测"), alertView: "sources" });
       if (canManageAlertNotifications)

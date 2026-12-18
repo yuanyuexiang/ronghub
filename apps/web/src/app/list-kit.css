@@ -1187,19 +1187,6 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
   }
-  .prototype-cards .publication-card.is-certified {
-    position: relative;
-    isolation: isolate;
-  }
-  .prototype-cards .publication-card.is-certified::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: url("./assets/association-review-seal.png") right 18px center / min(36%, 136px) auto no-repeat;
-    opacity: 0.22;
-    pointer-events: none;
-  }
   .prototype-cards .publication-card header {
     display: flex;
     align-items: center;

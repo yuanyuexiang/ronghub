@@ -73,10 +73,11 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
         material, mh = actor("materials")
         submitter, sh = actor("submit")
         withdrawer, wh = actor("withdraw")
-        reviewer, vh = actor("review", "association")
-        publisher, ph = actor("publish", "association")
-        delister, dh = actor("delist", "association")
-        maker, kh = actor("standards", "association")
+        reviewer, vh = actor("review", "regulator")
+        publisher, ph = actor("publish", "regulator")
+        delister, dh = actor("delist", "regulator")
+        maker, kh = actor("standards", "regulator")
+        observer, oh = login(staff[0][1])
         rules = {
             "code": "fine-" + secrets.token_hex(8),
             "version": 1,
@@ -101,6 +102,7 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
                 bands=[{"lower": "0", "upper": None, "score": "95", "label": "已核验人工档位"}],
             )
         assert reviewer.post("/api/v1/ratings/standards", headers=vh, json=rules).status_code == 403
+        assert observer.post("/api/v1/ratings/standards", headers=oh, json=rules).status_code == 403
         r = maker.post("/api/v1/ratings/standards", headers=kh, json=rules)
         assert r.status_code == 201
         standard_id = r.json()["id"]
@@ -141,8 +143,16 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
                 json={"action": verb, "version": version, "comment": "动作隔离核验", **extra},
             )
 
+        def pending(client):
+            tasks = client.get("/api/v1/inbox", params={"kind": "tasks"}).json()["items"]
+            return any(i["target"] == "rating" and i["record_id"] == aid for i in tasks)
+
         assert action(creator, ch, "submit", 2).status_code == 403
         assert action(submitter, sh, "submit", 2).status_code == 200
+        assert pending(reviewer) and not pending(publisher) and not pending(observer)
+        assert observer.get(url).status_code == 200
+        assert action(observer, oh, "review", 3, scores={"service": "95"}).status_code == 403
+        assert action(observer, oh, "reject", 3).status_code == 403
         assert material.delete(url + f"/attachments/{mid}", headers=mh).status_code == 409
         assert action(publisher, ph, "review", 3, scores={"service": "0"}).status_code == 403
         assert action(reviewer, vh, "review", 3, scores={"service": "95"}).status_code == 200
@@ -156,6 +166,8 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
             ).status_code
             == 403
         )
+        assert not pending(reviewer) and pending(publisher) and not pending(observer)
+        assert action(observer, oh, "publish", 4).status_code == 403
         published = action(
             publisher,
             ph,
@@ -165,6 +177,8 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
             scores={"service": "0"},
         )
         assert published.status_code == 200 and published.json()["calculation"]["total"] == "95.00"
+        assert not pending(publisher)
+        assert action(observer, oh, "delist", 5).status_code == 403
         assert action(publisher, ph, "delist", 5).status_code == 403
         assert action(delister, dh, "delist", 5).status_code == 200
         continuation = creator.post(
@@ -185,16 +199,7 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
                 "permissions": ["stations.read", "ratings.read", "ratings.write"],
             },
         )
-        assert legacy.status_code == 201
-        profiles.append(legacy.json()["id"])
-        assert set(legacy.json()["permissions"]) == {
-            "stations.read",
-            "ratings.read",
-            "ratings.review",
-            "ratings.publish",
-            "ratings.delist",
-            "ratings.standards",
-        }
+        assert legacy.status_code == 422
         assert (
             root.post(
                 "/api/v1/roles",
@@ -202,7 +207,7 @@ def test_rating_review_publish_and_delist_are_separate(accounts, staff, business
                 json={
                     "name": "bad-" + secrets.token_hex(8),
                     "base_role": "association",
-                    "permissions": ["stations.read", "ratings.publish"],
+                    "permissions": ["stations.read", "ratings.read", "ratings.publish"],
                 },
             ).status_code
             == 422

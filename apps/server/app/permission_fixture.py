@@ -82,7 +82,7 @@ def main():
                 base = "operator"
             if args.module == "ratings":
                 base = (
-                    "association"
+                    "regulator"
                     if args.kind in {"review", "publish", "delist", "standards"}
                     else "operator"
                 )
@@ -91,7 +91,6 @@ def main():
                     User.username
                     == {
                         "regulator": "regulator",
-                        "association": "association",
                         "operator": "operator_a",
                     }[base]
                 )

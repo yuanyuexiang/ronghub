@@ -42,16 +42,16 @@ test("indicator-level activation previews real denominators and new versions nev
       { cwd: "../server", encoding: "utf8" },
     ),
   );
-  const association = await browser.newContext(),
+  const regulator = await browser.newContext(),
     operator = await browser.newContext();
   try {
-    const ass = await association.newPage(),
+    const reg = await regulator.newPage(),
       op = await operator.newPage();
-    await login(ass, "association");
-    await navigateWorkspace(ass, "星级评价");
-    await navigateWorkspace(ass, "评价标准管理");
-    await openFirstStandardEditor(ass);
-    let form = ass.locator("form.standard-builder");
+    await login(reg, "regulator");
+    await navigateWorkspace(reg, "星级评价");
+    await navigateWorkspace(reg, "评价标准管理");
+    await openFirstStandardEditor(reg);
+    let form = reg.locator("form.standard-builder");
     await form.getByLabel("标准代码", { exact: true }).fill(code);
     await form.getByLabel("标准名称", { exact: true }).fill(name);
     const today = await form
@@ -79,7 +79,7 @@ test("indicator-level activation previews real denominators and new versions nev
       preview.getByRole("row").filter({ hasText: "安全材料" }),
     ).toContainText("停用，不参与");
     const listed = await (
-      await ass.request.get("/api/v1/ratings/standards")
+      await reg.request.get("/api/v1/ratings/standards")
     ).json();
     expect(
       listed.items.some((row: { code: string }) => row.code === code),
@@ -97,7 +97,7 @@ test("indicator-level activation previews real denominators and new versions nev
     await form.screenshot({
       path: "test-results/indicator-active-weight-preview.png",
     });
-    const saved = ass.waitForResponse(
+    const saved = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
@@ -109,7 +109,7 @@ test("indicator-level activation previews real denominators and new versions nev
     expect(first.rules.indicator_status_version).toBe(1);
     expect(first.activation_state).toBe("effective");
     expect(first.effective_on).toBe(today);
-    const table = ass.getByRole("table", { name: "综合评价指标", exact: true });
+    const table = reg.getByRole("table", { name: "综合评价指标", exact: true });
     await expect(
       table
         .getByRole("row")
@@ -149,12 +149,12 @@ test("indicator-level activation previews real denominators and new versions nev
     // Prototype W4G8qida2M keeps scoring evidence in the folded record.
     await op.getByText("评分依据与办理记录", { exact: true }).click();
     await expect(op.getByText(/安全材料 · 已停用/)).toBeVisible();
-    await ass
+    await reg
       .getByRole("row")
       .filter({ hasText: "安全材料" })
       .getByRole("button", { name: "修改", exact: true })
       .click();
-    form = ass.locator("form.standard-builder");
+    form = reg.locator("form.standard-builder");
     await expect(form.getByLabel("指标2状态", { exact: true })).toHaveValue(
       "disabled",
     );
@@ -173,7 +173,7 @@ test("indicator-level activation previews real denominators and new versions nev
     await expect(
       preview.getByRole("row").filter({ hasText: "安全材料" }),
     ).toContainText("57.1429%");
-    const nextSaved = ass.waitForResponse(
+    const nextSaved = reg.waitForResponse(
       (r) =>
         r.url().endsWith("/api/v1/ratings/standards") &&
         r.request().method() === "POST",
@@ -187,7 +187,7 @@ test("indicator-level activation previews real denominators and new versions nev
       original.rule_snapshot,
     );
     const ot = await token(op),
-      at = await token(ass);
+      at = await token(reg);
     const action = async (
       actor: Page,
       csrf: string,
@@ -203,24 +203,24 @@ test("indicator-level activation previews real denominators and new versions nev
     const submittedVersion = edited.version + 1;
     expect(
       (
-        await action(ass, at, "review", submittedVersion, {
+        await action(reg, at, "review", submittedVersion, {
           scores: { service: "95", safety: "0" },
         })
       ).status(),
     ).toBe(422);
     expect(
       (
-        await action(ass, at, "review", submittedVersion, { scores: { service: "95" } })
+        await action(reg, at, "review", submittedVersion, { scores: { service: "95" } })
       ).status(),
     ).toBe(200);
     expect(
       (
-        await action(ass, at, "publish", submittedVersion + 1, {
+        await action(reg, at, "publish", submittedVersion + 1, {
           valid_until: later.toISOString().slice(0, 10),
         })
       ).status(),
     ).toBe(200);
-    const report = await (await ass.request.get(path + "/report")).text();
+    const report = await (await reg.request.get(path + "/report")).text();
     expect(report).toContain("停用，不参与");
     expect(report).toContain("<td>不参与</td>");
     expect(report).toContain("启用权重之和");
@@ -241,9 +241,9 @@ test("indicator-level activation previews real denominators and new versions nev
     expect((await (await op.request.get(path)).json()).calculation.total).toBe(
       "100.00",
     );
-    expect(await (await ass.request.get(path + "/report")).text()).toBe(report);
+    expect(await (await reg.request.get(path + "/report")).text()).toBe(report);
   } finally {
-    await association.close();
+    await regulator.close();
     await operator.close();
     execFileSync(
       "uv",
@@ -267,7 +267,7 @@ test("legacy draft status stays unknown until explicitly chosen and weight previ
 }) => {
   const code = "browser-config-" + randomBytes(8).toString("hex");
   try {
-    await login(page, "association");
+    await login(page, "regulator");
     const csrf = await token(page);
     const today = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Shanghai",

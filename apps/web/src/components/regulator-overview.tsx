@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, ClipboardCheck, ReceiptText } from "lucide-react";
+import { BadgeCheck, ClipboardCheck, Megaphone, ReceiptText } from "lucide-react";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
+import { useCapability } from "./permissions";
 import { usePageRefresh } from "./page-refresh";
 import { LineChart } from "./line-chart";
 import { QueryBar } from "./list-kit";
@@ -68,6 +69,8 @@ export function RegulatorOverview({
   onOpen: (target: string, view: string) => void;
 }) {
   const revision = usePageRefresh();
+  const canReview = useCapability("ratings.review");
+  const canPublish = useCapability("ratings.publish");
   const [overall, setOverall] = useState<Report | null>(null);
   const [filtered, setFiltered] = useState<Report | null>(null);
   const [draft, setDraft] = useState(emptyFilters);
@@ -152,13 +155,14 @@ export function RegulatorOverview({
               [
                 ["接入审核", summary.applications_pending, "接入管理", "queue", ClipboardCheck],
                 ["补贴申报", summary.subsidies_pending, "补贴申请记录", "claims.pending", ReceiptText],
-                ["星级申报", summary.rating_pending, "企业申报查看", "applications.pending", BadgeCheck],
+                ...(canReview ? [["星级申报", summary.rating_pending, "企业申报管理", "applications.pending", BadgeCheck]] as const : []),
+                ...(canPublish ? [["待公示", summary.rating_reviewed, "待公示申报", "applications.publication", Megaphone]] as const : []),
               ] as const
-            ).map(([name, value, target, view, Icon], index) => (
+            ).map(([name, value, target, view, Icon], index, items) => (
               <button
                 key={name}
                 type="button"
-                className={index === 0 ? "overview-pending-item wide" : "overview-pending-item"}
+                className={index === 0 && items.length === 3 ? "overview-pending-item wide" : "overview-pending-item"}
                 aria-label={`${name} ${value ?? 0}`}
                 onClick={() => onOpen(target, view)}
               >

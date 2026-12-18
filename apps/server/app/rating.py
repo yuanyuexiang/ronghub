@@ -362,8 +362,8 @@ def act(db, user, aid, action, version, comment, scores, valid_until=None):
             raise HTTPException(409, "当前角色或状态不允许撤回")
         a.status = "withdrawn"
     elif action in {"review", "reject", "publish", "delist"}:
-        if user.role != "association":
-            raise HTTPException(403, "仅协会人员可评审与公示")
+        if user.role != "regulator":
+            raise HTTPException(403, "仅监管人员可评审、公示或摘牌")
         if not comment.strip():
             raise HTTPException(422, "请填写评审依据或处理说明")
         if action == "review":

@@ -54,28 +54,28 @@ def test_missing_runtime_review_version_and_publish(rating_fixture):
     uid, station, sid = rating_fixture
     with SessionLocal.begin() as db:
         user = db.get(User, uid)
-        association = SimpleNamespace(id=uid, role="association")
+        regulator = SimpleNamespace(id=uid, role="regulator")
         a = rating.create(db, user, station, sid, {"service": "90", "runtime": "100"}, "自评材料")
         assert a.calculation["total"] is None
         assert a.initial_scores["runtime"] is None
         assert a.calculation["missing"] == ["runtime"]
         rating.act(db, user, a.id, "submit", 1, "", {})
         with pytest.raises(HTTPException) as e:
-            rating.act(db, association, a.id, "review", 2, "尚缺数据", {})
+            rating.act(db, regulator, a.id, "review", 2, "尚缺数据", {})
         assert e.value.status_code == 422
         with pytest.raises(HTTPException) as e:
             rating.act(db, user, a.id, "review", 2, "越权", {"runtime": "80"})
         assert e.value.status_code == 403
-        rating.act(db, association, a.id, "review", 2, "核验证据后补分", {"runtime": "80"})
+        rating.act(db, regulator, a.id, "review", 2, "核验证据后补分", {"runtime": "80"})
         assert Decimal(a.calculation["total"]) == Decimal("86.00")
         assert a.calculation["stars"] == 3
         assert a.initial_scores["runtime"] is None
         with pytest.raises(HTTPException) as e:
-            rating.act(db, association, a.id, "publish", 2, "旧版本", {})
+            rating.act(db, regulator, a.id, "publish", 2, "旧版本", {})
         assert e.value.status_code == 409
         rating.act(
             db,
-            association,
+            regulator,
             a.id,
             "publish",
             3,
@@ -85,9 +85,9 @@ def test_missing_runtime_review_version_and_publish(rating_fixture):
         )
         assert a.status == "published"
         with pytest.raises(HTTPException) as e:
-            rating.act(db, association, a.id, "review", 4, "已公示不能覆盖", {"runtime": "100"})
+            rating.act(db, regulator, a.id, "review", 4, "已公示不能覆盖", {"runtime": "100"})
         assert e.value.status_code == 409
-        rating.act(db, association, a.id, "delist", 4, "摘牌演示", {})
+        rating.act(db, regulator, a.id, "delist", 4, "摘牌演示", {})
         assert a.status == "delisted"
         assert a.rule_snapshot["version"] == 1
 
@@ -206,7 +206,7 @@ def test_materials_limits_scope_and_frozen_history(rating_fixture, accounts, mon
                 a = rating.access(db, db.get(User, uid), aid)
                 rating.act(
                     db,
-                    SimpleNamespace(id=uid, role="association"),
+                    SimpleNamespace(id=uid, role="regulator"),
                     aid,
                     "reject",
                     a.version,
@@ -228,7 +228,7 @@ def test_rejected_edit_preserves_initial_and_requires_version(rating_fixture):
     uid, station, sid = rating_fixture
     with SessionLocal.begin() as db:
         owner = db.get(User, uid)
-        reviewer = SimpleNamespace(id=uid, role="association")
+        reviewer = SimpleNamespace(id=uid, role="regulator")
         a = rating.create(db, owner, station, sid, {"service": "90"}, "初次")
         rating.act(db, owner, a.id, "submit", 1, "", {})
         rating.act(db, reviewer, a.id, "reject", 2, "补充", {})
@@ -273,7 +273,7 @@ def test_standard_category_validation():
 
 def published_rating(db, uid, station, sid, days=30, note="首次证据"):
     owner = db.get(User, uid)
-    reviewer = SimpleNamespace(id=uid, role="association")
+    reviewer = SimpleNamespace(id=uid, role="regulator")
     a = rating.create(db, owner, station, sid, {"service": "90"}, note)
     rating.act(db, owner, a.id, "submit", 1, "", {})
     rating.act(db, reviewer, a.id, "review", 2, "核验运行数据证据", {"runtime": "80"})
@@ -294,7 +294,7 @@ def test_appeal_replaces_result_only_after_publication(rating_fixture):
     uid, station, sid = rating_fixture
     with SessionLocal.begin() as db:
         owner = db.get(User, uid)
-        reviewer = SimpleNamespace(id=uid, role="association")
+        reviewer = SimpleNamespace(id=uid, role="regulator")
         original = published_rating(db, uid, station, sid)
         snapshot = original.report_snapshot
         with pytest.raises(HTTPException):
@@ -354,7 +354,7 @@ def test_appeal_detects_changed_original_and_expiry_boundary(rating_fixture):
     uid, station, sid = rating_fixture
     with SessionLocal.begin() as db:
         owner = db.get(User, uid)
-        reviewer = SimpleNamespace(id=uid, role="association")
+        reviewer = SimpleNamespace(id=uid, role="regulator")
         original = published_rating(db, uid, station, sid, days=0)
         assert rating_results.effective(original)["result_state"] == "valid"
         assert (
@@ -402,7 +402,8 @@ def test_scoped_publication_search_and_frozen_report(rating_fixture, accounts, s
         url = "/api/v1/ratings/publications"
         result = own.get(url, params={"q": "<script>", "result_state": "valid", "stars": 3}).json()
         assert result["total"] == 1 and result["items"][0]["id"] == aid
-        assert result["items"][0]["show_association_mark"] is True
+        assert result["items"][0]["effective_stars"] == 3
+        assert result["items"][0]["show_association_mark"] is False
         assert other.get(url, params={"q": "<script>"}).json()["total"] == 0
         report_url = f"/api/v1/ratings/applications/{aid}/report"
         assert other.get(report_url).status_code == 404
@@ -490,7 +491,7 @@ def test_expired_result_can_be_renewed_with_prior_snapshot(rating_fixture, monke
         assert renewal.before_result["result_state"] == "expired"
         assert renewal.before_result["effective_stars"] == 0
         rating.act(db, owner, renewal.id, "submit", 1, "", {})
-        reviewer = SimpleNamespace(id=uid, role="association")
+        reviewer = SimpleNamespace(id=uid, role="regulator")
         rating.act(db, reviewer, renewal.id, "review", 2, "核实复评材料", {"runtime": "80"})
         rating.act(
             db, reviewer, renewal.id, "publish", 3, "新有效期", {}, today + timedelta(days=90)
@@ -509,7 +510,7 @@ def test_concurrent_publication_records_one_frozen_report(rating_fixture):
         rating.act(db, db.get(User, uid), a.id, "submit", 1, "", {})
         rating.act(
             db,
-            SimpleNamespace(id=uid, role="association"),
+            SimpleNamespace(id=uid, role="regulator"),
             a.id,
             "review",
             2,
@@ -525,7 +526,7 @@ def test_concurrent_publication_records_one_frozen_report(rating_fixture):
                 barrier.wait(timeout=5)
                 rating.act(
                     db,
-                    SimpleNamespace(id=uid, role="association"),
+                    SimpleNamespace(id=uid, role="regulator"),
                     aid,
                     "publish",
                     3,
@@ -561,14 +562,14 @@ def test_score_audit_retains_missing_and_rolls_back_with_review(rating_fixture):
     from app.models import Audit
 
     uid, station, sid = rating_fixture
-    association = SimpleNamespace(id=uid, role="association")
+    regulator = SimpleNamespace(id=uid, role="regulator")
     with SessionLocal.begin() as db:
         user = db.get(User, uid)
         a = rating.create(db, user, station, sid, {"service": "90"}, "private-evidence-note")
         aid = a.id
         rating.act(db, user, aid, "submit", 1, "", {})
     with SessionLocal() as db:
-        rating.act(db, association, aid, "review", 2, "private-review-note", {"runtime": "80"})
+        rating.act(db, regulator, aid, "review", 2, "private-review-note", {"runtime": "80"})
         db.flush()
         db.rollback()
     with SessionLocal.begin() as db:
@@ -580,7 +581,7 @@ def test_score_audit_retains_missing_and_rolls_back_with_review(rating_fixture):
             )
             is None
         )
-        rating.act(db, association, aid, "review", 2, "private-review-note", {"runtime": "80"})
+        rating.act(db, regulator, aid, "review", 2, "private-review-note", {"runtime": "80"})
     with SessionLocal() as db:
         log = db.scalar(
             select(Audit).where(Audit.action == "ratings.review", Audit.object_id == aid)

@@ -583,7 +583,7 @@ export default function Home() {
       },
       subsidy: { tab: operator ? "补贴申报" : "补贴管理", label: "补贴申请记录", view: "claims" },
       rating: {
-        tab: operator ? "星级申报" : (me?.role === "association" ? "星级评价" : "星级查看"),
+        tab: operator ? "星级申报" : (me?.role === "regulator" ? "星级评价" : "星级查看"),
         label: "星级申报", view: "applications",
       },
       inspection: { tab: operator ? "整改任务" : "巡检督办", label: "巡检任务", view: "tasks" },
@@ -803,47 +803,24 @@ export default function Home() {
                   }}
                 />
               )}
-              {tab === "工作台" && summary && me.role === "association" && (
-                <section className="workbench-pending" aria-label="待处理事项">
-                  <h2>协会评审工作台</h2>
+              {tab === "工作台" && me.role === "association" && has("ratings.read") && (
+                <section className="workbench-pending" aria-label="星级评价监督">
+                  <h2>星级评价监督</h2>
                   <div className="action-row">
-                    {(
-                      ([
-                          [
-                            "企业申报管理",
-                            "待评审",
-                            summary.rating_pending,
-                            "applications.pending",
-                          ],
-                          [
-                            "待公示申报",
-                            "待公示",
-                            summary.rating_reviewed,
-                            "applications.publication",
-                          ],
-                        ] as const)
-                    ).map(([target, label, count, view]) => {
-                      const entry = allNavigation.find(
-                        (entry) => entry.label === target,
-                      );
-                      return (
-                        entry && (
-                          <button
-                            type="button"
-                            key={target}
-                            className="outline"
-                            aria-label={label}
-                            onClick={() =>
-                              navigateWorkspace({ ...entry, view })
-                            }
-                          >
-                            {label}
-                            <strong>{count ?? "—"}</strong>
-                            <ChevronRight size={14} />
-                          </button>
-                        )
-                      );
-                    })}
+                    {allNavigation
+                      .filter((entry) => entry.tab === "星级查看" &&
+                        ["applications", "process", "results", "publications"].includes(entry.view ?? ""))
+                      .map((entry) => (
+                        <button
+                          type="button"
+                          key={entry.view}
+                          className="outline"
+                          onClick={() => navigateWorkspace(entry)}
+                        >
+                          {entry.label}
+                          <ChevronRight size={14} />
+                        </button>
+                      ))}
                   </div>
                 </section>
               )}
@@ -865,8 +842,8 @@ export default function Home() {
                 inboxTarget={inboxTarget}
                 sidebar={
                   (me.role === "regulator" &&
-                    ["星级查看", "统计分析", "权限与账号"].includes(tab)) ||
-                  (me.role === "association" && tab === "星级评价") ||
+                    ["星级评价", "统计分析", "权限与账号"].includes(tab)) ||
+                  (me.role === "association" && tab === "星级查看") ||
                   (me.role === "operator" &&
                     ["星级申报", "补贴申报"].includes(tab))
                 }

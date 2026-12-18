@@ -209,7 +209,7 @@ def test_publication_page_keeps_same_snapshot_and_one_beijing_day(
     assert data["total"] == 1 and len(data["items"]) == 1
     assert data["items"][0]["station_name"] == "query-old"
     assert data["items"][0]["effective_stars"] == 3 and data["items"][0]["result_state"] == "valid"
-    assert data["items"][0]["show_association_mark"]
+    assert data["items"][0]["show_association_mark"] is False
     assert "非匿名" in data["scope"]
 
 

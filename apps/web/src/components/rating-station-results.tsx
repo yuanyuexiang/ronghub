@@ -232,7 +232,7 @@ export function RatingStationResults({
                       >
                         查看评定档案
                       </button>
-                      {role === "association" && (
+                      {role === "regulator" && (
                         <>
                           <button
                             className="outline"
@@ -322,7 +322,7 @@ function StationReassessments({
   return (
     <section className="rating-result-history" aria-label="当前场站升降级">
       <h3>升降级办理</h3>
-      <p className="muted">运营商提交复评申请，协会评审并公示新结果。</p>
+      <p className="muted">运营商提交复评申请，监管端评审并公示新结果。</p>
       {queue.loading && (
         <p role="status" className="empty">
           正在读取复评申请…

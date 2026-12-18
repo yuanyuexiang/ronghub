@@ -117,7 +117,7 @@ def test_rating_projection_failure_cannot_leave_review_or_frozen_publication(
 ):
     _uid, sid, standard_id = rating_fixture
     owner = login(accounts[0][0], accounts[1])
-    reviewer = login(report_staff[0][1], accounts[1])
+    reviewer = login(report_staff[0][0], accounts[1])
     oh, rh = headers(owner), headers(reviewer)
     body = {
         "station_id": sid,

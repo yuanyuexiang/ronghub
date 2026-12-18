@@ -162,8 +162,10 @@ test("the former selection link keeps a workspace bookmark through login", async
   await page.getByLabel("账号", { exact: true }).fill("association");
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录平台", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "评价标准管理", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "评价标准查看", exact: true, level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/view=standards$/);
+  expect(new URL(page.url()).searchParams.get("module")).toBe("星级查看");
+  await expect(page.getByRole("button", { name: "配置新标准版本" })).toHaveCount(0);
 });
 test("association evaluation process and data entries respect its business boundary", async ({
   page,
@@ -172,20 +174,20 @@ test("association evaluation process and data entries respect its business bound
   await expect(
     page.getByRole("button", { name: "补贴申请记录", exact: true }),
   ).toHaveCount(0);
-  await navigateWorkspace(page, "星级评价");
-  await navigateWorkspace(page, /^(评审过程管理|评审过程查看)$/);
+  await navigateWorkspace(page, "星级查看");
+  await navigateWorkspace(page, "评审过程查看");
   await expect(
     page.getByRole("heading", {
-      name: /^(评审过程管理|评审过程查看)$/,
+      name: "评审过程查看",
       level: 2,
       exact: true,
     }),
   ).toBeVisible();
-  await navigateWorkspace(page, /^(数据支撑评价|数据支撑查看)$/);
+  await navigateWorkspace(page, "数据支撑查看");
   await expect(
     // The page title sits at the end of the top-bar breadcrumb.
     page.getByRole("heading", {
-      name: /^(数据支撑评价|数据支撑查看)$/,
+      name: "数据支撑查看",
       level: 1,
       exact: true,
     }),
@@ -258,8 +260,8 @@ test("association data support queries exact-station history and retains zero ve
   try {
     await login(page, "association");
     await page.evaluate(() => localStorage.setItem("ronghub.query.folded", "1"));
-    await navigateWorkspace(page, "星级评价");
-    await navigateWorkspace(page, /^(数据支撑评价|数据支撑查看)$/);
+    await navigateWorkspace(page, "星级查看");
+    await navigateWorkspace(page, "数据支撑查看");
     const panel = page.getByRole("region", {
       name: "评价数据支撑工作区",
       exact: true,

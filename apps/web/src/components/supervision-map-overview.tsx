@@ -243,7 +243,7 @@ export function SupervisionMapDetail({
           {canViewRating && (
             <>
               <dt>场站星级</dt>
-              <dd>运营商提交评星或复评申请，协会评审并公示后，地图按当前有效结果展示。</dd>
+              <dd>运营商提交评星或复评申请，监管端评审并公示后，地图按当前有效结果展示。</dd>
             </>
           )}
           <dt>备案编号、地址与坐标</dt>

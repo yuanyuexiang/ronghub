@@ -250,7 +250,7 @@ export function RatingPublications({
                   : resultStates[a.result_state] ?? a.result_state;
                 return (
                   <article
-                    className={a.show_association_mark ? "publication-card is-certified" : "publication-card"}
+                    className="publication-card"
                     key={a.id}
                     data-testid={`${testIdPrefix}-${a.id}`}
                   >
@@ -265,7 +265,6 @@ export function RatingPublications({
                       {validStars && (
                         <span className="publication-stars"><Stars value={validStars} /></span>
                       )}
-                      {a.show_association_mark && <small className="sr-only">协会认证</small>}
                       {a.is_demo && validStars && (
                         <small className="sr-only">演示评定 {validStars} 星</small>
                       )}

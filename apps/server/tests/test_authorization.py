@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 from app.authorization import BASE
 from app.db import SessionLocal
 from app.main import app
-from app.menu_grants_v1 import expand_menu_grants
+from app.menu_grants import expand_menu_grants
 from app.models import Audit, LoginSession, RoleProfile, User
 
 
@@ -33,6 +33,10 @@ def test_menu_actions_follow_identity_and_do_not_grant_publication():
     assert expand_menu_grants("association", ["stations.read"]) == [
         "stations.export",
         "stations.read",
+    ]
+    assert expand_menu_grants("association", ["ratings.read"]) == [
+        "ratings.export",
+        "ratings.read",
     ]
     assert "content.manage" not in expand_menu_grants("regulator", ["content.read"])
     assert "ratings.create" not in expand_menu_grants("operator", ["ratings.read"])

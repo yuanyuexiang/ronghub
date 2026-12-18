@@ -23,7 +23,7 @@ from app.authorization import BASE, LABELS, normalize_grants, permissions, requi
 from app.config import settings
 from app.contracts import OkResponse
 from app.dependencies import DB, Actor, SnapshotActor, passwords
-from app.menu_grants_v1 import expand_menu_grants
+from app.menu_grants import expand_menu_grants
 from app.models import (
     Audit,
     Operator,

@@ -74,7 +74,7 @@ async function openAlertTab(page: import("@playwright/test").Page, name: string)
   if (await tab.isVisible()) await tab.click();
 }
 
-test("subsidy snapshot approval and association rating publication", async ({
+test("subsidy snapshot approval and regulator rating publication", async ({
   browser,
 }) => {
   // Complete subsidy review, publication/report download, appeal and delisting
@@ -101,7 +101,7 @@ test("subsidy snapshot approval and association rating publication", async ({
     await login(assoc, "association");
     await navigateWorkspace(assoc, "运营总览");
     await expect(
-      assoc.getByRole("heading", { name: "协会评审工作台" }),
+      assoc.getByRole("heading", { name: "星级评价监督" }),
     ).toBeVisible();
     const summary = await (await assoc.request.get("/api/v1/dashboard")).json();
     expect(summary).not.toHaveProperty("subsidy_total");
@@ -285,38 +285,59 @@ test("subsidy snapshot approval and association rating publication", async ({
         }),
       }),
     ).toContainText("审核中");
-    await navigateWorkspace(assoc, "星级评价");
+    await navigateWorkspace(reg, "星级评价");
     // Other specs add ratings for the same operator in parallel; keep this station's rows on page 1.
-    await assoc.getByLabel("星级检索名称", { exact: true }).fill(fixture.name);
-    await assoc.getByRole("button", { name: "查询星级记录", exact: true }).click();
-    const ratingRow = assoc.getByRole("row", { includeHidden: true }).filter({
-      has: assoc.getByRole("cell", {
+    await reg.getByLabel("星级检索名称", { exact: true }).fill(fixture.name);
+    await reg.getByRole("button", { name: "查询星级记录", exact: true }).click();
+    const ratingRow = reg.getByRole("row", { includeHidden: true }).filter({
+      has: reg.getByRole("cell", {
         name: `RATE-${rating.id}`,
         exact: true,
         includeHidden: true,
       }),
     });
     await ratingRow.getByRole("button", { name: "详情" }).click();
-    await assoc.getByText("申报材料与办理记录", { exact: true }).click();
+    await reg.getByText("申报材料与办理记录", { exact: true }).click();
     await expect(
-      assoc.getByRole("link", { name: "site-plan.zip" }),
+      reg.getByRole("link", { name: "site-plan.zip" }),
     ).toBeVisible();
-    await verifyMaterialDownload(assoc, rating.id, submittedVersion);
-    const associationInfo = assoc.getByTestId("rating-submission-info");
-    await expect(associationInfo).toContainText(fixture.name);
-    await expect(associationInfo).toContainText(
+    await verifyMaterialDownload(reg, rating.id, submittedVersion);
+    const regulatorInfo = reg.getByTestId("rating-submission-info");
+    await expect(regulatorInfo).toContainText(fixture.name);
+    await expect(regulatorInfo).toContainText(
       `operator_a · #${submitted.actor_id}`,
     );
-    await expect(associationInfo).toContainText(receiptTime);
-    const regulatorDetail = await reg.request.get(
+    await expect(regulatorInfo).toContainText(receiptTime);
+    const associationDetail = await assoc.request.get(
       `/api/v1/ratings/applications/${rating.id}`,
     );
-    expect(regulatorDetail.status()).toBe(200);
-    expect((await regulatorDetail.json()).last_submission).toEqual(submitted);
+    expect(associationDetail.status()).toBe(200);
+    expect((await associationDetail.json()).last_submission).toEqual(submitted);
+    await navigateWorkspace(assoc, "企业申报查看");
+    await assoc.getByLabel("星级检索编号").fill(String(rating.id));
+    await assoc.getByRole("button", { name: "查询星级记录", exact: true }).click();
+    const observed = assoc.getByRole("row").filter({
+      has: assoc.getByRole("cell", { name: `RATE-${rating.id}`, exact: true }),
+    });
+    await expect(observed).toBeVisible();
+    await expect(observed.getByRole("button", { name: "公示", exact: true })).toHaveCount(0);
+    for (const label of ["导出申请清单", "导出办理过程"]) {
+      const downloading = assoc.waitForEvent("download");
+      await assoc.getByRole("button", { name: label, exact: true }).click();
+      const csv = await downloading;
+      expect(readFileSync(await csv.path(), "utf8")).toContain(fixture.name);
+    }
+    await observed.getByRole("button", { name: "详情" }).click();
+    await expect(assoc.getByTestId("rating-submission-info")).toContainText(receiptTime);
+    await expect(assoc.getByRole("button", { name: /汇总评分|驳回星级申报|发布星级结果|摘牌办理/ })).toHaveCount(0);
+    await verifyMaterialDownload(assoc, rating.id, submittedVersion);
+    await assoc.screenshot({ path: "../../.backups/rating-roles-20261218/association-detail.png" });
+    await reg.evaluate(() => window.scrollTo(0, 0));
+    await reg.screenshot({ path: "../../.backups/rating-roles-20261218/regulator-detail.png" });
 
-    await assoc.getByRole("button", { name: "汇总评分", exact: true }).click();
-    await assoc.getByLabel("评审意见").fill("补充自评与现场依据");
-    await assoc.getByRole("button", { name: "驳回星级申报" }).click();
+    await reg.getByRole("button", { name: "汇总评分", exact: true }).click();
+    await reg.getByLabel("评审意见").fill("补充自评与现场依据");
+    await reg.getByRole("button", { name: "驳回星级申报" }).click();
     await expect(ratingRow).toContainText("已驳回");
     await returnToBusinessList(op, "星级");
     await op.getByRole("button", { name: "刷新评价", exact: true }).click();
@@ -338,34 +359,34 @@ test("subsidy snapshot approval and association rating publication", async ({
     await op.getByRole("button", { name: "保存申报修改" }).click();
     await op.getByRole("button", { name: "提交星级申报" }).click();
     await expect(operatorRatingRow).toContainText("审核中");
-    await returnToBusinessList(assoc, "星级");
-    await assoc.getByRole("button", { name: "刷新评价", exact: true }).click();
+    await returnToBusinessList(reg, "星级");
+    await reg.getByRole("button", { name: "刷新评价", exact: true }).click();
     await ratingRow.getByRole("button", { name: "详情" }).click();
-    await assoc.getByRole("button", { name: "汇总评分", exact: true }).click();
-    await assoc.getByLabel("评审意见").fill("演示复核完成");
-    await assoc.getByRole("button", { name: "保存人工复核" }).click();
+    await reg.getByRole("button", { name: "汇总评分", exact: true }).click();
+    await reg.getByLabel("评审意见").fill("演示复核完成");
+    await reg.getByRole("button", { name: "保存人工复核" }).click();
     await expect(ratingRow).toContainText("89.00");
     await expect(ratingRow).toContainText("已复核待公示");
-    await assoc.getByRole("button", { name: "汇总评分", exact: true }).click();
-    await assoc.getByLabel("评审意见").fill("演示公示发布");
-    await assoc.getByLabel("公示有效期至").fill("2027-11-15");
-    await assoc.getByRole("button", { name: "发布星级结果" }).click();
+    await reg.getByRole("button", { name: "汇总评分", exact: true }).click();
+    await reg.getByLabel("评审意见").fill("演示公示发布");
+    await reg.getByLabel("公示有效期至").fill("2027-11-15");
+    await reg.getByRole("button", { name: "发布星级结果" }).click();
     await expect(ratingRow).toContainText("已公示");
-    await assoc.screenshot({
-      path: "test-results/association-rating.png",
+    await reg.screenshot({
+      path: "test-results/regulator-rating.png",
       fullPage: true,
     });
-    const originalCard = assoc.getByTestId(`publication-${rating.id}`);
+    const originalCard = reg.getByTestId(`publication-${rating.id}`);
     await expect(originalCard).toContainText("有效期至：2027-11-15");
     await expect(originalCard).toContainText("三星");
     const originalReport = await (
-      await assoc.request.get(
+      await reg.request.get(
         `/api/v1/ratings/applications/${rating.id}/report`,
       )
     ).text();
     expect(originalReport).toContain("演示评价报告");
-    const reportDownload = assoc.waitForEvent("download");
-    await assoc.getByRole("link", { name: "下载评价报告" }).click();
+    const reportDownload = reg.waitForEvent("download");
+    await reg.getByRole("link", { name: "下载评价报告" }).click();
     await (await reportDownload).saveAs("test-results/rating-report.html");
     const reportPreview = await contexts[2].newPage();
     await reportPreview.goto(
@@ -400,50 +421,50 @@ test("subsidy snapshot approval and association rating publication", async ({
     await returnToBusinessList(op, "星级");
     await navigateWorkspace(op, /^(评价结果与公示|公示查询查看)$/);
     await expect(op.getByTestId(`publication-${rating.id}`)).toBeVisible();
-    await returnToBusinessList(assoc, "星级");
-    await assoc.getByRole("button", { name: "刷新评价", exact: true }).click();
-    const appealRow = assoc.getByRole("row", { includeHidden: true }).filter({
-      has: assoc.getByRole("cell", {
+    await returnToBusinessList(reg, "星级");
+    await reg.getByRole("button", { name: "刷新评价", exact: true }).click();
+    const appealRow = reg.getByRole("row", { includeHidden: true }).filter({
+      has: reg.getByRole("cell", {
         name: `RATE-${appeal.id}`,
         exact: true,
         includeHidden: true,
       }),
     });
     await appealRow.getByRole("button", { name: "详情" }).click();
-    await assoc.getByLabel("复核-service").fill("100");
-    await assoc.getByLabel("复核-safety").fill("100");
-    await assoc.getByRole("button", { name: "汇总评分", exact: true }).click();
-    await assoc.getByLabel("评审意见").fill("申诉补充证据已核实");
-    await assoc.getByRole("button", { name: "保存人工复核" }).click();
+    await reg.getByLabel("复核-service").fill("100");
+    await reg.getByLabel("复核-safety").fill("100");
+    await reg.getByRole("button", { name: "汇总评分", exact: true }).click();
+    await reg.getByLabel("评审意见").fill("申诉补充证据已核实");
+    await reg.getByRole("button", { name: "保存人工复核" }).click();
     await expect(appealRow).toContainText("已复核待公示");
-    await assoc.getByRole("button", { name: "汇总评分", exact: true }).click();
-    await assoc.getByLabel("公示有效期至").fill("2027-12-31");
-    await assoc.getByLabel("评审意见").fill("申诉复核结果公示，替代原结果");
-    await assoc.getByRole("button", { name: "发布星级结果" }).click();
+    await reg.getByRole("button", { name: "汇总评分", exact: true }).click();
+    await reg.getByLabel("公示有效期至").fill("2027-12-31");
+    await reg.getByLabel("评审意见").fill("申诉复核结果公示，替代原结果");
+    await reg.getByRole("button", { name: "发布星级结果" }).click();
     await expect(ratingRow).toContainText("已替代");
-    const appealCard = assoc.getByTestId(`publication-${appeal.id}`);
+    const appealCard = reg.getByTestId(`publication-${appeal.id}`);
     await expect(appealCard).toContainText("演示评定 5 星");
     await expect(originalCard).toHaveCount(0);
     expect(
       await (
-        await assoc.request.get(
+        await reg.request.get(
           `/api/v1/ratings/applications/${rating.id}/report`,
         )
       ).text(),
     ).toBe(originalReport);
-    await assoc.getByRole("button", { name: "摘牌办理", exact: true }).click();
-    await assoc.getByLabel("评审意见").fill("演示摘牌，不再显示有效星级标识");
-    await assoc.getByRole("button", { name: "摘牌并留存记录" }).click();
+    await reg.getByRole("button", { name: "摘牌办理", exact: true }).click();
+    await reg.getByLabel("评审意见").fill("演示摘牌，不再显示有效星级标识");
+    await reg.getByRole("button", { name: "摘牌并留存记录" }).click();
     await expect(appealCard).toContainText("已摘牌");
     await expect(appealCard).toContainText("当前有效星级 0");
     await expect(appealCard).not.toContainText("演示评定 5 星");
-    await returnToBusinessList(assoc, "星级");
-    await navigateWorkspace(assoc, /^(评价结果与公示|公示查询查看)$/);
-    await assoc.getByLabel("公示结果状态").selectOption("delisted");
-    await assoc.getByLabel("公示场站企业").fill(fixture.name);
-    await assoc.getByRole("button", { name: "查询公示", exact: true }).click();
+    await returnToBusinessList(reg, "星级");
+    await navigateWorkspace(reg, "公示查询服务");
+    await reg.getByLabel("公示结果状态").selectOption("delisted");
+    await reg.getByLabel("公示场站企业").fill(fixture.name);
+    await reg.getByRole("button", { name: "查询公示", exact: true }).click();
     await expect(appealCard).toBeVisible();
-    await assoc.screenshot({
+    await reg.screenshot({
       path: "test-results/rating-appeal-delisted.png",
       fullPage: true,
     });

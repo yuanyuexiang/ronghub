@@ -1,4 +1,4 @@
-"""Global association standard management with immutable final versions."""
+"""Global regulator standard management with immutable final versions."""
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -12,8 +12,8 @@ def manager(db, user):
     require(db, user, "ratings.read")
     require(db, user, "ratings.standards")
     require_global(user)
-    if user.role != "association":
-        raise HTTPException(403, "仅全域协会标准管理人员可办理")
+    if user.role != "regulator":
+        raise HTTPException(403, "仅全域监管标准管理人员可办理")
 
 
 def create_standard(db, user, body):

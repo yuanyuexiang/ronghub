@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.main import passwords
-from app.menu_grants_v1 import expand_menu_grants
+from app.menu_grants import expand_menu_grants
 from app.models import Operator, RoleProfile, Station, User
 
 ROLE_PRESETS = [
@@ -29,7 +29,7 @@ ROLE_PRESETS = [
         ],
     ),
     (
-        "协会评审员",
+        "协会评价监督员",
         "association",
         ["stations.read", "ratings.read"],
     ),

@@ -55,7 +55,7 @@ def test_detail_uses_real_latest_submission_and_current_public_names(
     path = f"/api/v1/ratings/applications/{aid}"
     owner = login(accounts[0][0], accounts[1])
     colleague = login(submitter[1], accounts[1])
-    reviewer = login(report_staff[0][1], report_staff[1])
+    reviewer = login(report_staff[0][0], report_staff[1])
     other = login(accounts[0][1], accounts[1])
     assert other.get(path).status_code == 404
     assert owner.get(path).json()["last_submission"] is None
@@ -103,7 +103,7 @@ def test_detail_uses_real_latest_submission_and_current_public_names(
         "current_account_username": submitter[1],
         "submitted_at": stamp.isoformat(),
     }
-    for client in [owner, reviewer, login(report_staff[0][0], report_staff[1])]:
+    for client in [owner, reviewer, login(report_staff[0][1], report_staff[1])]:
         response = client.get(path)
         assert response.status_code == 200, response.text
         detail = response.json()
@@ -115,7 +115,7 @@ def test_detail_uses_real_latest_submission_and_current_public_names(
     queue = owner.get("/api/v1/ratings/applications", params={"record_id": aid}).json()
     assert queue["items"][0]["last_submitted_at"] == receipt["submitted_at"]
     with SessionLocal.begin() as db:
-        staff = db.scalar(select(User).where(User.username == report_staff[0][1]))
+        staff = db.scalar(select(User).where(User.username == report_staff[0][0]))
         staff.allowed_districts = []
     assert reviewer.get(path).status_code == 404
 

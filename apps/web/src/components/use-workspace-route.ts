@@ -45,7 +45,11 @@ export function useWorkspaceRoute({
         : undefined;
       const requestedModule = params.get("module") ?? publicationModule ?? defaultModule;
       const legacyInterfaceReview = requestedModule === "接口接入审核";
-      const requested = legacyInterfaceReview ? "数据同步" : requestedModule;
+      // Resolve bookmarks saved before the rating workspaces changed roles.
+      const ratingModule = ["星级评价", "星级查看"].includes(requestedModule)
+        ? allowed.current.find((module) => module === "星级评价" || module === "星级查看")
+        : undefined;
+      const requested = legacyInterfaceReview ? "数据同步" : (ratingModule ?? requestedModule);
       const target = allowed.current.includes(requested)
         ? requested
         : defaultModule;

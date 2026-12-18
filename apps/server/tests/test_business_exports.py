@@ -112,7 +112,7 @@ def test_rating_export_uses_real_transition_not_parent_or_current_value(
     uid, sid, standard_id = rating_fixture
     with SessionLocal.begin() as db:
         owner = db.get(User, uid)
-        reviewer = db.scalar(select(User).where(User.username == staff[0][1]))
+        reviewer = db.scalar(select(User).where(User.username == staff[0][0]))
         a = rating.create(db, owner, sid, standard_id, {"service": "80"}, "")
         aid = a.id
         rating.act(db, owner, aid, "submit", 1, "", {})
@@ -180,7 +180,7 @@ def test_rating_export_uses_real_transition_not_parent_or_current_value(
     assert rows(other.get(path + "/process/export", params={"record_id": aid})) == []
     assert client.get(path + "/export", params={"kind": "invalid"}).status_code == 422
     assert "ratings.export" not in normalize_grants(
-        "association", ["ratings.read", "ratings.write"]
+        "regulator", ["ratings.read", "ratings.write"]
     )
     with SessionLocal.begin() as db:
         user = db.scalar(select(User).where(User.username == staff[0][1]))

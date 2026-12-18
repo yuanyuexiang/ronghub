@@ -32,6 +32,8 @@ Apply migration `0073` before starting the updated API and worker. It preserves 
 
 Back up the database before migration `0074` and review any roles intended to be read-only. The upgrade adds the actions for each assigned menu to **all existing profiles**, including review, disbursement and internal publication where applicable. It preserves role names, assignments and district limits. It does not grant `content.public`. Affected profiles get a new version and their users must sign in again. Deploy the API and web together. To roll back, restore the pre-upgrade backup and the previous application release.
 
+Back up before migration `0075` and deploy the API and web together. Rating standards, review, rejection, publication and delisting move to regulators. The migration removes these grants from association profiles. It preserves explicit limits on regulator roles, district scopes, prior decisions and recorded actors. Regulator and association accounts with rating access must sign in again. Rollback requires the previous release and database backup. The existing demo-mode restriction on evaluation writes still applies.
+
 Files: `~/ronghub`; private settings: `deploy/.env.cloud` (mode 600). Initial deployment generates separate owner/application database credentials and demo passwords, applies migrations and seeds an empty database once. The three accounts are `regulator`, `association`, `operator_a` (also `operator_b` for isolation demonstrations). Obtain the password privately from the server configuration; do not publish it in Actions logs or commit it.
 
 ```sh

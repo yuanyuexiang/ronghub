@@ -81,7 +81,8 @@ def effective(a, today=None, station_status=None):
     return {
         "result_state": state,
         "effective_stars": stars,
-        "show_association_mark": state == "valid" and bool(stars),
+        # Keep the legacy response key. A valid rating does not imply association certification.
+        "show_association_mark": False,
     }
 
 

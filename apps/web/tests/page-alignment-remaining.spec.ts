@@ -1,6 +1,6 @@
 import { test, expect, navigateWorkspace, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
-import baseline from "./fixtures/canvas-navigation.json";
+import { ratingNavigation } from "./fixtures/current-navigation";
 const password = JSON.parse(
   readFileSync("../server/.demo-credentials.json", "utf8"),
 ).password;
@@ -258,10 +258,10 @@ test("publication filters, construction exports and alert configuration preserve
     page.getByRole("heading", { name: "告警配置", level: 1, exact: true }),
   ).toBeVisible();
 });
-test("association indicators and collaboration expose classified standards and application queue", async ({
+test("regulator indicators and collaboration expose classified standards and application queue", async ({
   page,
 }) => {
-  await login(page, "association");
+  await login(page, "regulator");
   await navigateWorkspace(page, "评价标准管理");
   await expect(
     page.getByRole("region", { name: "分类评价指标", exact: true }),
@@ -307,7 +307,7 @@ test("association indicators and collaboration expose classified standards and a
     area.getByRole("button", { name: "查询协同申报记录", exact: true }),
   ).toBeEnabled();
   await page.screenshot({
-    path: "../../.backups/remaining-association-collaboration.png",
+    path: "../../.backups/remaining-regulator-collaboration.png",
   });
   await navigateWorkspace(page, "公示查询服务");
   const stationType = page.getByLabel("公示场站种类", { exact: true });
@@ -436,7 +436,7 @@ test("all 58 canvas menu leaves render settled business content and use the shar
     try {
       await login(page, role === "operator" ? "operator_a" : role);
       let i = 0;
-      for (const name of leaves(baseline[role])) {
+      for (const name of leaves(ratingNavigation(role))) {
         await navigateWorkspace(page, name);
         await expect
           .poll(

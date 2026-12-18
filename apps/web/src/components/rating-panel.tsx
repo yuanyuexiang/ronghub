@@ -195,7 +195,7 @@ export function RatingPanel({
   const [builderFocus, setBuilderFocus] = useState<
     RatingStandardFocus | undefined
   >();
-  const canConfigure = canStandards && globalScope && role === "association";
+  const canConfigure = canStandards && globalScope && role === "regulator";
   const [nextStandardVersion, setNextStandardVersion] = useState<number>();
   const [catalogueState, setCatalogueState] = useState<"loading" | "ready" | "error">("loading");
   function openStandardEditor(seed?: Standard, focus?: RatingStandardFocus) {
@@ -741,11 +741,11 @@ export function RatingPanel({
           items={[
             [
               "applications",
-              role === "association" ? "企业申报管理" : "企业申报查看",
+              role === "regulator" ? "企业申报管理" : "企业申报查看",
             ],
             [
               "standards",
-              role === "association" ? "评价标准管理" : "评价标准查看",
+              role === "regulator" ? "评价标准管理" : "评价标准查看",
             ],
             ["publications", "评价结果与公示"],
             ["process", "评审过程管理"],
@@ -908,7 +908,7 @@ export function RatingPanel({
                     <p className="inline-note" role="status">正在准备申报…</p>
                   )}
                   {catalogueState === "ready" && !intakeStandard && (
-                    <p className="inline-note error" role="alert">暂无可用的评价标准，请联系协会。</p>
+                    <p className="inline-note error" role="alert">暂无可用的评价标准，请联系监管人员。</p>
                   )}
                 </fieldset>
               </form>
@@ -933,19 +933,19 @@ export function RatingPanel({
         )}
         {view === "process" && role !== "operator" && (
           <RatingProcess
-            title={role === "association" ? "评审过程管理" : "评审过程查看"}
+            title={role === "regulator" ? "评审过程管理" : "评审过程查看"}
             onOpen={open}
             busy={busy || materialBusy}
           />
         )}
-        {view === "collaboration" && role === "association" && (
+        {view === "collaboration" && role === "regulator" && (
           <RatingCollaboration onOpen={open} busy={busy || materialBusy} />
         )}
       </div>
       {canDataSupport && !detail && view === "data" && (
         <div className="record-pane">
           <RatingDataSupport
-            title={role === "association" ? "数据支撑评价" : "数据支撑查看"}
+            title={role === "regulator" ? "数据支撑评价" : "数据支撑查看"}
             initialStation={dataEntry ?? undefined}
             onOpenStation={onOpenStation}
             returnLabel={dataEntry?.reopenId ? "返回申报详情" : "返回申报列表"}
@@ -974,7 +974,7 @@ export function RatingPanel({
             suggestStation={canStations}
             submittedLabel={role === "operator" ? "提交时间" : "申报时间"}
             statusLabel={role === "operator" ? "申请状态" : "评星状态"}
-            moreLabel={role === "association" ? "更多筛选" : undefined}
+            moreLabel={role === "regulator" ? "更多筛选" : undefined}
             busy={busy || materialBusy}
             onSearch={() => setDetail(null)}
           />
@@ -1021,9 +1021,9 @@ export function RatingPanel({
           </BusinessExports>
           <div
             className="table-wrap"
-            tabIndex={role === "association" ? 0 : undefined}
-            role={role === "association" ? "region" : undefined}
-            aria-label={role === "association" ? "企业申报列表" : undefined}
+            tabIndex={role === "regulator" ? 0 : undefined}
+            role={role === "regulator" ? "region" : undefined}
+            aria-label={role === "regulator" ? "企业申报列表" : undefined}
           >
             <table
               className={
@@ -1053,7 +1053,7 @@ export function RatingPanel({
                           "运营商",
                           "申报时间",
                           "评星状态",
-                          ...(role === "association" ? ["类型"] : []),
+                          ...(role === "regulator" ? ["类型"] : []),
                           "当前星级",
                           "星级有效期至",
                         ]),
@@ -1094,7 +1094,7 @@ export function RatingPanel({
                           <small className="muted"> · {a.calculation.total}分</small>
                         )}
                       </td>
-                      {role === "association" && <td className="nowrap">{kinds[a.kind]}</td>}
+                      {role === "regulator" && <td className="nowrap">{kinds[a.kind]}</td>}
                       <td className="nowrap">
                         {a.current_station_result?.effective_stars ? (
                           <Stars value={a.current_station_result.effective_stars} />
@@ -1110,7 +1110,7 @@ export function RatingPanel({
                           <RowLink disabled={busy || materialBusy} onClick={() => open(a.id)}>
                             详情
                           </RowLink>
-                          {role === "association" && (
+                          {role === "regulator" && canPublish && (
                             <RowLink
                               disabled={busy || materialBusy || a.status !== "reviewed"}
                               title={a.status === "reviewed" ? undefined : "复核完成后可公示"}
@@ -1119,7 +1119,7 @@ export function RatingPanel({
                               公示
                             </RowLink>
                           )}
-                          {role !== "association" && canDataSupport && (
+                          {role !== "regulator" && canDataSupport && (
                             <RowLink
                               disabled={busy || materialBusy}
                               onClick={() => {
@@ -1191,7 +1191,7 @@ export function RatingPanel({
             busy={busy || materialBusy}
           />
         </div>
-        {detail && role === "association" && (
+        {detail && role === "regulator" && (
           <RatingDeclaration
             key={detail.id}
             detail={detail}
@@ -1567,7 +1567,7 @@ export function RatingPanel({
             </div>
           </div>
         )}
-        {detail && role === "regulator" && (
+        {detail && role === "association" && (
           <div
             className="record-detail business-record-detail rating-evidence-record"
             aria-label="星级申报详情"

@@ -113,10 +113,10 @@ try {
     if(identity.permissions.includes('applications.write')) throw new Error('Legacy application wildcard still active');
     if(identity.permissions.includes('ratings.write')) throw new Error('Legacy rating wildcard still active');
     const operatorRatings=['create','edit','materials','submit','withdraw'];
-    const associationRatings=['review','publish','delist','standards'];
-    const requiredRatings=username==='regulator' ? [...operatorRatings,...associationRatings] : username==='operator_a' ? operatorRatings : associationRatings;
+    const regulatorRatings=['review','publish','delist','standards'];
+    const requiredRatings=username==='regulator' ? [...operatorRatings,...regulatorRatings] : username==='operator_a' ? operatorRatings : [];
     for(const action of requiredRatings) if(!identity.permissions.includes('ratings.'+action)) throw new Error('Missing explicit rating action grant');
-    const forbiddenRatings=username==='operator_a' ? associationRatings : username==='association' ? operatorRatings : [];
+    const forbiddenRatings=username==='operator_a' ? regulatorRatings : username==='association' ? [...operatorRatings,...regulatorRatings] : [];
     for(const action of forbiddenRatings) if(identity.permissions.includes('ratings.'+action)) throw new Error('Rating role ceiling widened');
     if(identity.permissions.includes('inspections.write')) throw new Error('Legacy inspection wildcard still active');
     const requiredInspections=username==='regulator' ? ['assign','materials','reply','return','close'] : username==='operator_a' ? ['materials','reply'] : [];
@@ -346,7 +346,7 @@ try {
       await navigateWorkspace(page, username==='regulator'?'场站运营商管理':'企业资料');
       await expect(page.getByRole('link',{name:'导出企业CSV',exact:true})).toBeVisible();
     }
-    const ratingMenu = username === 'regulator' ? '企业申报查看' : username === 'association' ? '星级评价' : '星级申报';
+    const ratingMenu = username === 'regulator' ? '企业申报管理' : username === 'association' ? '企业申报查看' : '星级申报';
     await navigateWorkspace(page, ratingMenu);
     await expect(page.getByRole('button',{name:'查询星级记录',exact:true})).toBeEnabled();
     await page.getByLabel('星级检索名称').fill('production-smoke-no-matching-fixture');
@@ -373,13 +373,13 @@ try {
     const standardsPage=await standardsResponse.json();
     const legacyStandard=standardsPage.items.find(standard=>standard.code==='DEMO-RATING' && standard.version===1);
     if(!legacyStandard || legacyStandard.activation_state!=='legacy_unknown' || legacyStandard.effective_on!==null || legacyStandard.rules.indicator_status_version!=null || legacyStandard.rules.indicators.some(indicator=>indicator.enabled!=null)) throw new Error('Legacy indicator dates were invented');
-    await navigateWorkspace(page, username==='association'?'评价标准管理':'评价标准查看');
+    await navigateWorkspace(page, username==='regulator'?'评价标准管理':'评价标准查看');
     await page.getByText(`查看指标配置 ${legacyStandard.name} V1`,{exact:true}).click();
     await expect(page.getByText(/整版生效：历史日期未留存/).filter({visible:true}).first()).toBeVisible();
     const standardDrafts=await page.request.get(env.PUBLIC_ORIGIN+'/api/v1/ratings/standard-drafts');
     const archivedStandards=await page.request.get(env.PUBLIC_ORIGIN+'/api/v1/ratings/standards?include_archived=TRUE');
-    if(standardDrafts.status()!==(username==='association'?200:403) || archivedStandards.status()!==(username==='association'?200:403)) throw new Error('Standard draft manager role ceiling failed');
-    if(username==='association') {
+    if(standardDrafts.status()!==(username==='regulator'?200:403) || archivedStandards.status()!==(username==='regulator'?200:403)) throw new Error('Standard draft manager role ceiling failed');
+    if(username==='regulator') {
       const drafts=await standardDrafts.json();
       if(drafts.page_size!==20 || !Array.isArray(drafts.items)) throw new Error('Standard draft paging contract failed');
       await page.getByRole('button',{name:'配置新标准版本',exact:true}).click();

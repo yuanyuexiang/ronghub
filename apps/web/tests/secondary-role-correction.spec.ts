@@ -72,7 +72,7 @@ test("association landing uses the prototype station query and mobile header sta
     path: "../../.backups/secondary-association-390.png",
   });
 });
-test("association process shows real frozen actions and results manage station publications", async ({
+test("regulator process shows real frozen actions and results manage station publications", async ({
   browser,
 }) => {
   const fixture = createStation(true);
@@ -81,11 +81,11 @@ test("association process shows real frozen actions and results manage station p
     browser.newContext(),
   ]);
   try {
-    const [op, assoc] = await Promise.all(contexts.map((c) => c.newPage()));
+    const [op, reg] = await Promise.all(contexts.map((c) => c.newPage()));
     await login(op, "operator_a");
-    await login(assoc, "association");
+    await login(reg, "regulator");
     const opIdentity = await (await op.request.get("/api/v1/auth/me")).json(),
-      identity = await (await assoc.request.get("/api/v1/auth/me")).json();
+      identity = await (await reg.request.get("/api/v1/auth/me")).json();
     const standards = await (
       await op.request.get("/api/v1/ratings/standards")
     ).json();
@@ -106,8 +106,8 @@ test("association process shows real frozen actions and results manage station p
     let record = await created.json();
     for (const [page, csrf, action] of [
       [op, opIdentity.csrf_token, "submit"],
-      [assoc, identity.csrf_token, "review"],
-      [assoc, identity.csrf_token, "publish"],
+      [reg, identity.csrf_token, "review"],
+      [reg, identity.csrf_token, "publish"],
     ] as const) {
       const response = await page.request.post(
         `/api/v1/ratings/applications/${record.id}/actions`,
@@ -127,112 +127,112 @@ test("association process shows real frozen actions and results manage station p
       expect(response.status()).toBe(200);
       record = await response.json();
     }
-    await navigateWorkspace(assoc, "企业申报管理");
-    await assoc.getByLabel("星级检索名称", { exact: true }).fill(fixture.name);
-    await assoc
+    await navigateWorkspace(reg, "企业申报管理");
+    await reg.getByLabel("星级检索名称", { exact: true }).fill(fixture.name);
+    await reg
       .getByRole("button", { name: "查询星级记录", exact: true })
       .click();
-    const submittedRow = assoc.getByRole("row").filter({
-      has: assoc.getByRole("cell", { name: `RATE-${record.id}`, exact: true }),
+    const submittedRow = reg.getByRole("row").filter({
+      has: reg.getByRole("cell", { name: `RATE-${record.id}`, exact: true }),
     });
     await expect(submittedRow).toContainText("2027-12-31");
     await expect(
-      assoc.getByRole("columnheader", {
+      reg.getByRole("columnheader", {
         name: "当前星级",
         exact: true,
       }),
     ).toBeVisible();
     // The prototype puts the station data entry on the declaration detail page.
     await submittedRow.getByRole("button", { name: "详情", exact: true }).click();
-    await assoc
+    await reg
       .getByRole("button", { name: "场站运营数据", exact: true })
       .click();
-    await expect(assoc.getByLabel("评价数据场站", { exact: true })).toHaveValue(
+    await expect(reg.getByLabel("评价数据场站", { exact: true })).toHaveValue(
       fixture.name,
     );
     await expect(
-      assoc.getByRole("region", { name: "评价支撑场站概况" }),
+      reg.getByRole("region", { name: "评价支撑场站概况" }),
     ).toContainText(fixture.name);
-    await assoc
+    await reg
       .getByRole("button", { name: "返回申报详情", exact: true })
       .click();
     await expect(
-      assoc.getByRole("heading", {
+      reg.getByRole("heading", {
         name: `RATE-${record.id} · 申报明细`,
         exact: true,
       }),
     ).toBeVisible();
-    await assoc
+    await reg
       .getByRole("button", { name: "关闭评价详情", exact: true })
       .click();
-    await expect(assoc.getByLabel("星级检索名称", { exact: true })).toHaveValue(
+    await expect(reg.getByLabel("星级检索名称", { exact: true })).toHaveValue(
       fixture.name,
     );
     await expect(submittedRow).toBeVisible();
-    await navigateWorkspace(assoc, "评审过程管理");
-    const ratingStation = assoc.getByLabel("评审过程场站企业", { exact: true });
+    await navigateWorkspace(reg, "评审过程管理");
+    const ratingStation = reg.getByLabel("评审过程场站企业", { exact: true });
     await ratingStation.fill(fixture.name);
-    const stationSuggestions = assoc.getByRole("listbox", { name: "匹配场站" });
+    const stationSuggestions = reg.getByRole("listbox", { name: "匹配场站" });
     await expect(stationSuggestions.getByRole("option").filter({ hasText: fixture.name })).toBeVisible();
     await ratingStation.press("ArrowDown");
     await ratingStation.press("Enter");
     await expect(stationSuggestions).toBeHidden();
-    await assoc
+    await reg
       .getByLabel("评审过程动作", { exact: true })
       .selectOption("review");
     await expect(
-      assoc.getByRole("button", { name: "查询评审过程", exact: true }),
+      reg.getByRole("button", { name: "查询评审过程", exact: true }),
     ).toBeEnabled();
-    await assoc
+    await reg
       .getByRole("button", { name: "查询评审过程", exact: true })
       .click();
-    const region = assoc.getByRole("region", {
+    const region = reg.getByRole("region", {
       name: "评审过程记录",
       exact: true,
     });
     await expect(
       region.getByRole("row").filter({
-        has: assoc.getByTitle(`查看评定档案 RATE-${record.id}`, { exact: true }),
+        has: reg.getByTitle(`查看评定档案 RATE-${record.id}`, { exact: true }),
       }),
     ).toHaveCount(1);
-    await expect(region).toContainText("association");
-    const response = assoc.waitForResponse(
+    await expect(region).toContainText("regulator");
+    const response = reg.waitForResponse(
       (r) => new URL(r.url()).pathname === "/api/v1/ratings/process/export",
     );
-    const file = assoc.waitForEvent("download");
-    await assoc
+    const file = reg.waitForEvent("download");
+    await reg
       .getByRole("button", { name: "导出评审过程", exact: true })
       .click();
     const exported = await response;
     expect(exported.status()).toBe(200);
     expect(new URL(exported.url()).searchParams.get("station_id")).toBe(String(fixture.station_id));
     expect((await file).suggestedFilename()).toBe("ronghub-rating-process.csv");
-    await assoc.screenshot({
-      path: "../../.backups/secondary-association-process.png",
+    await reg.screenshot({
+      path: "../../.backups/secondary-regulator-process.png",
     });
-    await navigateWorkspace(assoc, "评价结果管理");
+    await navigateWorkspace(reg, "评价结果管理");
     // Prototype zZmT4yuTb: pick the station, then manage its result from the card.
-    await pickStation(assoc, "评价结果场站", fixture);
-    await assoc
+    await pickStation(reg, "评价结果场站", fixture);
+    await reg
       .getByRole("button", { name: "查询场站结果", exact: true })
       .click();
-    const card = assoc.getByRole("article", {
+    const card = reg.getByRole("article", {
       name: "场站概况与评价结果",
       exact: true,
     });
     await expect(card).toContainText(fixture.name);
     await expect(
-      assoc.getByLabel("星级筛选状态", { exact: true }),
+      reg.getByLabel("星级筛选状态", { exact: true }),
     ).toBeHidden();
     await card
       .getByRole("button", { name: "查看评定档案", exact: true })
       .click();
-    await assoc
+    await reg
       .getByLabel("星级申报详情")
       .getByRole("button", { name: "摘牌办理", exact: true })
       .click();
     await expect(
-      assoc.getByRole("button", { name: "摘牌并留存记录", exact: true }),
+      reg.getByRole("button", { name: "摘牌并留存记录", exact: true }),
     ).toBeVisible();
   } finally {
     await Promise.all(contexts.map((c) => c.close()));

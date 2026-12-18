@@ -279,7 +279,7 @@ test("regulator refresh reaches mounted view readers without applying search dra
     ["订单汇总", "/api/v1/orders/summary"],
     ["源报故障事件明细", "/api/v1/statistics/faults"],
     ["账号安全", "/api/v1/auth/phone"],
-    ["企业申报查看", "/api/v1/ratings/applications"],
+    ["企业申报管理", "/api/v1/ratings/applications"],
     ["补贴申请记录", "/api/v1/subsidy/claims"],
     ["可视化一张图", "/api/v1/map"],
   ]) {

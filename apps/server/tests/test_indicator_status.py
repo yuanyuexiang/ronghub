@@ -108,7 +108,7 @@ def test_unknown_status_marker_is_not_legacy_fallback():
 
 
 def test_preview_is_role_scoped_decimal_and_does_not_write(configuration):
-    owner, assoc, _sid, _create, _eid = configuration
+    owner, reg, _sid, _create, _eid = configuration
     value = body()
     with SessionLocal() as db:
         before = (
@@ -119,7 +119,7 @@ def test_preview_is_role_scoped_decimal_and_does_not_write(configuration):
                 .where(Audit.action == "ratings.standard_create")
             ),
         )
-    response = assoc.post("/api/v1/ratings/standards/preview", headers=headers(assoc), json=value)
+    response = reg.post("/api/v1/ratings/standards/preview", headers=headers(reg), json=value)
     assert response.status_code == 200, response.text
     plan = response.json()
     assert plan["excluded"] == ["off"] and {
@@ -145,7 +145,7 @@ def test_preview_is_role_scoped_decimal_and_does_not_write(configuration):
 
 
 def test_future_disabled_does_not_delay_enabled_version_or_collect_a_score(configuration):
-    owner, _assoc, sid, create, _eid = configuration
+    owner, _reg, sid, create, _eid = configuration
     value = body()
     value["indicators"][2]["effective_from"] = (local_day() + timedelta(days=30)).isoformat()
     standard = create(value)
@@ -168,7 +168,7 @@ def test_future_disabled_does_not_delay_enabled_version_or_collect_a_score(confi
 
 
 def test_new_version_changes_only_its_plan_and_older_application_keeps_original(configuration):
-    owner, _assoc, sid, create, _eid = configuration
+    owner, _reg, sid, create, _eid = configuration
     value = body()
     first = create(value).json()
     response = owner.post(
@@ -197,7 +197,7 @@ def test_new_version_changes_only_its_plan_and_older_application_keeps_original(
 
 
 def test_legacy_status_and_old_drafts_remain_unknown(configuration):
-    owner, assoc, _sid, create, _eid = configuration
+    owner, reg, _sid, create, _eid = configuration
     value = standard_body()
     standard = create(value).json()
     with SessionLocal.begin() as db:
@@ -221,18 +221,18 @@ def test_legacy_status_and_old_drafts_remain_unknown(configuration):
         item.pop("enabled")
     for item in data["thresholds"]:
         item["stars"] = str(item["stars"])
-    draft = assoc.post(
-        "/api/v1/ratings/standard-drafts", headers=headers(assoc), json={"data": data}
+    draft = reg.post(
+        "/api/v1/ratings/standard-drafts", headers=headers(reg), json={"data": data}
     ).json()
     try:
         assert draft["data"]["indicators"][0]["enabled"] is None
-        result = assoc.post(
+        result = reg.post(
             f"/api/v1/ratings/standard-drafts/{draft['id']}/finalize",
-            headers=headers(assoc),
+            headers=headers(reg),
             json={"version": 1},
         )
         assert result.status_code == 422
-        assert assoc.get(f"/api/v1/ratings/standard-drafts/{draft['id']}").json()["version"] == 1
+        assert reg.get(f"/api/v1/ratings/standard-drafts/{draft['id']}").json()["version"] == 1
     finally:
         from sqlalchemy import delete
 

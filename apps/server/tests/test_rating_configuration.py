@@ -55,7 +55,7 @@ def standard_body(indicators=None):
 @pytest.fixture
 def configuration(accounts, staff):
     owner = login(accounts[0][0], accounts[1])
-    association = login(staff[0][1], staff[1])
+    regulator = login(staff[0][0], staff[1])
     sid = accounts[2][0]
     with SessionLocal.begin() as db:
         db.get(Station, sid).status = "operating"
@@ -73,16 +73,16 @@ def configuration(accounts, staff):
     standard_ids = []
 
     def create(body):
-        response = association.post(
-            "/api/v1/ratings/standards", headers=headers(association), json=body
+        response = regulator.post(
+            "/api/v1/ratings/standards", headers=headers(regulator), json=body
         )
         if response.status_code == 201:
             standard_ids.append(response.json()["id"])
         return response
 
-    yield owner, association, sid, create, eid
+    yield owner, regulator, sid, create, eid
     owner.close()
-    association.close()
+    regulator.close()
     with SessionLocal.begin() as db:
         aids = select(RatingApplication.id).where(RatingApplication.standard_id.in_(standard_ids))
         db.execute(delete(RatingAction).where(RatingAction.application_id.in_(aids)))
@@ -159,7 +159,7 @@ def test_invalid_indicator_configuration_is_rejected(changes):
 
 
 def test_platform_capture_is_actual_inventory_frozen_not_declarations(configuration):
-    owner, association, sid, create, eid = configuration
+    owner, regulator, sid, create, eid = configuration
     payload = standard_body(
         [
             indicator(
@@ -205,9 +205,9 @@ def test_platform_capture_is_actual_inventory_frozen_not_declarations(configurat
     )
     assert submitted.status_code == 200, submitted.text
     assert (
-        association.post(
+        regulator.post(
             path + "/actions",
-            headers=headers(association),
+            headers=headers(regulator),
             json={
                 "action": "review",
                 "version": 2,
@@ -217,16 +217,16 @@ def test_platform_capture_is_actual_inventory_frozen_not_declarations(configurat
         ).status_code
         == 422
     )
-    reviewed = association.post(
+    reviewed = regulator.post(
         path + "/actions",
-        headers=headers(association),
+        headers=headers(regulator),
         json={"action": "review", "version": 2, "comment": "核对冻结观测", "scores": {}},
     )
     assert reviewed.status_code == 200 and reviewed.json()["calculation"]["total"] == "90.00"
 
 
 def test_future_indicator_blocks_whole_version_and_legacy_stays_unknown(configuration):
-    owner, _association, sid, create, _eid = configuration
+    owner, _regulator, sid, create, _eid = configuration
     future = (local_day() + timedelta(days=1)).isoformat()
     response = create(standard_body([indicator(effective_from=future)]))
     assert response.status_code == 201 and response.json()["activation_state"] == "scheduled"
@@ -245,7 +245,7 @@ def test_future_indicator_blocks_whole_version_and_legacy_stays_unknown(configur
 
 
 def test_manual_raw_score_maps_then_weights_and_missing_is_not_zero(configuration):
-    owner, _association, sid, create, _eid = configuration
+    owner, _regulator, sid, create, _eid = configuration
     standard = create(standard_body()).json()
     response = apply(owner, sid, standard["id"], {})
     assert response.status_code == 201
@@ -275,7 +275,7 @@ def test_manual_raw_score_maps_then_weights_and_missing_is_not_zero(configuratio
 
 
 def test_standard_projection_failure_rolls_back_before_commit(configuration, monkeypatch):
-    _owner, _association, _sid, create, _eid = configuration
+    _owner, _regulator, _sid, create, _eid = configuration
     from app.routers import rating as route
 
     payload = standard_body()

@@ -140,27 +140,18 @@ test("workbench shows scoped stock and independent periods while refresh keeps a
         reg.getByRole("heading", { name: "运营总览", level: 1 }),
       ).toBeVisible();
     }
+    await reg.getByRole("button", { name: /^待公示 / }).click();
+    await expect(reg.getByLabel("星级筛选状态", { exact: true })).toHaveValue("reviewed");
+    await reg.getByRole("button", { name: "返回评价结果管理", exact: true }).click();
+    await expect(reg.getByRole("heading", { name: "评价结果管理", level: 1 })).toBeVisible();
     await login(association, "association");
     await navigateWorkspace(association, "运营总览");
-    await association
-      .getByRole("button", { name: "待评审", exact: true })
-      .click();
-    await expect(
-      association.getByLabel("星级筛选状态", { exact: true }),
-    ).toHaveValue("submitted");
+    const monitor = association.getByRole("region", { name: "星级评价监督" });
+    await expect(monitor).toBeVisible();
+    await expect(monitor.getByRole("button", { name: /待评审|待公示/ })).toHaveCount(0);
+    await monitor.getByRole("button", { name: "企业申报查看", exact: true }).click();
+    await expect(association.getByRole("heading", { name: "企业申报查看", level: 1 })).toBeVisible();
     await association.goBack();
-    await association
-      .getByRole("button", { name: "待公示", exact: true })
-      .click();
-    await expect(
-      association.getByLabel("星级筛选状态", { exact: true }),
-    ).toHaveValue("reviewed");
-    await association
-      .getByRole("button", { name: "返回评价结果管理", exact: true })
-      .click();
-    await expect(
-      association.getByRole("heading", { name: "评价结果管理", level: 1 }),
-    ).toBeVisible();
     await expect(
       association.getByLabel("运营周期总览", { exact: true }),
     ).toHaveCount(0);
