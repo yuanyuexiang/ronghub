@@ -1,6 +1,6 @@
 import json
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -13,6 +13,7 @@ from test_customer_charging import configuration, response, station
 
 from app.charging_pull_logs import purge_expired_pulls
 from app.config import settings
+from app.customer_charging import BEIJING
 from app.db import SessionLocal
 from app.main import app
 from app.models import (
@@ -45,10 +46,10 @@ def connected(accounts, monkeypatch, business_login):
     with TestClient(app) as owner, TestClient(app) as other:
         login = business_login(owner, names[0], password)
         business_login(other, names[1], password)
+        owner.headers["x-csrf-token"] = login.json()["csrf_token"]
         start = owner.post(
             "/api/v1/sync/tasks/me",
             json={"request_key": secrets.token_hex(10)},
-            headers={"x-csrf-token": login.json()["csrf_token"]},
         )
         assert start.status_code == 202, start.text
         task_id = start.json()["id"]
@@ -232,8 +233,109 @@ def test_retry_history_and_menu_permissions(connected, accounts, monkeypatch):
         with SessionLocal.begin() as db:
             db.get(User, user.id).allowed_districts = ["鼓楼区"]
         assert owner.get(BASE).status_code == 403
+        denied = owner.post(
+            "/api/v1/sync/tasks/me", json={"request_key": secrets.token_hex(8), "force_full": True}
+        )
+        assert denied.status_code == 403
     finally:
         with SessionLocal.begin() as db:
             db.get(User, user.id).role_profile_id = None
             db.flush()
             db.execute(delete(RoleProfile).where(RoleProfile.id == profile.id))
+
+
+def test_pull_mode_empty_results_and_manual_full_refresh(connected, monkeypatch):
+    owner, other, first_id, config = connected
+    sync = "/api/v1/sync/tasks/me"
+    rows = [station()]
+
+    def provider(request):
+        if request.url.path.endswith("query_token"):
+            return token()
+        return response(
+            {
+                "PageNo": 1,
+                "PageCount": int(bool(rows)),
+                "ItemSize": len(rows),
+                "StationInfos": rows,
+                "SuccStat": 0,
+                "FailReason": 0,
+                "FailReasonMsg": "",
+            }
+        )
+
+    install(monkeypatch, provider)
+
+    def run(task_id):
+        assert execute(claim(task_id))
+        path = f"{BASE}/{task_id}"
+        task = owner.get(path).json()
+        assert task["status"] == "succeeded"
+        call = task["calls"][-1]
+        params = owner.get(f"{path}/calls/{call['id']}").json()["params_json"]
+        assert task["ledger_stations"] == 1
+        assert other.get(path).status_code == 404
+        for summary in (
+            owner.get(sync).json()["task"],
+            owner.get("/api/v1/charging-interfaces/me").json()["latest_pull"],
+            owner.get(BASE).json()["items"][0],
+        ):
+            for field in ("pull_mode", "query_since", "ledger_stations", "result"):
+                assert summary[field] == task[field]
+        return task, json.loads(params)
+
+    initial, params = run(first_id)
+    assert initial["pull_mode"] == "full" and initial["query_since"] is None
+    assert "LastQueryTime" not in params
+    with SessionLocal() as db:
+        cursor = db.get(SyncTask, first_id).source_cursor
+        since = (cursor - timedelta(minutes=5)).replace(microsecond=0)
+
+    rows.clear()
+    automatic = {"request_key": secrets.token_hex(8)}
+    scheduled = owner.post(sync, json=automatic).json()
+    assert owner.post(sync, json={**automatic, "force_full": True}).status_code == 409
+    delta, params = run(scheduled["id"])
+    assert delta["pull_mode"] == "incremental" and delta["result"]["stations"] == 0
+    assert datetime.fromisoformat(delta["query_since"]) == since
+    assert params["LastQueryTime"] == since.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
+
+    manual = {"request_key": secrets.token_hex(8), "force_full": True}
+    assert owner.post(sync, json={**manual, "force_full": "false"}).status_code == 422
+    scheduled = owner.post(sync, json=manual).json()
+    assert owner.post(sync, json=manual).json()["id"] == scheduled["id"]
+    assert owner.post(sync, json={"request_key": manual["request_key"]}).status_code == 409
+    assert owner.post(sync, json={"request_key": secrets.token_hex(8)}).status_code == 409
+    # A transport failure and a worker retry must not switch a forced pull back to incremental.
+    def offline(request):
+        if request.url.path.endswith("query_token"):
+            return token()
+        raise httpx.ConnectError("test offline")
+
+    install(monkeypatch, offline)
+    assert not execute(claim(scheduled["id"]))
+    with SessionLocal.begin() as db:
+        retry = db.get(SyncTask, scheduled["id"])
+        assert retry.status == "retry" and retry.pull_mode == "full" and retry.query_since is None
+        retry.available_at = now()
+    install(monkeypatch, provider)
+    full, params = run(scheduled["id"])
+    assert full["attempts"] == 2
+    assert full["pull_mode"] == "full" and full["result"]["stations"] == 0
+    assert full["query_since"] is None and "LastQueryTime" not in params
+    with SessionLocal() as db:
+        assert db.get(SyncTask, full["id"]).source_cursor is None
+        assert db.get(SyncTask, delta["id"]).source_cursor is None
+        assert db.scalar(select(Station).where(Station.source == config.source)) is not None
+
+    scheduled = owner.post(sync, json={"request_key": secrets.token_hex(8)}).json()
+    following, _ = run(scheduled["id"])
+    assert following["pull_mode"] == "incremental"
+    assert following["query_since"] == delta["query_since"]
+
+    rows.append(dict(station(), StationName="更新后的联调充电站"))
+    manual["request_key"] = secrets.token_hex(8)
+    refreshed, params = run(owner.post(sync, json=manual).json()["id"])
+    assert "LastQueryTime" not in params and refreshed["result"]["stations_updated"] == 1
+    with SessionLocal() as db:
+        assert db.get(SyncTask, refreshed["id"]).source_cursor > cursor

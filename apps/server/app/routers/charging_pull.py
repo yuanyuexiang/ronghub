@@ -12,6 +12,7 @@ from app.charging_pull_logs import PullLogView, read_log
 from app.dependencies import SnapshotActor
 from app.models import ChargingPullLog as Call
 from app.models import SyncTask, now
+from app.operational_contracts import StationPullSummary
 from app.reporting import SnapshotDB
 from app.routers.sync import own_operator_id
 
@@ -34,7 +35,7 @@ class PullCall(BaseModel):
     available: bool
 
 
-class PullRecord(BaseModel):
+class PullRecord(StationPullSummary):
     id: int
     purpose: Literal["verify", "inventory"]
     trigger: str | None
@@ -81,6 +82,9 @@ def summary(task, stats):
         completed_at=task.completed_at,
         attempts=task.attempts,
         result=task.result or {},
+        pull_mode=task.pull_mode,
+        query_since=task.query_since,
+        ledger_stations=task.ledger_stations,
         error=task.error,
         call_count=count,
         methods=sorted(methods),

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import select
 
 from app.authorization import authorize_business_write, require
@@ -24,6 +24,7 @@ router = APIRouter()
 
 class SyncRequest(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
+    force_full: StrictBool = False
 
 
 class SyncInput(SyncRequest):
@@ -67,17 +68,21 @@ def task_item(task: SyncTask) -> SyncTaskItem:
         attempts=task.attempts,
         error=task.error,
         result=task.result,
+        pull_mode=task.pull_mode,
+        query_since=task.query_since,
+        ledger_stations=task.ledger_stations,
         created_at=task.created_at.isoformat(),
         completed_at=task.completed_at.isoformat() if task.completed_at else None,
     )
 
 
-def enqueue_task(db, user, operator_id, source, request_key, config_version):
+def enqueue_task(db, user, operator_id, source, body: SyncRequest, config_version):
     from app.sync import enqueue_once
 
     try:
         task, created = enqueue_once(
-            db, operator_id, request_key, source=source, config_version=config_version,
+            db, operator_id, body.request_key, source=source, config_version=config_version,
+            force_full=body.force_full,
             pull_trigger=user.role if source != "demo" else None,
         )
     except ChargingSyncError as exc:
@@ -89,7 +94,8 @@ def enqueue_task(db, user, operator_id, source, request_key, config_version):
     if created:
         db.add(
             Audit(
-                user_id=user.id, action="sync.enqueue", object_id=task.id, detail={"source": source}
+                user_id=user.id, action="sync.enqueue", object_id=task.id,
+                detail={"source": source, "force_full": body.force_full},
             )
         )
     return task
@@ -163,7 +169,7 @@ def create_own_station_sync(body: SyncRequest, user: Actor, db: DB, request: Req
     if binding is None:
         raise HTTPException(409, pull_unavailable_reason(db, operator_id))
     source, version = binding
-    task = enqueue_task(db, user, operator_id, source, body.request_key, version)
+    task = enqueue_task(db, user, operator_id, source, body, version)
     result = task_item(task)
     db.commit()
     return result
@@ -178,6 +184,8 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
         raise HTTPException(404, "运营商不存在")
     config_version = None
     if body.source == "demo":
+        if body.force_full:
+            raise HTTPException(409, "仅客户场站数据源支持全量拉取")
         if not settings.demo_mode:
             raise HTTPException(409, "当前环境未启用模拟同步")
     else:
@@ -185,7 +193,7 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
         config_version = row.version if row and row.approved_source else None
         if not sync_config(db, operator.id, body.source, "inventory", config_version):
             raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
-    task = enqueue_task(db, user, body.operator_id, body.source, body.request_key, config_version)
+    task = enqueue_task(db, user, body.operator_id, body.source, body, config_version)
     result = SyncAccepted.model_validate({"id": task.id, "status": task.status})
     db.commit()
     response.headers["Cache-Control"] = "no-store"

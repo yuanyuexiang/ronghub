@@ -8531,6 +8531,7 @@ export interface components {
             inventory?: components["schemas"]["PullInventory"] | null;
             /** Last Success At */
             last_success_at?: string | null;
+            latest_pull?: components["schemas"]["StationPullSummary"] | null;
             /** Operator Name */
             operator_name: string;
             previous_pull?: components["schemas"]["PreviousPull"] | null;
@@ -9087,13 +9088,19 @@ export interface components {
             id: number;
             /** Last Http Status */
             last_http_status: number | null;
+            /** Ledger Stations */
+            ledger_stations?: number | null;
             /** Methods */
             methods: ("query_token" | "query_stations_info")[];
+            /** Pull Mode */
+            pull_mode?: ("incremental" | "full") | null;
             /**
              * Purpose
              * @enum {string}
              */
             purpose: "verify" | "inventory";
+            /** Query Since */
+            query_since?: string | null;
             /** Result */
             result: {
                 [key: string]: number;
@@ -9129,13 +9136,19 @@ export interface components {
             id: number;
             /** Last Http Status */
             last_http_status: number | null;
+            /** Ledger Stations */
+            ledger_stations?: number | null;
             /** Methods */
             methods: ("query_token" | "query_stations_info")[];
+            /** Pull Mode */
+            pull_mode?: ("incremental" | "full") | null;
             /**
              * Purpose
              * @enum {string}
              */
             purpose: "verify" | "inventory";
+            /** Query Since */
+            query_since?: string | null;
             /** Result */
             result: {
                 [key: string]: number;
@@ -11738,6 +11751,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** StationPullSummary */
+        StationPullSummary: {
+            /** Ledger Stations */
+            ledger_stations?: number | null;
+            /** Pull Mode */
+            pull_mode?: ("incremental" | "full") | null;
+            /** Query Since */
+            query_since?: string | null;
+            /** Result */
+            result: {
+                [key: string]: number;
+            } | null;
+        };
         /** StationRatingResult */
         StationRatingResult: {
             /** Effective Stars */
@@ -12465,6 +12491,11 @@ export interface components {
         };
         /** SyncInput */
         SyncInput: {
+            /**
+             * Force Full
+             * @default false
+             */
+            force_full: boolean;
             /** Operator Id */
             operator_id: number;
             /** Request Key */
@@ -12495,6 +12526,11 @@ export interface components {
         };
         /** SyncRequest */
         SyncRequest: {
+            /**
+             * Force Full
+             * @default false
+             */
+            force_full: boolean;
             /** Request Key */
             request_key: string;
         };
@@ -12510,8 +12546,12 @@ export interface components {
             error: string | null;
             /** Id */
             id: number;
+            /** Ledger Stations */
+            ledger_stations?: number | null;
             /** Operator Id */
             operator_id: number;
+            /** Pull Mode */
+            pull_mode?: ("incremental" | "full") | null;
             /**
              * Purpose
              * @default inventory
@@ -12519,6 +12559,8 @@ export interface components {
             purpose: string;
             /** Query Day */
             query_day?: string | null;
+            /** Query Since */
+            query_since?: string | null;
             /** Request Key */
             request_key: string;
             /** Result */

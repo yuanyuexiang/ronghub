@@ -200,11 +200,11 @@ def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch
             is None
         )
 
-    def post(client, header_index, source, operator_id, key):
+    def post(client, header_index, source, operator_id, key, **extra):
         return client.post(
             "/api/v1/sync/tasks",
             headers=case["headers"][header_index],
-            json={"source": source, "operator_id": operator_id, "request_key": key},
+            json={"source": source, "operator_id": operator_id, "request_key": key, **extra},
         )
 
     key = secrets.token_hex(8)
@@ -216,10 +216,13 @@ def test_customer_sync_requires_configured_source_and_operator(case, monkeypatch
     assert post(regulator, 0, "demo", customer.local_operator_id, key).json() == {
         "detail": "该运营商已绑定客户接口，请使用客户接口同步"
     }
+    assert post(regulator, 0, "demo", case["opids"][1], key, force_full=True).status_code == 409
     assert post(regulator, 0, "demo", case["opids"][1], key).status_code == 202
-    accepted = post(regulator, 0, customer.source, customer.local_operator_id, key)
+    args = (regulator, 0, customer.source, customer.local_operator_id, key)
+    accepted = post(*args, force_full=True)
     assert accepted.status_code == 202
-    retry = post(regulator, 0, customer.source, customer.local_operator_id, key)
+    assert post(*args).status_code == 409
+    retry = post(*args, force_full=True)
     assert retry.json()["id"] == accepted.json()["id"]
     assert (
         post(
@@ -285,7 +288,9 @@ def test_legacy_result_null_and_empty_preserved_without_worker_secrets(case):
     for key, expected in zip(keys, [None, {}]):
         response = c["clients"][0].get("/api/v1/sync/tasks", params={"request_key": key})
         assert response.status_code == 200, response.text
-        assert response.json()["items"][0]["result"] == expected
+        item = response.json()["items"][0]
+        assert item["result"] == expected
+        assert item["pull_mode"] is item["query_since"] is item["ledger_stations"] is None
         assert "private-lease" not in response.text and "lease_owner" not in response.text
     assert c["clients"][2].get("/api/v1/sync/tasks").status_code == 403
 

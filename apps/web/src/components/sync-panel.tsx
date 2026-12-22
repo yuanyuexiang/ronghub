@@ -1,4 +1,6 @@
 "use client";
+import { emptyPull, pullMode, queryStart } from "../lib/station-pull";
+import { FullPullButton } from "./station-sync-action";
 import { requestKey } from "../lib/request-key";
 import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
@@ -109,7 +111,7 @@ export function SyncPanel({
       clearInterval(timer);
     };
   }, [pageRefreshRevision]);
-  async function submit() {
+  async function submit(forceFull = false) {
     if (
       inFlight.current ||
       (!pendingRef.current && (!source || !selectedOperator))
@@ -124,6 +126,7 @@ export function SyncPanel({
       const body = pendingRef.current || {
         operator_id: Number(selectedOperator),
         request_key: requestKey(),
+        force_full: forceFull,
         source: source ?? "demo",
       };
       remember(body);
@@ -266,7 +269,7 @@ export function SyncPanel({
               </select>
               <button
                 disabled={busy || (!pending && !selectedOperator)}
-                onClick={submit}
+                onClick={() => void submit()}
               >
                 {busy
                   ? "正在提交…"
@@ -276,6 +279,13 @@ export function SyncPanel({
                       ? "发起模拟同步"
                       : "同步客户场站"}
               </button>
+              {source && source !== "demo" && !pending && (
+                <FullPullButton
+                  operator={operators.find((o) => o.id === selectedOperator)?.name}
+                  disabled={busy || !selectedOperator}
+                  onConfirm={() => void submit(true)}
+                />
+              )}
             </>
           )}
           <button onClick={load}>刷新</button>
@@ -320,7 +330,7 @@ export function SyncPanel({
         <aside className="sync-request-receipt" aria-label="同步请求回执">
           <p>
             本次请求编号：<code>{pending.request_key}</code> · 运营商 #
-            {pending.operator_id}。结果未确认时使用原编号重试或查询。
+            {pending.operator_id}{pending.force_full && " · 全量拉取"}。结果未确认时使用原编号重试或查询。
           </p>
           <div className="action-row">
             <button className="outline" disabled={busy} onClick={lookup}>
@@ -366,6 +376,7 @@ export function SyncPanel({
                   {t.source === "demo" ? "模拟数据" : t.source}
                   <br />
                   <small>{t.request_key}</small>
+                  {t.pull_mode && <div>{pullMode(t)} · {t.query_since ? "起始（北京）" : ""}{queryStart(t)}</div>}
                 </td>
                 <td>{t.operator_id}</td>
                 <td>
@@ -378,12 +389,14 @@ export function SyncPanel({
                 <td>{t.attempts}</td>
                 <td className="sync-result">
                   {t.error ||
+                    (t.pull_mode && t.status === "succeeded" && emptyPull(t)) ||
                     Object.entries(t.result ?? {})
                       .map(([k, v]) => `${countLabels[k] || k}：${v}`)
                       .join(" / ") ||
                     (["pending", "running", "retry"].includes(t.status)
                       ? "等待后台处理"
                       : "结果未留存")}
+                  {t.ledger_stations != null && <div>台账共 {t.ledger_stations} 座场站</div>}
                 </td>
                 <td>
                   {new Date(t.created_at).toLocaleString("zh-CN")}

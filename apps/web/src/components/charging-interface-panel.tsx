@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
+import { inventoryResult, pullMode, pullTime, queryStart } from "../lib/station-pull";
 import { useInboxTarget } from "./business-view-context";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
@@ -65,6 +66,7 @@ type Details = ApiSchemas["PullDetails"];
 function SyncSummary({ own }: { own: Own }) {
   const inventory = own.inventory ?? own.previous_pull?.inventory;
   const last = own.last_success_at ?? own.previous_pull?.last_success_at;
+  const awaitingScope = own.sync_status === "pending" && !own.latest_pull?.pull_mode;
   if (!inventory && !last && !own.sync_status) return null;
   const statuses: Record<string, string> = {
     pending: "等待同步",
@@ -90,11 +92,11 @@ function SyncSummary({ own }: { own: Own }) {
           <dd>
             {own.sync_status && <span>{statuses[own.sync_status]} · </span>}
             {own.sync_at || last
-              ? submittedTime.format(new Date((own.sync_at || last)!))
+              ? pullTime((own.sync_at || last)!)
               : "暂无同步记录"}
           </dd>
           {last && own.sync_status && own.sync_status !== "succeeded" && (
-            <small>最近成功 · {submittedTime.format(new Date(last))}</small>
+            <small>最近成功 · {pullTime(last)}</small>
           )}
         </div>
         {inventory && (
@@ -109,6 +111,24 @@ function SyncSummary({ own }: { own: Own }) {
                 {inventory.stations} 座场站 · {inventory.equipment} 台设备 ·{" "}
                 {inventory.connectors} 个充电接口
               </dd>
+            </div>
+          </>
+        )}
+        {own.latest_pull && (
+          <>
+            <div>
+              <dt>同步模式</dt>
+              <dd>{awaitingScope ? "待执行" : pullMode(own.latest_pull)}</dd>
+            </div>
+            <div>
+              <dt>查询起始时间（北京）</dt>
+              <dd>{awaitingScope ? "待执行" : queryStart(own.latest_pull)}</dd>
+            </div>
+            <div>
+              <dt>本次结果</dt>
+              <dd>{own.sync_status === "succeeded"
+                ? inventoryResult(own.latest_pull)
+                : statuses[own.sync_status ?? ""] || "—"}</dd>
             </div>
           </>
         )}
@@ -534,6 +554,7 @@ export function ChargingInterfacePanel({
                   csrf={csrf}
                   disabled={busy || !!loadError || !own.pull_available}
                   running={syncing}
+                  allowFull
                   onResult={({ task, error }) => {
                     setError(error ?? "");
                     setMessage("");
@@ -542,6 +563,7 @@ export function ChargingInterfacePanel({
                         (current) =>
                           current && {
                             ...current,
+                            latest_pull: task,
                             sync_status: task.status,
                             sync_at: task.completed_at ?? task.created_at,
                           },
@@ -676,6 +698,11 @@ export function ChargingInterfacePanel({
           )}
           {!editing && (
             <>
+              {canSyncStations && own.pull_available && (
+                <p className="pull-hint muted">
+                  「同步电站」默认增量同步，从上次有效同步时间往前回溯 5 分钟。首次同步或选择「全量拉取」时，查询全部授权场站。
+                </p>
+              )}
               <SyncSummary own={own} />
               <ConfigEvents events={own.events} pull />
             </>

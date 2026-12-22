@@ -1,5 +1,6 @@
 """Operational API shapes: public metadata excludes worker lease credentials."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -14,13 +15,19 @@ class SyncAccepted(BaseModel):
     status: str
 
 
-class SyncTaskItem(SyncAccepted):
+class StationPullSummary(BaseModel):
+    pull_mode: Literal["incremental", "full"] | None = None
+    query_since: datetime | None = None
+    ledger_stations: Count | None = None
+    result: dict[str, Count] | None
+
+
+class SyncTaskItem(SyncAccepted, StationPullSummary):
     request_key: str
     source: str
     operator_id: int
     attempts: Count
     error: str | None
-    result: dict[str, Count] | None
     created_at: str
     completed_at: str | None
     purpose: str = "inventory"

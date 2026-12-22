@@ -398,6 +398,10 @@ class SyncTask(Base):
     error: Mapped[str | None] = mapped_column(String(300))
     result: Mapped[dict] = mapped_column(JSON, default=dict)
     pull_trigger: Mapped[str | None] = mapped_column(String(20))
+    force_full: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    pull_mode: Mapped[str | None] = mapped_column(String(12))
+    query_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ledger_stations: Mapped[int | None]
 
 
 class ChargingPullLog(Base):

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { emptyPull, pullMode, queryStart } from "../lib/station-pull";
+import { ConfirmDialog } from "./list-kit";
 import { requestKey } from "../lib/request-key";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
 import { usePageRefresh } from "./page-refresh";
@@ -29,11 +31,15 @@ function taskMessage(task?: SyncTask | null) {
         stations = 0, stations_created, stations_updated,
         equipment = 0, connectors = 0, excluded = 0, invalid = 0,
       } = task.result ?? {};
-      if (!stations && !excluded && !invalid) return "最近一次同步完成，暂无新增或更新的场站。";
+      const label = task.pull_mode ? pullMode(task) + (invalid ? "完成" : "成功") : "最近一次同步完成";
+      const ledger = task.ledger_stations == null ? "" : `，台账共 ${task.ledger_stations} 座场站`;
+      const since = task.query_since ? `查询起始时间（北京）${queryStart(task)}。` : "";
+      const empty = emptyPull(task);
+      if (empty) return `${label}，${empty}${ledger}。${since}`;
       const changes = stations_created != null && stations_updated != null
         ? `（新增 ${stations_created} 座，更新 ${stations_updated} 座）`
         : "";
-      return `最近一次同步完成，处理 ${stations} 座场站${changes}、${equipment} 台设备、${connectors} 个枪口。${excluded ? `授权范围外 ${excluded} 座。` : ""}${invalid ? `待核对 ${invalid} 条。` : ""}`;
+      return `${label}，处理 ${stations} 座场站${changes}、${equipment} 台设备、${connectors} 个枪口${ledger}。${excluded ? `授权范围外 ${excluded} 座。` : ""}${invalid ? `待核对 ${invalid} 条。` : ""}${since}`;
     }
     default: return "";
   }
@@ -135,39 +141,66 @@ export function StationSyncAction({
   );
 }
 
+export function FullPullButton({ disabled, onConfirm, operator }: {
+  disabled: boolean;
+  onConfirm: () => void;
+  operator?: string;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <>
+      <button type="button" className="outline" disabled={disabled} onClick={() => setConfirm(true)}>
+        全量拉取
+      </button>
+      {confirm && (
+        <ConfirmDialog
+          title="全量拉取场站"
+          message={`将查询${operator ? "「" + operator + "」" : ""}授权范围内的全部场站，不限更新时间，可能需要更长时间。只新增或更新返回的数据，未返回的场站会保留。下次同步仍按默认方式执行。`}
+          confirmLabel="确认全量拉取"
+          confirmDisabled={disabled}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => { setConfirm(false); onConfirm(); }}
+        />
+      )}
+    </>
+  );
+}
+
 // The list polls the latest task. The pull configuration already includes its
 // status, so that page can refresh the inventory and the task in one request.
 export function StationSyncButton({
   csrf,
   disabled,
   running,
+  allowFull = false,
   onResult,
 }: {
   csrf: string;
   disabled: boolean;
   running: boolean;
+  allowFull?: boolean;
   onResult: (
     result: { task: SyncTask; error?: never } | { error: string; task?: never },
   ) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const pendingKey = useRef<string | null>(null);
+  const pendingKeys = useRef<Partial<Record<"auto" | "full", string>>>({});
   const posting = useRef(false);
 
-  async function sync() {
+  async function sync(mode: "auto" | "full") {
     if (disabled || running || posting.current) return;
     posting.current = true;
     setBusy(true);
     try {
-      const key = (pendingKey.current ??= requestKey());
+      const key = (pendingKeys.current[mode] ??= requestKey());
       const { data, error, response } = await typedApi.POST(
         "/api/v1/sync/tasks/me",
         {
           headers: { "x-csrf-token": csrf },
-          body: { request_key: key },
+          body: { request_key: key, force_full: mode === "full" },
         },
       );
-      if (response.status < 500) pendingKey.current = null;
+      if (response.status < 500) delete pendingKeys.current[mode];
       if (!data) throw Error(apiError(error, "同步电站请求失败"));
       onResult({ task: data });
     } catch (failure) {
@@ -180,14 +213,19 @@ export function StationSyncButton({
     }
   }
 
+  const unavailable = disabled || busy || running;
   return (
-    <button
-      type="button"
-      className="outline"
-      disabled={disabled || busy || running}
-      onClick={() => void sync()}
-    >
-      {busy || running ? "同步中…" : "同步电站"}
-    </button>
+    <>
+      <button
+        type="button"
+        className="outline"
+        title="默认增量同步，首次或没有有效同步时间时全量拉取"
+        disabled={unavailable}
+        onClick={() => void sync("auto")}
+      >
+        {busy || running ? "同步中…" : "同步电站"}
+      </button>
+      {allowFull && <FullPullButton disabled={unavailable} onConfirm={() => void sync("full")} />}
+    </>
   );
 }

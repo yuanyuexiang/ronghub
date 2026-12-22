@@ -244,8 +244,10 @@ def lock_sync_source(db, source: str):
 def enqueue_once(
     db, operator_id: int, request_key: str, *, source: str = "demo",
     purpose: str = "inventory", config_version: int | None = None, query_day: date | None = None,
-    pull_trigger: str | None = None,
+    pull_trigger: str | None = None, force_full: bool = False,
 ):
+    if force_full and (source == "demo" or purpose != "inventory"):
+        raise ValueError("Full pulls require a customer station inventory")
     same_request = select(SyncTask).where(
         SyncTask.source == source, SyncTask.request_key == request_key
     )
@@ -264,6 +266,8 @@ def enqueue_once(
             raise ChargingSyncError("binding")
         task = db.scalar(same_request)
         if task:
+            if task.force_full != force_full:
+                raise ValueError("Idempotency key belongs to a different pull mode")
             return task, False
         if db.scalar(
             select(SyncTask.id)
@@ -275,7 +279,8 @@ def enqueue_once(
         insert(SyncTask)
         .values(source=source, operator_id=operator_id, request_key=request_key,
                 purpose=purpose, config_version=config_version, query_day=query_day,
-                pull_trigger=pull_trigger)
+                pull_trigger=pull_trigger, force_full=force_full,
+                pull_mode="full" if force_full else None)
         .on_conflict_do_nothing(index_elements=["source", "request_key"])
         .returning(SyncTask.id)
     )
@@ -330,6 +335,21 @@ def claim(task_id: int | None = None):
         task.status, task.lease_owner = "running", token
         task.lease_until = now() + timedelta(seconds=120)
         task.attempts += 1
+        # Freeze the actual query before I/O so retries and the history share one scope.
+        if task.source != "demo" and task.purpose in ("inventory", "verify") and not task.pull_mode:
+            cursor = None
+            if task.purpose == "inventory" and not task.force_full:
+                cursor = db.scalar(
+                    select(func.max(SyncTask.source_cursor)).where(
+                        SyncTask.source == task.source,
+                        SyncTask.operator_id == task.operator_id,
+                        SyncTask.purpose == "inventory",
+                        SyncTask.status == "succeeded",
+                    )
+                )
+            task.pull_mode = "incremental" if cursor else "full"
+            if cursor:
+                task.query_since = (cursor - timedelta(minutes=5)).replace(microsecond=0)
         return task.id, token, task.operator_id, task.source
 
 
@@ -601,25 +621,14 @@ def ingest(db, source, operator_id, records, *, inventory_only=False, changes=No
     }
 
 
-def fetch_customer_inventory(
-    source: str, operator_id: int, purpose: str, config_version: int | None, trace=None
-) -> tuple[StationPull, datetime]:
+def fetch_customer_inventory(task: SyncTask, trace: PullTrace) -> tuple[StationPull, datetime]:
     with SessionLocal() as db:
-        config = sync_config(db, operator_id, source, purpose, config_version)
+        config = sync_config(db, task.operator_id, task.source, task.purpose, task.config_version)
         if config is None:
             raise ChargingSyncError("binding")
-        last_cursor = db.scalar(
-            select(func.max(SyncTask.source_cursor)).where(
-                SyncTask.source == source,
-                SyncTask.operator_id == operator_id,
-                SyncTask.purpose == "inventory",
-                SyncTask.status == "succeeded",
-            )
-        ) if purpose == "inventory" else None
     anchor = now()
-    since = last_cursor - timedelta(minutes=5) if last_cursor else None
     with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
-        result = pull_stations(config, ChargingClient(config, http, trace), since)
+        result = pull_stations(config, ChargingClient(config, http, trace), task.query_since)
     return result, anchor
 
 
@@ -684,7 +693,7 @@ def execute(claimed, adapter: Adapter | None = None):
                 records = fetch_customer_orders(source, operator_id, config_version, query_day)
             else:
                 trace = PullTrace(task)
-                pulled, anchor = fetch_customer_inventory(source, operator_id, purpose, config_version, trace)
+                pulled, anchor = fetch_customer_inventory(task, trace)
                 trace.finish()
                 records = pulled.records
         if lease_lost.is_set():
@@ -710,6 +719,11 @@ def execute(claimed, adapter: Adapter | None = None):
             else:
                 result = ingest(db, source, operator_id, records, inventory_only=True, changes=trace.changes)
                 result.update(excluded=pulled.excluded, invalid=pulled.invalid)
+                task.ledger_stations = db.scalar(
+                    select(func.count(Station.id)).where(
+                        Station.operator_id == operator_id, Station.source == source
+                    )
+                )
                 if records and not pulled.invalid:
                     task.source_cursor = anchor
             task.result = result

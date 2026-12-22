@@ -38,6 +38,7 @@ from app.models import (
     SyncTask,
     now,
 )
+from app.operational_contracts import StationPullSummary
 from app.pull_verification import schedule_verification
 from app.reporting import SnapshotDB
 from app.scopes import require_global
@@ -93,6 +94,7 @@ class OwnInterface(BaseModel):
     last_success_at: datetime | None = None
     previous_pull: PreviousPull | None = None
     inventory: PullInventory | None = None
+    latest_pull: StationPullSummary | None = None
     sync_status: str | None = None
     sync_at: datetime | None = None
     events: list[ConfigEvent] = Field(default_factory=list)
@@ -256,6 +258,7 @@ def own_interface(user: SnapshotActor, db: SnapshotDB):
         interface=interface,
         pull_available=binding is not None,
         last_success_at=last_success,
+        latest_pull=StationPullSummary.model_validate(latest, from_attributes=True) if latest else None,
         sync_status=latest.status if latest else None,
         sync_at=(latest.completed_at or latest.created_at) if latest else None,
         inventory=inventory,

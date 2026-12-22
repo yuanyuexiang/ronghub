@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
+import { inventoryResult, pullMode, queryStart } from "../lib/station-pull";
 import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
@@ -35,11 +36,11 @@ function PullStatus({ status }: { status: Pull["status"] }) {
 }
 
 function counts(item: Pull) {
-  const { stations, stations_created: added, stations_updated: updated, excluded, invalid } = item.result;
+  const { stations, excluded, invalid } = item.result;
   if (stations == null) return item.error || "—";
+  if (item.purpose === "inventory") return inventoryResult(item);
   return [
-    (item.purpose === "verify" ? "校验 " : "处理 ") + stations + " 站",
-    added != null && "新增 " + added, updated != null && "更新 " + updated,
+    "校验 " + stations + " 站",
     !!excluded && "范围外 " + excluded, !!invalid && "无效 " + invalid,
   ].filter(Boolean).join(" · ");
 }
@@ -127,18 +128,27 @@ export function ChargingPullRecords({ onBack }: { onBack: () => void }) {
           </TableToolbar>
           <div className="table-wrap" role="region" aria-label="拉取记录列表" tabIndex={0}>
             <table>
-              <thead><tr>{["编号", "拉取时间", "任务 / 接口", "触发方式", "请求耗时", "末次响应", "执行状态", "处理结果", "操作"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+              <thead><tr>{["编号", "拉取时间", "任务 / 接口", "同步模式 / 查询起始时间", "响应 / 总耗时", "执行状态", "处理结果", "操作"].map((label) => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>{result?.items.map((item) => (
                 <tr key={item.id}>
                   <td><RowLink label={"查看拉取记录 #" + item.id} onClick={() => setSelected(item.id)}>#{item.id}</RowLink></td>
                   <td className="cell-meta">{pushTime(item.created_at)}</td>
-                  <td>{item.purpose === "verify" ? "接口校验" : "同步电站"}
+                  <td>{item.purpose === "verify" ? "接口校验" : "同步电站"} · {trigger(item)}
                     <div className="cell-meta">{item.methods.map((m) => methods[m]).join("、")}</div>
                   </td>
-                  <td>{trigger(item)}</td><td>{elapsed(item)}</td>
-                  <td>{item.last_http_status ? "HTTP " + item.last_http_status : "—"}</td>
+                  <td>
+                    {item.status === "pending" && !item.pull_mode ? "待执行" : pullMode(item)}
+                    {item.pull_mode && <div className="cell-meta">{queryStart(item)}</div>}
+                  </td>
+                  <td>
+                    {item.last_http_status ? "HTTP " + item.last_http_status : "—"}
+                    <div className="cell-meta">{elapsed(item)}</div>
+                  </td>
                   <td><PullStatus status={item.status} /></td>
-                  <td className="pull-result">{counts(item)}</td>
+                  <td className="pull-result">
+                    {counts(item)}
+                    {item.ledger_stations != null && <div className="cell-meta">台账共 {item.ledger_stations} 座场站</div>}
+                  </td>
                   <td><RowLink label={"详情 #" + item.id} onClick={() => setSelected(item.id)}>详情</RowLink></td>
                 </tr>
               ))}</tbody>
@@ -188,11 +198,14 @@ function Detail({ id, revision, method }: { id: number; revision: string; method
           <div><dt>执行状态</dt><dd><PullStatus status={item.status} /> {trigger(item)}</dd></div>
           <div><dt>拉取时间（北京）</dt><dd>{pushTime(item.created_at)}</dd></div>
           <div><dt>完成时间（北京）</dt><dd>{pushTime(item.completed_at)}</dd></div>
+          <div><dt>同步模式</dt><dd>{item.status === "pending" && !item.pull_mode ? "待执行" : pullMode(item)}</dd></div>
+          <div><dt>查询起始时间（北京）</dt><dd>{item.status === "pending" && !item.pull_mode ? "待执行" : queryStart(item)}</dd></div>
+          <div><dt>同步后场站总数</dt><dd>{verify ? "仅校验，不入库" : item.ledger_stations == null ? "—" : item.ledger_stations + " 座场站"}</dd></div>
           <div><dt>执行次数 / 已记录请求</dt><dd>{item.attempts} 次 / {item.calls.length} 次</dd></div>
           <div><dt>请求总耗时</dt><dd>{elapsed(item)}</dd></div>
           <div><dt>{verify ? "校验结果（不入库）" : "入库结果"}</dt>
             <dd>{item.error ? (verify ? "未通过" : "未入库") : counts(item)}</dd>
-            {item.result.equipment != null && <small>{item.result.equipment} 台设备 · {item.result.connectors} 个充电接口</small>}
+            {item.result.stations > 0 && item.result.equipment != null && <small>{item.result.equipment} 台设备 · {item.result.connectors} 个充电接口</small>}
           </div>
         </dl>
         {item.error && <p className="receipt-log-reason">{item.error}</p>}

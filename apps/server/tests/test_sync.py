@@ -178,7 +178,7 @@ def test_customer_inventory_binding_checkpoint_and_recovery(operator, monkeypatc
         assert db.get(Station, station_id).connectors == 1
         assert db.get(Connector, connector_id).status == "charging"
         assert db.scalar(select(func.count(Station.id)).where(Station.source == config.source)) == 1
-    assert cursors == [None, cursor - timedelta(minutes=5)]
+    assert cursors == [None, (cursor - timedelta(minutes=5)).replace(microsecond=0)]
 
     batch.invalid = 0
     record["address"] = "联调地址变更"

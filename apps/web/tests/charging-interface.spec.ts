@@ -295,7 +295,7 @@ test("active pull submits one own inventory task and refreshes its summary after
     const request = route.request();
     expect(request.method()).toBe("POST");
     expect(request.headers()["x-csrf-token"]).toBe("test");
-    expect(request.postDataJSON()).toEqual({ request_key: expect.any(String) });
+    expect(request.postDataJSON()).toEqual({ request_key: expect.any(String), force_full: false });
     submissions++;
     status = "retry";
     return route.fulfill({
@@ -343,6 +343,89 @@ test("active pull submits one own inventory task and refreshes its summary after
   await panel.screenshot({ path: info.outputPath("sync-mobile.png") });
 });
 
+const unchangedPull = {
+  pull_mode: "incremental",
+  query_since: "2026-12-21T05:44:58Z",
+  ledger_stations: 4,
+  result: { stations: 0, stations_created: 0, stations_updated: 0, equipment: 0, connectors: 0 },
+} satisfies ApiSchemas["StationPullSummary"];
+
+test("manual full pull is confirmed once and does not change the default mode", async ({ page }, info) => {
+  const submissions: ApiSchemas["SyncRequest"][] = [];
+  await page.route("**/api/v1/charging-interfaces/me", (route) =>
+    route.fulfill({ json: {
+      ...own, pull_available: true, interface: { ...pilot, status: "approved" },
+      sync_status: "succeeded", sync_at: "2026-12-21T05:49:58Z",
+      latest_pull: submissions.at(-1)?.force_full
+        ? { ...unchangedPull, pull_mode: "full", query_since: null } : unchangedPull,
+      inventory: { districts: ["鼓楼区"], stations: 4, equipment: 7, connectors: 19 },
+    } satisfies ApiSchemas["OwnInterface"] }),
+  );
+  await page.route("**/api/v1/sync/tasks/me", (route) => {
+    expect(route.request().headers()["x-csrf-token"]).toBe("test");
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { status: "pending", created_at: "2026-12-21T05:50:00Z" } });
+  });
+  await page.goto(url);
+  const panel = page.getByRole("region", { name: "接口配置", exact: true });
+  const summary = panel.getByRole("region", { name: "同步情况" });
+  await expect(summary).toContainText("增量同步");
+  await expect(summary).toContainText("13:44:58");
+  await expect(summary).toContainText("未发现变更");
+  await expect(summary).toContainText("4 座场站");
+  await expect(summary).toContainText("13:49:58");
+  await panel.screenshot({ path: info.outputPath("incremental.png") });
+  const full = panel.getByRole("button", { name: "全量拉取", exact: true });
+  await full.click();
+  const dialog = page.getByRole("alertdialog", { name: "全量拉取场站" });
+  await expect(dialog).toContainText("未返回的场站会保留");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  expect(submissions).toHaveLength(0);
+  await full.click();
+  await dialog.getByRole("button", { name: "确认全量拉取" }).click();
+  await expect(summary).toContainText("不限时间");
+  await expect(summary).toContainText("已保留原台账");
+  await expect(summary).not.toContainText("未发现变更");
+  await expect(summary).toContainText("4 座场站");
+  await panel.screenshot({ path: info.outputPath("full-empty.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.screenshot({ path: info.outputPath("full-mobile.png") });
+  await panel.getByRole("button", { name: "同步电站", exact: true }).click();
+  await expect(summary).toContainText("未发现变更");
+  expect(submissions.map((s) => s.force_full)).toEqual([true, false]);
+  expect(submissions[1].request_key).not.toBe(submissions[0].request_key);
+});
+
+test("regulator full pull uses the selected customer source and preserves its mode on retry", async ({ page }) => {
+  const attempts: ApiSchemas["SyncInput"][] = [];
+  await page.route("**/api/v1/auth/me", (route) => route.fulfill({
+    json: { ...operator, role: "regulator", operator_id: null, permissions: ["sync.read", "sync.write", "stations.read"] },
+  }));
+  await page.route("**/api/v1/sync/operators", (route) => route.fulfill({ json: {
+    demo_enabled: true, customer_source: "customer-sample", customer_operator_id: 1,
+    customer_sources: { "customer-sample": 1 }, demo_excluded_operator_ids: [1],
+    items: [{ id: 1, name: "测试运营商" }, { id: 2, name: "模拟运营商" }],
+  } }));
+  await page.route("**/api/v1/sync/tasks", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { items: [] } });
+    attempts.push(route.request().postDataJSON());
+    return attempts.length === 1 ? route.abort() : route.fulfill({ status: 202, json: { id: 1, status: "pending" } });
+  });
+  await page.goto("/?module=" + encodeURIComponent("数据同步"));
+  const full = page.getByRole("button", { name: "全量拉取", exact: true });
+  await full.click({ timeout: 5000 });
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("测试运营商");
+  await dialog.getByRole("button", { name: "确认全量拉取" }).click();
+  await page.getByRole("button", { name: "按原编号重试同步" }).click();
+  await expect(full).toBeVisible();
+  expect(attempts[0]).toMatchObject({ source: "customer-sample", operator_id: 1, force_full: true });
+  expect(attempts[1]).toEqual(attempts[0]);
+  await page.getByLabel("同步数据源").selectOption("demo");
+  await expect(full).toHaveCount(0);
+});
+
 test.describe("station ledger sync", () => {
   const ledger = "/?module=场站台账";
   const station = {
@@ -363,6 +446,24 @@ test.describe("station ledger sync", () => {
     await page.route("**/api/v1/map/stations?*", (route) =>
       route.fulfill({ json: { items: [station], total: 1 } }),
     );
+  });
+
+  test("ledger explains empty changes and keeps filtered rows distinct", async ({ page }) => {
+    let excluded = 0;
+    await page.route("**/api/v1/sync/tasks/me", (route) =>
+      route.fulfill({ json: { available: true, task: {
+        id: 1, status: "succeeded", ...unchangedPull, result: { ...unchangedPull.result, excluded },
+      } } }),
+    );
+    await page.goto(ledger);
+    const notice = page.locator(".station-sync-notice");
+    await expect(notice).toContainText("增量同步成功，未发现变更");
+    await expect(notice).toContainText("4 座场站");
+    await expect(notice).toContainText("13:44:58");
+    excluded = 1;
+    await page.reload();
+    await expect(notice).toContainText("授权范围外 1 座");
+    await expect(notice).not.toContainText("未发现变更");
   });
 
   test("sync next to export refreshes the filtered ledger once on success", async ({
@@ -390,7 +491,7 @@ test.describe("station ledger sync", () => {
       const request = route.request();
       if (request.method() === "POST") {
         expect(request.headers()["x-csrf-token"]).toBe("test");
-        expect(request.postDataJSON()).toEqual({ request_key: expect.any(String) });
+        expect(request.postDataJSON()).toEqual({ request_key: expect.any(String), force_full: false });
         submissions++;
         return route.fulfill({ status: 202, json: { id: 2, status: "pending" } });
       }
@@ -1020,11 +1121,33 @@ test.describe("station pull diagnostics", () => {
       route.fulfill({ json: { ...record, calls } }));
   });
 
+  test("empty incremental pull shows the query window and the ledger count after log expiry", async ({ page }, info) => {
+    const item = { ...record, ...unchangedPull, created_at: "2026-12-21T05:49:58Z", completed_at: "2026-12-21T05:49:59Z" };
+    await page.route("**/charging-interfaces/me/records?*", (route) =>
+      route.fulfill({ json: { items: [item], total: 1, page: 1, page_size: 20 } }));
+    await page.route("**/charging-interfaces/me/records/83", (route) =>
+      route.fulfill({ json: { ...item, calls: calls.map((c) => ({ ...c, requested_at: item.created_at, available: false })) } }));
+    await page.goto(url + "&view=pull-records");
+    const panel = page.getByRole("region", { name: "拉取记录", exact: true });
+    for (const text of ["增量同步", "13:44:58", "未发现变更", "4 座场站"])
+      await expect(panel).toContainText(text);
+    const table = panel.getByRole("region", { name: "拉取记录列表" });
+    expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await panel.screenshot({ path: info.outputPath("history.png") });
+    await panel.getByRole("button", { name: "详情 #83" }).click();
+    await expect(panel.getByText(/未留存报文/)).toBeVisible();
+    for (const text of ["增量同步", "13:44:58", "未发现变更", "4 座场站"])
+      await expect(panel).toContainText(text);
+    await panel.screenshot({ path: info.outputPath("detail.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test("preserves filters, changes calls, and copies unrounded JSON", async ({ page }) => {
     const decoded = '{\n  "StationLng": 119.30000000000000001\n}';
     const log: ApiSchemas["PullLogView"] = {
       url: "https://example.test/v1/query_stations_info", request_json: '{"Seq":"0002"}',
-      params_json: '{"PageNo":1}', response_json: '{"Ret":0}', decoded_json: decoded,
+      params_json: '{"PageNo":1,"PageSize":10,"LastQueryTime":"2026-12-01 10:56:00"}', response_json: '{"Ret":0}', decoded_json: decoded,
       parsed_json: '[{"入库":"新增"}]', masked: false, expires_at: "2026-12-08T03:01:00Z",
     };
     await page.addInitScript(() => {
@@ -1054,6 +1177,7 @@ test.describe("station pull diagnostics", () => {
     expect(reads).toHaveLength(0);
     await panel.getByText("详情", { exact: true }).click();
     await expect(panel.getByLabel("请求报文内容")).toContainText("0002");
+    await expect(panel).toContainText("增量同步 · 查询起始时间（北京）2026-12-01 10:56:00");
     await panel.getByRole("tab", { name: "解析与入库" }).click();
     await expect(panel.getByLabel("解析与入库内容")).toContainText("新增");
     await panel.getByRole("tab", { name: "解密数据" }).click();

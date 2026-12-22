@@ -75,6 +75,20 @@ export function PullPackets({ item, canView, revision, method }: {
   );
 }
 
+// Older tasks have no stored scope. Use only this authorized call's original parameters.
+function historicalScope(params: string) {
+  try {
+    const data = JSON.parse(params);
+    if (!Number.isInteger(data?.PageNo) || !Number.isInteger(data.PageSize)) return null;
+    if (!("LastQueryTime" in data)) return "全量拉取 · 不限时间";
+    if (typeof data.LastQueryTime === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(data.LastQueryTime))
+      return "增量同步 · 查询起始时间（北京）" + data.LastQueryTime;
+  } catch {
+    // Missing or masked parameters cannot establish a mode.
+  }
+  return null;
+}
+
 function Packet({ task, call, tab }: { task: Detail; call: Call; tab: Tab }) {
   const [result, setResult] = useState<{ log?: Log; error?: string }>({});
   useEffect(() => {
@@ -98,12 +112,14 @@ function Packet({ task, call, tab }: { task: Detail; call: Call; tab: Tab }) {
   const text = log[content[tab]];
   const auth = call.method === "query_token";
   const parsed = tab === "解析与入库";
+  const scope = !auth && !task.pull_mode ? historicalScope(log.params_json) : null;
   const missing = parsed && auth ? "令牌请求用于鉴权，不涉及场站入库。"
     : tab === "响应报文" ? "未收到可展示的 JSON 响应报文。"
     : "本次请求没有可展示的解析数据，请核对响应和错误信息。";
   return (
     <div className="receipt-log">
       <div className="pull-url"><strong>请求地址</strong> <code>{log.url}</code></div>
+      {scope && <p className="muted">本次请求参数显示为{scope}</p>}
       {log.masked && <small className="muted">{auth
         ? "已隐藏密钥、访问令牌及鉴权密文。"
         : "已隐藏未通过验证的报文内容、敏感字段或授权范围外的数据。"}</small>}
