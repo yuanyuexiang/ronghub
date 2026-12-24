@@ -4133,6 +4133,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync Quality */
+        get: operations["sync_quality_api_v1_sync_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure Schedule */
+        put: operations["configure_schedule_api_v1_sync_schedule_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sync/tasks": {
         parameters: {
             query?: never;
@@ -4163,6 +4197,23 @@ export interface paths {
         put?: never;
         /** Create Own Station Sync */
         post: operations["create_own_station_sync_api_v1_sync_tasks_me_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/tasks/{task_id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconciliation */
+        get: operations["reconciliation_api_v1_sync_tasks__task_id__reconciliation_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8336,6 +8387,17 @@ export interface components {
              */
             status: "submitted";
         };
+        /** OrderDifference */
+        OrderDifference: {
+            /** Local Kwh */
+            local_kwh: string | null;
+            /** Order Hint */
+            order_hint: string;
+            /** Reason */
+            reason: string;
+            /** Upstream Kwh */
+            upstream_kwh: string | null;
+        };
         /** OrderMetric */
         OrderMetric: {
             /** Known Orders */
@@ -8353,6 +8415,29 @@ export interface components {
             missing_orders: number;
             /** Value */
             value: string | null;
+        };
+        /** OrderReconciliation */
+        OrderReconciliation: {
+            /** Difference Count */
+            difference_count: number;
+            /** Differences */
+            differences: components["schemas"]["OrderDifference"][];
+            /** Duplicate Orders */
+            duplicate_orders: number;
+            /** Local Kwh */
+            local_kwh: string | null;
+            /** Local Orders */
+            local_orders: number;
+            /** Matched Orders */
+            matched_orders: number;
+            /** Recovered Orders */
+            recovered_orders: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Upstream Kwh */
+            upstream_kwh: string | null;
+            /** Upstream Orders */
+            upstream_orders: number;
         };
         /** OrderStream */
         OrderStream: {
@@ -10972,6 +11057,28 @@ export interface components {
             /** Value */
             value: number | string;
         };
+        /** ScheduleInput */
+        ScheduleInput: {
+            /** Inventory Minutes */
+            inventory_minutes: number;
+            /** Operator Id */
+            operator_id: number;
+            /** Orders Daily */
+            orders_daily: boolean;
+            /** Source */
+            source: string;
+            /** Status Minutes */
+            status_minutes: number;
+        };
+        /** ScheduleOptions */
+        ScheduleOptions: {
+            /** Inventory Minutes */
+            inventory_minutes: number;
+            /** Orders Daily */
+            orders_daily: boolean;
+            /** Status Minutes */
+            status_minutes: number;
+        };
         /** SmsAuthOptions */
         SmsAuthOptions: {
             /** Demo Mode */
@@ -12498,6 +12605,12 @@ export interface components {
             force_full: boolean;
             /** Operator Id */
             operator_id: number;
+            /**
+             * Purpose
+             * @default inventory
+             * @enum {string}
+             */
+            purpose: "inventory" | "status";
             /** Request Key */
             request_key: string;
             /**
@@ -12524,6 +12637,34 @@ export interface components {
             /** Items */
             items: components["schemas"]["OperatorItem"][];
         };
+        /** SyncQuality */
+        SyncQuality: {
+            /** Charging Stale Minutes */
+            charging_stale_minutes: number;
+            /** Connectors */
+            connectors: number;
+            /** Failed 24H */
+            failed_24h: number;
+            /** Last Inventory At */
+            last_inventory_at: string | null;
+            /** Last Order Day */
+            last_order_day: string | null;
+            /** Last Status At */
+            last_status_at: string | null;
+            /** Missing */
+            missing: number;
+            /** Orders Available */
+            orders_available: boolean;
+            /** Pending */
+            pending: number;
+            schedule: components["schemas"]["ScheduleOptions"];
+            /** Stale */
+            stale: number;
+            /** Stale Minutes */
+            stale_minutes: number;
+            /** Stations */
+            stations: number;
+        };
         /** SyncRequest */
         SyncRequest: {
             /**
@@ -12542,6 +12683,8 @@ export interface components {
             completed_at: string | null;
             /** Created At */
             created_at: string;
+            /** Difference Count */
+            difference_count?: number | null;
             /** Error */
             error: string | null;
             /** Id */
@@ -12571,6 +12714,8 @@ export interface components {
             source: string;
             /** Status */
             status: string;
+            /** Trigger */
+            trigger?: string | null;
         };
         /** SyncTaskList */
         SyncTaskList: {
@@ -35318,9 +35463,169 @@ export interface operations {
             };
         };
     };
+    sync_quality_api_v1_sync_quality_get: {
+        parameters: {
+            query: {
+                operator_id: number;
+                source: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncQuality"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    configure_schedule_api_v1_sync_schedule_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncQuality"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     sync_tasks_api_v1_sync_tasks_get: {
         parameters: {
             query?: {
+                purpose?: ("inventory" | "status" | "orders") | null;
                 request_key?: string | null;
             };
             header?: never;
@@ -35572,6 +35877,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncTaskItem"];
+                };
+            };
+            /** @description Login required or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capability, scope, CSRF or origin rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or inaccessible resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description State/version conflict or unconfirmed production rule */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input; validation details omit submitted values */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit; observe Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds before retry */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reconciliation_api_v1_sync_tasks__task_id__reconciliation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReconciliation"];
                 };
             };
             /** @description Login required or invalid credentials */

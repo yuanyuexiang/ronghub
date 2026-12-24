@@ -22,9 +22,14 @@ const connectorStates = [
 
 function ConnectorStatusStrip({
   values,
+  observed,
 }: {
   values: Record<(typeof connectorStates)[number][0], number> | null;
+  observed: number;
 }) {
+  const unknown = values
+    ? observed - connectorStates.reduce((total, [key]) => total + values[key], 0)
+    : 0;
   return (
     <dl className="supervision-connector-states" aria-label="充电枪状态计数">
       {connectorStates.map(([key, label]) => (
@@ -36,6 +41,12 @@ function ConnectorStatusStrip({
           <dd>{values ? number.format(values[key]) : "—"}</dd>
         </div>
       ))}
+      {unknown > 0 && (
+        <div>
+          <dt><i className="map-dot" />其他或未知</dt>
+          <dd>{number.format(unknown)}</dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -102,6 +113,7 @@ export function SupervisionMapOverview({
       <div className="panel supervision-connector-strip">
         <h2>充电枪状态</h2>
         <ConnectorStatusStrip
+          observed={overview?.observed_connectors ?? 0}
           values={
             overview?.observed_connectors
               ? {
@@ -212,6 +224,7 @@ export function SupervisionMapDetail({
         <>
           <h4>充电枪状态</h4>
           <ConnectorStatusStrip
+            observed={snapshot?.observed_count ?? 0}
             values={snapshot?.observed_count ? snapshot : null}
           />
           <small className="muted">

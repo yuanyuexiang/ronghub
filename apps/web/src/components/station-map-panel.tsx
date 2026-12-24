@@ -881,7 +881,7 @@ export function StationMapPanel({
           </MapListFrame>
         </div>
         <p className="map-data-note">
-          运行状态来自最近同步快照，缺失时显示未知。地图仅显示可用的 WGS84
+          运行状态来自最近同步快照，缺失或过期的枪口状态按未知处理。地图仅显示可用的 WGS84
           坐标。
           {data && (
             <>

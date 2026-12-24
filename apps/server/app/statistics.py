@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.dependencies import scope
+from app.energy_rollup import eligible_for_total, order_derived
 from app.models import EnergyRecord, Operator, Station, now
 
 
@@ -72,7 +73,9 @@ def report(
             select(
                 EnergyRecord.day,
                 func.sum(EnergyRecord.kwh),
-                func.count(),
+                # Multiple completed orders are one day of observations, not duplicate meter days.
+                func.count().filter(~order_derived())
+                + func.count(func.distinct(EnergyRecord.station_id)).filter(order_derived()),
                 func.count(func.distinct(EnergyRecord.station_id)),
                 func.array_agg(func.distinct(EnergyRecord.source)),
             )
@@ -80,7 +83,7 @@ def report(
                 EnergyRecord.station_id.in_(ids),
                 EnergyRecord.day >= earliest,
                 EnergyRecord.day <= end,
-                EnergyRecord.eligible.is_(True),
+                eligible_for_total(),
             )
             .group_by(EnergyRecord.day)
             .order_by(EnergyRecord.day)
@@ -186,7 +189,7 @@ def report(
                 EnergyRecord.station_id.in_(ids),
                 EnergyRecord.day >= start,
                 EnergyRecord.day <= end,
-                EnergyRecord.eligible.is_(True),
+                eligible_for_total(),
             )
             .group_by(EnergyRecord.station_id)
         ).all()

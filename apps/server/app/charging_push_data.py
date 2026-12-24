@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import faults, orders
 from app.customer_charging import BEIJING, SITE_STATE
+from app.energy_rollup import ORDER_PREFIX
 from app.models import Connector, EnergyRecord, Equipment, FaultEvent, Station, now
 
 PushMethod = Literal[
@@ -321,8 +322,12 @@ def apply_alarm(db, channel, target, data):
 
 def order_energy_source(source):
     if len(source) <= 43:
-        return f"orders-{source}"
-    return f"orders-{source[:25]}-{sha256(source.encode()).hexdigest()[:16]}"
+        return f"{ORDER_PREFIX}{source}"
+    return f"{ORDER_PREFIX}{source[:25]}-{sha256(source.encode()).hexdigest()[:16]}"
+
+
+def order_energy_id(operator_id: int, sequence: str) -> str:
+    return sha256(f"{operator_id}:{sequence}".encode()).hexdigest()
 
 
 def apply_order(db, channel, target, data):
@@ -355,9 +360,7 @@ def apply_order(db, channel, target, data):
             insert(EnergyRecord)
             .values(
                 source=order_energy_source(channel.source),
-                external_id=sha256(
-                    f"{channel.operator_id}:{data.StartChargeSeq}".encode()
-                ).hexdigest(),
+                external_id=order_energy_id(channel.operator_id, data.StartChargeSeq),
                 station_id=station.id,
                 day=ended.date(),
                 kwh=data.Elect,

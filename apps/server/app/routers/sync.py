@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import select
@@ -14,10 +16,19 @@ from app.config import settings
 from app.contracts import OperatorList
 from app.customer_charging import ChargingSyncError
 from app.dependencies import DB, Actor, SnapshotActor
-from app.models import Audit, ChargingInterface, ChargingPullHistory, Operator, SyncTask
+from app.models import Audit, ChargingInterface, ChargingPullHistory, Operator, SyncTask, now
 from app.operational_contracts import SyncAccepted, SyncTaskItem, SyncTaskList
+from app.order_reconciliation import OrderReconciliation
 from app.reporting import SnapshotDB
 from app.scopes import require_global
+from app.sync_schedule import (
+    ScheduleInput,
+    SyncQuality,
+    order_scope,
+    quality,
+    set_schedule,
+    source_config,
+)
 
 router = APIRouter()
 
@@ -28,6 +39,7 @@ class SyncRequest(BaseModel):
 
 
 class SyncInput(SyncRequest):
+    purpose: Literal["inventory", "status"] = "inventory"
     operator_id: int
     source: str = Field(default="demo", min_length=1, max_length=50)
 
@@ -64,6 +76,8 @@ def task_item(task: SyncTask) -> SyncTaskItem:
         status=task.status,
         operator_id=task.operator_id,
         purpose=task.purpose,
+        trigger=task.pull_trigger,
+        difference_count=task.reconciliation["difference_count"] if task.reconciliation else None,
         query_day=task.query_day.isoformat() if task.query_day else None,
         attempts=task.attempts,
         error=task.error,
@@ -79,23 +93,32 @@ def task_item(task: SyncTask) -> SyncTaskItem:
 def enqueue_task(db, user, operator_id, source, body: SyncRequest, config_version):
     from app.sync import enqueue_once
 
+    purpose = body.purpose if isinstance(body, SyncInput) else "inventory"
+
     try:
         task, created = enqueue_once(
-            db, operator_id, body.request_key, source=source, config_version=config_version,
+            db,
+            operator_id,
+            body.request_key,
+            source=source,
+            config_version=config_version,
             force_full=body.force_full,
+            purpose=purpose,
             pull_trigger=user.role if source != "demo" else None,
         )
     except ChargingSyncError as exc:
         raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, "请求标识冲突") from exc
-    if task.operator_id != operator_id or task.purpose != "inventory":
+    if task.operator_id != operator_id or task.purpose != purpose:
         raise HTTPException(409, "请求标识已用于其他同步任务")
     if created:
         db.add(
             Audit(
-                user_id=user.id, action="sync.enqueue", object_id=task.id,
-                detail={"source": source, "force_full": body.force_full},
+                user_id=user.id,
+                action="sync.enqueue",
+                object_id=task.id,
+                detail={"source": source, "force_full": body.force_full, "purpose": purpose},
             )
         )
     return task
@@ -183,6 +206,8 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
     if not operator:
         raise HTTPException(404, "运营商不存在")
     config_version = None
+    if body.purpose == "status" and (body.force_full or body.source == "demo"):
+        raise HTTPException(409, "状态查询仅支持客户数据源，不能指定台账全量模式")
     if body.source == "demo":
         if body.force_full:
             raise HTTPException(409, "仅客户场站数据源支持全量拉取")
@@ -191,7 +216,7 @@ def create_sync(body: SyncInput, user: Actor, db: DB, response: Response):
     else:
         row = db.get(ChargingInterface, operator.id)
         config_version = row.version if row and row.approved_source else None
-        if not sync_config(db, operator.id, body.source, "inventory", config_version):
+        if not sync_config(db, operator.id, body.source, body.purpose, config_version):
             raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
     task = enqueue_task(db, user, body.operator_id, body.source, body, config_version)
     result = SyncAccepted.model_validate({"id": task.id, "status": task.status})
@@ -205,12 +230,15 @@ def sync_tasks(
     user: SnapshotActor,
     db: SnapshotDB,
     response: Response,
+    purpose: Literal["inventory", "status", "orders"] | None = None,
     request_key: str | None = Query(None, min_length=8, max_length=100),
 ):
     response.headers["Cache-Control"] = "no-store"
     if user.role != "regulator":
         raise HTTPException(403, "仅监管人员可管理同步")
-    stmt = select(SyncTask).where(SyncTask.purpose.in_(["inventory", "orders"]))
+    stmt = select(SyncTask).where(SyncTask.purpose.in_(["inventory", "orders", "status"]))
+    if purpose:
+        stmt = stmt.where(SyncTask.purpose == purpose)
     if request_key is not None:
         stmt = stmt.where(SyncTask.request_key == request_key)
     rows = db.scalars(stmt.order_by(SyncTask.id.desc()).limit(50))
@@ -259,3 +287,70 @@ def operator_choices(user: SnapshotActor, db: SnapshotDB, response: Response):
             for oid, name in db.execute(select(Operator.id, Operator.name).order_by(Operator.id))
         ],
     }
+
+
+def regulator(user, response):
+    response.headers["Cache-Control"] = "no-store"
+    if user.role != "regulator":
+        raise HTTPException(403, "仅监管人员可管理同步")
+    require_global(user)
+
+
+@router.get("/api/v1/sync/quality", response_model=SyncQuality)
+def sync_quality(
+    user: SnapshotActor,
+    db: SnapshotDB,
+    response: Response,
+    operator_id: int = Query(gt=0),
+    source: str = Query(min_length=1, max_length=50),
+):
+    regulator(user, response)
+    config = source_config(db, operator_id, source)
+    if not config:
+        raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
+    return quality(db, config)
+
+
+@router.put("/api/v1/sync/schedule", response_model=SyncQuality)
+def configure_schedule(
+    body: ScheduleInput,
+    user: Actor,
+    db: DB,
+    request: Request,
+    response: Response,
+):
+    regulator(user, response)
+    authorize_business_write(db, user, request, "sync.write")
+    db.get(Operator, body.operator_id, with_for_update=True)
+    config = source_config(db, body.operator_id, body.source)
+    if not config:
+        raise HTTPException(409, "客户数据源未启用或未绑定该运营商")
+    if body.orders_daily and not order_scope(db, config):
+        raise HTTPException(409, "请先启用同一数据来源的拉取和订单推送")
+    set_schedule(db, body, now())
+    db.add(
+        Audit(
+            user_id=user.id,
+            action="sync.schedule",
+            object_id=body.operator_id,
+            detail=body.model_dump(),
+        )
+    )
+    result = quality(db, config)
+    db.commit()
+    return result
+
+
+@router.get("/api/v1/sync/tasks/{task_id}/reconciliation", response_model=OrderReconciliation)
+def reconciliation(task_id: int, user: SnapshotActor, db: SnapshotDB, response: Response):
+    regulator(user, response)
+    require(db, user, "orders.read")
+    task = db.get(SyncTask, task_id)
+    if (
+        not task
+        or task.purpose != "orders"
+        or task.status != "succeeded"
+        or not task.reconciliation
+    ):
+        raise HTTPException(404, "本次任务没有对账报告")
+    return task.reconciliation

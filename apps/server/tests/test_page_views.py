@@ -166,3 +166,78 @@ def test_ranking_falls_back_to_completed_orders_only_for_days_without_records(ac
         with SessionLocal.begin() as db:
             db.execute(delete(ChargingOrder).where(ChargingOrder.station_id == sids[0]))
             db.execute(delete(EnergyRecord).where(EnergyRecord.station_id == sids[0]))
+
+
+def test_ranking_cross_midnight_and_order_energy_is_a_fallback(accounts):
+    from app.charging_push_data import order_energy_source
+
+    names, password, sids = accounts
+    sid = sids[0]
+    zone = ZoneInfo("Asia/Shanghai")
+    today = datetime.now(zone).date()
+    midnight = datetime.combine(today, datetime.min.time(), zone)
+    yesterday = today - timedelta(days=1)
+    dates = {"start_date": str(yesterday), "end_date": str(today)}
+    with SessionLocal.begin() as db:
+        station = db.get(Station, sid)
+        source = order_energy_source(station.source)
+        db.add(
+            ChargingOrder(
+                station_id=sid,
+                operator_id=station.operator_id,
+                source=station.source,
+                external_id=f"night-{sid}",
+                status="completed",
+                kwh=Decimal("3.333333"),
+                started_at=midnight - timedelta(minutes=10),
+                ended_at=midnight,
+                duration_seconds=600,
+                source_updated_at=midnight,
+            )
+        )
+
+    def add_energy(db, key, day, kwh, stream=source):
+        db.add(
+            EnergyRecord(
+                station_id=sid,
+                source=stream,
+                external_id=f"night-{sid}-{key}",
+                day=day,
+                kwh=Decimal(kwh),
+            )
+        )
+
+    try:
+        client = login(names[0], password)
+        ranking = "/api/v1/page-views/station-ranking"
+        (row,) = client.get(ranking).json()["items"]
+        assert row["today_kwh"] == "3.333333" and row["yesterday_kwh"] is None
+        with SessionLocal.begin() as db:
+            add_energy(db, "a", today, "3.333333")
+            add_energy(db, "b", today, "1.000001")
+        (row,) = client.get(ranking).json()["items"]
+        assert (
+            row["from_orders"] and row["today_kwh"] == "4.333334" and row["yesterday_kwh"] is None
+        )
+        data = client.get("/api/v1/statistics", params=dates).json()
+        assert data["coverage"]["duplicate_records"] == 0
+        assert data["total_kwh"] == "4.333334"
+        with SessionLocal.begin() as db:
+            add_energy(db, "c", today, "5", "meter")
+            add_energy(db, "d", yesterday, "0.111111")
+        data = client.get("/api/v1/statistics", params=dates).json()
+        assert data["total_kwh"] == data["ranking"][0]["kwh"] == "5.111111"
+        assert client.get("/api/v1/dashboard").json()["energy_total"] == "5.111111"
+        rows = client.get(ranking).json()["items"]
+        assert len(rows) == 2
+        assert {row["source"]: row["today_kwh"] for row in rows} == {
+            source: None,
+            "meter": "5.000000",
+        }
+        daily = "/api/v1/page-views/daily-energy"
+        assert client.get(daily, params=dates).json()["items"][0]["kwh"] == "5.000000"
+        by_source = client.get(daily, params={**dates, "source": source})
+        assert by_source.json()["items"][0]["kwh"] == "4.333334"
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(delete(EnergyRecord).where(EnergyRecord.station_id == sid))

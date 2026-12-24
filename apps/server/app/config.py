@@ -88,6 +88,8 @@ class Settings(BaseSettings):
         default=DEFAULT_LOGIN_THROTTLE_SECONDS, ge=15, le=DEFAULT_LOGIN_THROTTLE_SECONDS
     )
     allowed_origins: list[str] = ["http://127.0.0.1:3000", "http://localhost:3000"]
+    charging_stale_minutes: int = Field(default=5, ge=1, le=1440)
+    connector_stale_minutes: int = Field(default=720, ge=1, le=10080)
     charging_integration: ChargingIntegration | None = None
     charging_interface_key: SecretStr | None = None
     charging_interface_endpoints: dict[ChargingChannel, ChargingEndpoint] | None = None

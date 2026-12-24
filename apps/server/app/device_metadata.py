@@ -8,6 +8,8 @@ until the customer supplies a formal dictionary. Runtime intervals stay separate
 from datetime import date, datetime
 from typing import Literal
 
+from app.connector_freshness import effective_status
+
 EquipmentType = Literal["dc", "ac", "ac_dc", "wireless", "ordered", "v2g", "other"]
 TYPES = {
     "dc": "直流设备",
@@ -100,11 +102,11 @@ def equipment_profile(row):
     }
 
 
-def connector_profile(row):
+def connector_profile(row, at=None):
     return {
         "id": row.id,
         "external_id": row.external_id,
-        "status": row.status,
+        "status": effective_status(row, at),
         "name": row.name,
         "interface_type": row.interface_type,
     }

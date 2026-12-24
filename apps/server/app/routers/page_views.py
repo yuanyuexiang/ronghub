@@ -13,8 +13,10 @@ from sqlalchemy import literal as sql_literal
 
 from app import subsidy_statistics
 from app.authorization import require
+from app.connector_freshness import displayed_status, effective_status
 from app.dependencies import SnapshotActor
-from app.models import ChargingOrder, Connector, EnergyRecord, Equipment, Operator, Station
+from app.energy_rollup import eligible_for_total, order_derived
+from app.models import ChargingOrder, Connector, EnergyRecord, Equipment, Operator, Station, now
 from app.reporting import SnapshotDB
 from app.scopes import station_scope
 
@@ -84,12 +86,14 @@ def monitoring(
         .join(Operator, Operator.id == Station.operator_id)
         .where(Equipment.station_id.in_(ids))
     )
+    at = now()
+    state = displayed_status(at)
     counts = db.execute(
-        select(Connector.status, func.count())
+        select(state, func.count())
         .select_from(Connector)
         .join(Equipment, Equipment.id == Connector.equipment_id)
         .where(Equipment.station_id.in_(ids))
-        .group_by(Connector.status)
+        .group_by(state)
     )
     states = {state: count for state, count in counts}
     if element != "operating":
@@ -120,9 +124,13 @@ def monitoring(
                 "equipment_name": equipment.name,
                 "equipment_code": equipment.external_id,
                 "connector_code": connector.external_id if connector else None,
-                "state": connector.status if connector else "unknown",
+                "state": effective_status(connector, at) if connector else "unknown",
                 "source": station.source,
-                "synced_at": station.synced_at.isoformat(),
+                "synced_at": (
+                    connector.source_observed_at
+                    if connector and connector.source_observed_at
+                    else station.synced_at
+                ).isoformat(),
             }
             for connector, equipment, station, name in rows
         ],
@@ -142,8 +150,7 @@ class RankingRow(BaseModel):
     source: str
     yesterday_kwh: str | None
     today_kwh: str | None
-    # True when a day lacked an independent energy record and the figure sums
-    # that day's completed orders instead (prototype a5f7lKByn ranking).
+    # Both persisted order energy and the fallback use the Beijing completion day.
     from_orders: bool = False
 
 
@@ -173,25 +180,31 @@ def ranking(
         EnergyRecord.source.label("source"),
         EnergyRecord.day.label("day"),
         EnergyRecord.kwh.label("kwh"),
-        sql_literal(False).label("from_orders"),
+        order_derived().label("from_orders"),
     ).where(
         EnergyRecord.station_id.in_(ids),
-        EnergyRecord.eligible.is_(True),
+        eligible_for_total(),
         EnergyRecord.day.in_(days),
     )
-    order_day = func.date(func.timezone("Asia/Shanghai", ChargingOrder.started_at))
+    order_day = func.date(func.timezone("Asia/Shanghai", ChargingOrder.ended_at))
     ordered = select(
         ChargingOrder.station_id.label("station_id"),
         ChargingOrder.source.label("source"),
         order_day.label("day"),
         ChargingOrder.kwh.label("kwh"),
         sql_literal(True).label("from_orders"),
+    ).join(
+        Station,
+        and_(
+            Station.id == ChargingOrder.station_id,
+            Station.operator_id == ChargingOrder.operator_id,
+        ),
     ).where(
         ChargingOrder.station_id.in_(ids),
         ChargingOrder.status == "completed",
         ChargingOrder.kwh.is_not(None),
-        ChargingOrder.started_at >= datetime.combine(yesterday, datetime.min.time(), BEIJING),
-        ChargingOrder.started_at
+        ChargingOrder.ended_at >= datetime.combine(yesterday, datetime.min.time(), BEIJING),
+        ChargingOrder.ended_at
         < datetime.combine(today + timedelta(days=1), datetime.min.time(), BEIJING),
         ~exists().where(
             and_(
@@ -277,7 +290,7 @@ def daily_energy(
         select(EnergyRecord.day, func.sum(EnergyRecord.kwh))
         .where(
             EnergyRecord.station_id.in_(ids),
-            EnergyRecord.eligible.is_(True),
+            EnergyRecord.eligible.is_(True) if source else eligible_for_total(),
             EnergyRecord.day.between(start_date, end_date),
         )
         .group_by(EnergyRecord.day)

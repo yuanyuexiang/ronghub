@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import Integer, and_, case, cast, func, null, select
 
 from app.authorization import permissions
+from app.connector_freshness import displayed_status
 from app.models import (
     Connector,
     Equipment,
@@ -45,6 +46,7 @@ def latest_access_status():
 
 
 def query(db, user, filters, include_overview=False, include_access_status=False):
+    connector_state = displayed_status()
     counts = (
         select(
             Equipment.station_id.label("station_id"),
@@ -53,7 +55,7 @@ def query(db, user, filters, include_overview=False, include_access_status=False
                 func.sum(
                     case(
                         (
-                            Connector.status.in_(
+                            connector_state.in_(
                                 ["fault", "faulted"] if state == "fault" else [state]
                             ),
                             1,

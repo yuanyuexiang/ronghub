@@ -11,8 +11,10 @@ from sqlalchemy import Date, DateTime, case, cast, func, select, tuple_
 
 from app.authorization import permissions
 from app.charging_report import OrderStream, Period, window
+from app.connector_freshness import displayed_status
 from app.decimal_contracts import DecimalText
 from app.device_metadata import EquipmentType
+from app.energy_rollup import ORDER_PREFIX
 from app.models import (
     ApprovalAction,
     ChargingOrder,
@@ -315,7 +317,9 @@ def report(db, user, period, point, include_daily_trend=False, filters=None):
                     kwh=str(row.kwh),
                     records=row.records,
                     observed_station_days=row.days,
-                    duplicate_station_days=row.records - row.days,
+                    duplicate_station_days=(
+                        0 if row.source.startswith(ORDER_PREFIX) else row.records - row.days
+                    ),
                 )
             )
         historical = observations(trend_first, point)
@@ -401,8 +405,9 @@ def report(db, user, period, point, include_daily_trend=False, filters=None):
         .select_from(Station)
         .where(Station.id.in_(select(stock.c.id)), Station.site_state == "offline")
     )
+    connector_state = displayed_status()
     group = case(
-        *[(Connector.status.in_(states), key) for key, states in CONNECTOR_GROUPS.items()],
+        *[(connector_state.in_(states), key) for key, states in CONNECTOR_GROUPS.items()],
         else_="unknown",
     )
     connector_counts = dict(

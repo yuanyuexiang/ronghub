@@ -3,6 +3,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 
 from app.authorization import permissions
+from app.energy_rollup import eligible_for_total
 from app.models import (
     EnergyRecord,
     RatingApplication,
@@ -59,7 +60,7 @@ def summary(db, user, station_ids):
     if "statistics.read" in granted:
         total = db.scalar(
             select(func.sum(EnergyRecord.kwh)).where(
-                EnergyRecord.station_id.in_(station_ids), EnergyRecord.eligible.is_(True)
+                EnergyRecord.station_id.in_(station_ids), eligible_for_total()
             )
         )
         data["energy_total"] = str(total) if total is not None else None

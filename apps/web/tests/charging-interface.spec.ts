@@ -1122,21 +1122,21 @@ test.describe("station pull diagnostics", () => {
   });
 
   test("empty incremental pull shows the query window and the ledger count after log expiry", async ({ page }, info) => {
-    const item = { ...record, ...unchangedPull, created_at: "2026-12-21T05:49:58Z", completed_at: "2026-12-21T05:49:59Z" };
+    const item = { ...record, ...unchangedPull, trigger: "scheduled", created_at: "2026-12-21T05:49:58Z", completed_at: "2026-12-21T05:49:59Z" };
     await page.route("**/charging-interfaces/me/records?*", (route) =>
       route.fulfill({ json: { items: [item], total: 1, page: 1, page_size: 20 } }));
     await page.route("**/charging-interfaces/me/records/83", (route) =>
       route.fulfill({ json: { ...item, calls: calls.map((c) => ({ ...c, requested_at: item.created_at, available: false })) } }));
     await page.goto(url + "&view=pull-records");
     const panel = page.getByRole("region", { name: "拉取记录", exact: true });
-    for (const text of ["增量同步", "13:44:58", "未发现变更", "4 座场站"])
+    for (const text of ["定时同步", "增量同步", "13:44:58", "未发现变更", "4 座场站"])
       await expect(panel).toContainText(text);
     const table = panel.getByRole("region", { name: "拉取记录列表" });
     expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await panel.screenshot({ path: info.outputPath("history.png") });
     await panel.getByRole("button", { name: "详情 #83" }).click();
     await expect(panel.getByText(/未留存报文/)).toBeVisible();
-    for (const text of ["增量同步", "13:44:58", "未发现变更", "4 座场站"])
+    for (const text of ["定时同步", "增量同步", "13:44:58", "未发现变更", "4 座场站"])
       await expect(panel).toContainText(text);
     await panel.screenshot({ path: info.outputPath("detail.png") });
     await page.setViewportSize({ width: 390, height: 844 });

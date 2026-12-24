@@ -34,6 +34,7 @@ from app.operational_contracts import SyncAccepted
 from app.reporting import SnapshotDB
 from app.routers.charging_interfaces import own_company, regulator
 from app.scopes import require_global
+from app.sync_schedule import order_scope
 
 router = APIRouter(tags=["charging-push"])
 BASE = "/api/v1/charging-push"
@@ -414,7 +415,7 @@ def order_pull_config(db, row):
     outbound = db.get(ChargingInterface, row.operator_id)
     version = outbound.version if outbound and outbound.approved_source else None
     config = sync_config(db, row.operator_id, row.source, "orders", version)
-    if config and config.upstream_operator_id == row.upstream_operator_id:
+    if config and order_scope(db, config):
         return config, version
     return None
 
@@ -444,6 +445,7 @@ def order_backfill(operator_id: int, body: BackfillRequest, user: Actor, request
             purpose="orders",
             config_version=version,
             query_day=body.day,
+            pull_trigger="regulator",
         )
     except ChargingSyncError as error:
         raise HTTPException(409, str(error)) from None

@@ -312,6 +312,24 @@ def check_log_access(operator, other, admin, association, rows, monkeypatch):
         assert operator.get(log_url).status_code == 503
 
 
+def check_reconciliation_access(task_id, admin, others, monkeypatch):
+    url = f"/api/v1/sync/tasks/{task_id}/reconciliation"
+    response = admin.get(url)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json()["difference_count"] == 0
+    assert response.json()["matched_orders"] == 1
+    assert response.json()["upstream_kwh"] == response.json()["local_kwh"] == "42.005000"
+    for actor in others:
+        assert actor.get(url).status_code == 403
+    for grant in ("orders.read", "sync.read"):
+        with monkeypatch.context() as patch:
+            patch.setattr("app.authorization.permissions", lambda db, user, grant=grant: {grant})
+            assert admin.get(url).status_code == 403
+    with monkeypatch.context() as patch:
+        patch.setattr("app.scopes.districts", lambda user: ["测试"])
+        assert admin.get(url).status_code == 403
+
+
 def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
     accounts, staff, monkeypatch
 ):
@@ -710,6 +728,26 @@ def test_push_registration_wire_receipts_tenant_isolation_and_backfill(
                 assert len(energy) == 1 and energy[0].kwh == Decimal("42.005")
                 assert energy[0].source == order_energy_source(source)
                 assert db.get(SyncTask, task_id).result == {"orders": 1, "changed": 0}
+            check_reconciliation_access(task_id, admin, (operator, other, association), monkeypatch)
+            # An empty upstream day must surface the unmatched local order without deleting it.
+            with monkeypatch.context() as patch:
+                patch.setattr("app.sync.ChargingClient.query", lambda *_: {"OrderInfos": []})
+                key = tag + "-recheck"
+                again = admin.post(
+                    route + "/order-backfill",
+                    json={"day": str(business_day), "request_key": key},
+                )
+                assert again.status_code == 202, again.text
+                second = again.json()["id"]
+                assert execute(claim(second))
+            tasks = admin.get("/api/v1/sync/tasks", params={"request_key": key})
+            assert tasks.json()["items"][0]["difference_count"] == 1
+            assert "differences" not in tasks.text
+            detail = admin.get(f"/api/v1/sync/tasks/{second}/reconciliation")
+            assert detail.json()["difference_count"] == 1
+            assert detail.json()["differences"][0]["order_hint"] == "**ID-1"
+            assert detail.json()["local_kwh"] == "42.005000"
+            assert "not-in-the-ledger" not in detail.text and "OID-1" not in detail.text
             inventory = select(SyncTask).where(
                 SyncTask.operator_id == operator_id, SyncTask.purpose == "inventory"
             )

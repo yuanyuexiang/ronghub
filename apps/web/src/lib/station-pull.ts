@@ -2,6 +2,18 @@ import type { ApiSchemas } from "./typed-api";
 
 type Pull = ApiSchemas["StationPullSummary"];
 
+const triggers: Record<string, string> = {
+  activation: "自动启用",
+  verification: "配置校验",
+  callback: "推送补拉",
+  scheduled: "定时同步",
+  operator: "运营商手动",
+  regulator: "监管端手动",
+};
+export function pullTrigger(trigger?: string | null) {
+  return triggers[trigger ?? ""] ?? "未记录";
+}
+
 export function pullMode(pull: Pull) {
   if (pull.pull_mode === "incremental") return "增量同步";
   if (pull.pull_mode === "full") return "全量拉取";

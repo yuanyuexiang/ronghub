@@ -21,7 +21,7 @@ from app.alert_period_worker import process_one
 from app.charging_interfaces import configured_source, sync_config
 from app.charging_pull_logs import PullTrace, purge_expired_pulls
 from app.charging_push import process_one as process_push
-from app.charging_push_data import Order, apply_order, connector_targets, source_time
+from app.charging_push_data import Order, PushDataError, connector_targets, source_time
 from app.charging_push_logs import purge_expired
 from app.config import settings
 from app.customer_charging import (
@@ -32,8 +32,11 @@ from app.customer_charging import (
     pull_stations,
 )
 from app.db import SessionLocal
-from app.models import ChargingPushChannel, Connector, Equipment, Operator, Station, SyncTask, now
+from app.models import Connector, Equipment, Operator, Station, SyncTask, now
+from app.order_reconciliation import reconcile_orders
 from app.pull_verification import complete_verification, resume_pending
+from app.station_status_pull import fetch_customer_status, import_customer_status
+from app.sync_schedule import enqueue_due, order_scope, schedule_enabled
 
 
 class Adapter(Protocol):
@@ -635,7 +638,7 @@ def fetch_customer_inventory(task: SyncTask, trace: PullTrace) -> tuple[StationP
 def fetch_customer_orders(source, operator_id, config_version, day):
     with SessionLocal() as db:
         config = sync_config(db, operator_id, source, "orders", config_version)
-        if config is None or day is None:
+        if config is None or day is None or order_scope(db, config) is None:
             raise ChargingSyncError("binding")
     with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as http:
         client = ChargingClient(config, http)
@@ -647,6 +650,8 @@ def fetch_customer_orders(source, operator_id, config_version, day):
                 "QueryStartTime": start.strftime("%Y-%m-%d %H:%M:%S"),
                 "QueryEndTime": end.strftime("%Y-%m-%d %H:%M:%S"),
             })
+            if payload.get("SuccStat", 0) != 0:
+                raise ChargingSyncError("payload")
             batch = payload.get("OrderInfos")
             if not isinstance(batch, list) or len(batch) >= 10000:
                 raise ChargingSyncError("payload")
@@ -663,17 +668,15 @@ def fetch_customer_orders(source, operator_id, config_version, day):
     return records
 
 
-def import_customer_orders(db, source, operator_id, records):
-    channel = db.get(ChargingPushChannel, operator_id, with_for_update=True)
-    if (
-        not channel or channel.status != "active" or channel.source != source
-        or "notification_orderInfo" not in channel.methods
-        or any(row.OperatorID != channel.upstream_operator_id for row in records)
-    ):
+def import_customer_orders(db, config, records, day):
+    scope = order_scope(db, config, lock=True)
+    if scope is None:
         raise ChargingSyncError("binding")
-    targets = connector_targets(db, channel, [row.ConnectorID for row in records], lock=True)
-    changed = sum(apply_order(db, channel, targets[row.ConnectorID], row) for row in records)
-    return {"orders": len(records), "changed": changed}
+    try:
+        targets = connector_targets(db, scope, {row.ConnectorID for row in records}, lock=True)
+    except PushDataError:
+        raise ChargingSyncError("binding") from None
+    return reconcile_orders(db, scope, targets, records, day)
 
 
 def execute(claimed, adapter: Adapter | None = None):
@@ -685,10 +688,14 @@ def execute(claimed, adapter: Adapter | None = None):
             with SessionLocal() as db:
                 task = db.get(SyncTask, task_id)
                 purpose, config_version, query_day = task.purpose, task.config_version, task.query_day
+                if not schedule_enabled(db, task):
+                    raise ChargingSyncError("disabled")
                 if source == "demo":
                     require_demo_operator(db, operator_id)
             if source == "demo":
                 records = (adapter or DemoAdapter()).fetch(operator_id)
+            elif purpose == "status":
+                records = fetch_customer_status(source, operator_id, config_version)
             elif purpose == "orders":
                 records = fetch_customer_orders(source, operator_id, config_version, query_day)
             else:
@@ -708,8 +715,12 @@ def execute(claimed, adapter: Adapter | None = None):
                 result = ingest(db, source, operator_id, records)
             elif not (config := sync_config(db, operator_id, source, purpose, config_version)):
                 raise ChargingSyncError("binding")
+            elif not schedule_enabled(db, task):
+                raise ChargingSyncError("disabled")
+            elif purpose == "status":
+                result = import_customer_status(db, config, records)
             elif purpose == "orders":
-                result = import_customer_orders(db, source, operator_id, records)
+                result, task.reconciliation = import_customer_orders(db, config, records, query_day)
             elif purpose == "verify":
                 if pulled.invalid:
                     raise ChargingSyncError("invalid_inventory")
@@ -791,6 +802,8 @@ def main():
     while True:
         if time.monotonic() >= next_check:
             resume_pending()
+            if not args.once:
+                enqueue_due()
             next_check = time.monotonic() + 15
         task = claim()
         if task:

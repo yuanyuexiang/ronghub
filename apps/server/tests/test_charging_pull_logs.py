@@ -306,6 +306,7 @@ def test_pull_mode_empty_results_and_manual_full_refresh(connected, monkeypatch)
     assert owner.post(sync, json=manual).json()["id"] == scheduled["id"]
     assert owner.post(sync, json={"request_key": manual["request_key"]}).status_code == 409
     assert owner.post(sync, json={"request_key": secrets.token_hex(8)}).status_code == 409
+
     # A transport failure and a worker retry must not switch a forced pull back to incremental.
     def offline(request):
         if request.url.path.endswith("query_token"):
@@ -339,3 +340,91 @@ def test_pull_mode_empty_results_and_manual_full_refresh(connected, monkeypatch)
     assert "LastQueryTime" not in params and refreshed["result"]["stations_updated"] == 1
     with SessionLocal() as db:
         assert db.get(SyncTask, refreshed["id"]).source_cursor > cursor
+
+
+def test_scheduled_incremental_and_status_reach_monitors(
+    connected, monkeypatch, staff, business_login
+):
+    from test_customer_charging import IV, KEY
+
+    from app import sync
+    from app.charging_wire import ChargingWire
+    from app.sync_schedule import enqueue_due
+
+    owner, other, first, config = connected
+    calls = []
+    wire = ChargingWire(b"sign-test", KEY, IV)
+    stamp = int(now().timestamp())
+
+    def provider(request):
+        method = request.url.path.split("/")[-1]
+        envelope = json.loads(request.content)
+        assert request.url.host == "charging.example.test"
+        if method == "query_token":
+            return token()
+        assert request.headers["authorization"] == "Bearer test-only-bearer"
+        params = wire.decrypt(envelope["Data"])
+        calls.append((method, params))
+        if method == "query_stations_info":
+            rows = [] if "LastQueryTime" in params else [station()]
+            return response(
+                {"PageNo": 1, "PageCount": len(rows), "ItemSize": len(rows), "StationInfos": rows}
+            )
+        assert method == "query_station_status" and params == {"StationIDs": ["S-1"]}
+        return response(
+            {
+                "StationStatusInfos": [
+                    {
+                        "StationID": "S-1",
+                        "ConnectorStatusInfos": [
+                            {"ConnectorID": "G-1", "Status": 3, "Time_stamp": stamp}
+                        ],
+                    }
+                ]
+            }
+        )
+
+    install(monkeypatch, provider)
+    monkeypatch.setattr("app.station_status_pull.httpx", sync.httpx)
+    assert execute(claim(first))
+    with TestClient(app, client=("sync-" + secrets.token_hex(8), 1)) as admin:
+        login = business_login(admin, staff[0][0], staff[1])
+        source = {"source": config.source, "operator_id": config.local_operator_id}
+        res = admin.put(
+            "/api/v1/sync/schedule",
+            headers={"x-csrf-token": login.json()["csrf_token"]},
+            json={
+                **source,
+                "inventory_minutes": 1440,
+                "status_minutes": 360,
+                "orders_daily": False,
+            },
+        )
+        assert res.status_code == 200 and res.json()["missing"] == 1
+        for purpose in ("inventory", "status"):
+            enqueue_due()
+            with SessionLocal() as db:
+                task = db.scalar(
+                    select(SyncTask).where(
+                        SyncTask.source == config.source, SyncTask.status == "pending"
+                    )
+                )
+                assert task.purpose == purpose and task.pull_trigger == "scheduled"
+            assert execute(claim(task.id))
+        assert (
+            len(calls) == 3
+            and "LastQueryTime" not in calls[0][1]
+            and "LastQueryTime" in calls[1][1]
+        )
+        quality = admin.get("/api/v1/sync/quality", params=source).json()
+        assert quality["connectors"] == 1 and quality["missing"] == quality["stale"] == 0
+        assert quality["last_inventory_at"] and quality["last_status_at"]
+        rows = owner.get("/api/v1/page-views/monitoring").json()["items"]
+        (row,) = [row for row in rows if row["source"] == config.source]
+        assert (
+            row["state"] == "charging"
+            and datetime.fromisoformat(row["synced_at"]).timestamp() == stamp
+        )
+        assert not other.get("/api/v1/page-views/monitoring").json()["items"]
+        record = owner.get(BASE).json()["items"][0]
+        assert record["trigger"] == "scheduled" and record["pull_mode"] == "incremental"

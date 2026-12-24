@@ -4,10 +4,11 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import case, func, or_, select
 
+from app.connector_freshness import displayed_status
 from app.contracts import ConnectorItem
 from app.dependencies import SnapshotActor, scope
 from app.device_metadata import STATES, TYPES, EquipmentType, connector_profile, equipment_profile
-from app.models import Connector, Equipment, Station
+from app.models import Connector, Equipment, Station, now
 from app.reporting import SnapshotDB
 
 router = APIRouter(prefix="/api/v1/stations", tags=["device-inventory"])
@@ -83,10 +84,11 @@ def query(
             if equipment_type == "unknown"
             else Equipment.equipment_type == equipment_type
         )
+    state = displayed_status()
     if connector_status:
         stmt = stmt.where(
             select(Connector.id)
-            .where(Connector.equipment_id == Equipment.id, Connector.status == connector_status)
+            .where(Connector.equipment_id == Equipment.id, state == connector_status)
             .exists()
         )
     ids = stmt.with_only_columns(Equipment.id).subquery()
@@ -109,7 +111,7 @@ def query(
         .where(Connector.equipment_id.in_(select(ids.c.id)))
     )
     if connector_status:
-        matching_stmt = matching_stmt.where(Connector.status == connector_status)
+        matching_stmt = matching_stmt.where(state == connector_status)
     matching_connectors = db.scalar(matching_stmt)
     counts = {}
     if rows:
@@ -117,7 +119,7 @@ def query(
             select(
                 Connector.equipment_id,
                 func.count(),
-                func.sum(case((Connector.status == connector_status, 1), else_=0)),
+                func.sum(case((state == connector_status, 1), else_=0)),
             )
             .where(Connector.equipment_id.in_([r.id for r in rows]))
             .group_by(Connector.equipment_id)
@@ -162,6 +164,8 @@ def connectors(
         select(Equipment.id).where(Equipment.station_id == station_id, Equipment.id == equipment_id)
     ):
         raise HTTPException(404, "设备不存在或不属于当前场站")
+    at = now()
+    state = displayed_status(at)
     stmt = select(Connector).where(Connector.equipment_id == equipment_id)
     if q:
         stmt = stmt.where(
@@ -171,14 +175,14 @@ def connectors(
             )
         )
     if connector_status:
-        stmt = stmt.where(Connector.status == connector_status)
+        stmt = stmt.where(state == connector_status)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     inventory = db.scalar(
         select(func.count()).select_from(Connector).where(Connector.equipment_id == equipment_id)
     )
     rows = db.scalars(stmt.order_by(Connector.id).offset((page - 1) * page_size).limit(page_size))
     return {
-        "items": [connector_profile(r) for r in rows],
+        "items": [connector_profile(r, at) for r in rows],
         "total": total,
         "inventory_total": inventory,
         "page": page,

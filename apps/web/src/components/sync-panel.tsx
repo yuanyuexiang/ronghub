@@ -1,13 +1,18 @@
 "use client";
-import { emptyPull, pullMode, queryStart } from "../lib/station-pull";
+import { emptyPull, pullMode, pullTime, pullTrigger, queryStart } from "../lib/station-pull";
 import { FullPullButton } from "./station-sync-action";
 import { requestKey } from "../lib/request-key";
 import { usePageRefresh } from "./page-refresh";
 import { typedApi, apiError, type ApiSchemas } from "../lib/typed-api";
-import { useCapability } from "./permissions";
+import { useCapability, useGlobalScope } from "./permissions";
 import { useEffect, useState, useRef } from "react";
-import { ConfirmDialog } from "./list-kit";
+import { ConfirmDialog, RowLink, TableToolbar } from "./list-kit";
+import { SyncQuality } from "./sync-quality";
+import { SyncReconciliation } from "./sync-reconciliation";
+import { StatusTag } from "./ui/status-tag";
 type Task = ApiSchemas["SyncTaskItem"];
+const purposes = { inventory: "场站同步", status: "枪口状态同步", orders: "订单补拉" };
+type Purpose = keyof typeof purposes;
 const statuses: Record<string, string> = {
   pending: "等待执行",
   running: "执行中",
@@ -30,6 +35,38 @@ const countLabels: Record<string, string> = {
   excluded: "授权范围外",
   invalid: "格式待核对",
 };
+
+function taskResult(task: Task) {
+  if (task.error) return task.error;
+  if (task.purpose === "status" && task.result?.connectors != null) {
+    const { stations, connectors, received, changed, stale, missing, excluded } = task.result;
+    return (
+      <>
+        <div>请求 {stations} 站 · 授权 {connectors} 个枪口</div>
+        <div>匹配枪口：{received} · 更新：{changed}</div>
+        <div>缺失 {missing} · 过期 {stale}{!!excluded && " · 未授权或未知 " + excluded}</div>
+      </>
+    );
+  }
+  return (
+    (task.pull_mode && task.status === "succeeded" && emptyPull(task)) ||
+    Object.entries(task.result ?? {}).map(([k, v]) => `${countLabels[k] || k}：${v}`).join(" / ") ||
+    (["pending", "running", "retry"].includes(task.status) ? "等待后台处理" : "结果未留存")
+  );
+}
+
+function taskStatus(task: Task) {
+  const counts = task.result;
+  if (task.status === "succeeded" && (task.difference_count || counts?.invalid ||
+      (task.purpose === "status" && (counts?.missing || counts?.stale || counts?.excluded)))) {
+    return <StatusTag tone="warning">已完成，有待核对</StatusTag>;
+  }
+  return (
+    <StatusTag tone={task.status === "succeeded" ? "success" : task.status === "failed" ? "danger" : "info"}>
+      {statuses[task.status] || task.status}
+    </StatusTag>
+  );
+}
 export function SyncPanel({
   csrf,
   onOpenInterfaces,
@@ -41,8 +78,14 @@ export function SyncPanel({
   onOpenPush: () => void;
   onOpenPushRecords: () => void;
 }) {
-  const canWrite = useCapability("sync.write");
+  const globalScope = useGlobalScope();
+  const canWrite = useCapability("sync.write") && globalScope;
+  const canReadOrders = useCapability("orders.read") && globalScope;
   const [ending, setEnding] = useState(false);
+  const [purpose, setPurpose] = useState<Purpose | "">("");
+  const [selected, setSelected] = useState<Task>();
+  const [refresh, setRefresh] = useState(0);
+  const [taskError, setTaskError] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]),
     [options, setOptions] = useState<ApiSchemas["SyncOperatorChoices"] | null>(
       null,
@@ -68,6 +111,8 @@ export function SyncPanel({
   const selectedOperator =
     operators.find((operator) => String(operator.id) === oid)?.id ??
     operators[0]?.id;
+  const operatorName = (id: number) =>
+    options?.items.find((operator) => operator.id === id)?.name ?? "运营商 #" + id;
   const loadSequence = useRef(0);
   const [pending, setPending] = useState<ApiSchemas["SyncInput"] | null>(null);
   const pendingRef = useRef<ApiSchemas["SyncInput"] | null>(null);
@@ -81,13 +126,17 @@ export function SyncPanel({
     try {
       const result = await typedApi.GET("/api/v1/sync/tasks", {
         cache: "no-store",
+        params: { query: { purpose: purpose || undefined } },
       });
       if (!result.data)
         throw new Error(apiError(result.error, "同步任务加载失败"));
-      if (sequence === loadSequence.current) setTasks(result.data.items);
+      if (sequence === loadSequence.current) {
+        setTasks(result.data.items);
+        setTaskError("");
+      }
     } catch (e) {
       if (sequence === loadSequence.current)
-        setError(e instanceof Error ? e.message : "请求失败");
+        setTaskError(e instanceof Error ? e.message : "请求失败");
     }
   }
   const pageRefreshRevision = usePageRefresh();
@@ -103,15 +152,27 @@ export function SyncPanel({
       .catch((e) => {
         if (active) setError(e.message);
       });
-    load();
+    return () => { active = false; };
+  }, [pageRefreshRevision]);
+  useEffect(() => {
+    void load();
     const timer = setInterval(load, 5000);
     return () => {
-      active = false;
       ++loadSequence.current;
       clearInterval(timer);
     };
-  }, [pageRefreshRevision]);
-  async function submit(forceFull = false) {
+  }, [purpose, pageRefreshRevision]);
+  function showTask(kind: string | undefined) {
+    const submitted = kind === "status" ? "status" : "inventory";
+    if (purpose && purpose !== submitted) changePurpose(submitted);
+    else void load();
+    setRefresh((n) => n + 1);
+  }
+  function changePurpose(next: Purpose | "") {
+    setPurpose(next);
+    setTasks([]);
+  }
+  async function submit(forceFull = false, kind: "inventory" | "status" = "inventory") {
     if (
       inFlight.current ||
       (!pendingRef.current && (!source || !selectedOperator))
@@ -128,6 +189,7 @@ export function SyncPanel({
         request_key: requestKey(),
         force_full: forceFull,
         source: source ?? "demo",
+        purpose: kind,
       };
       remember(body);
       const result = await typedApi.POST("/api/v1/sync/tasks", {
@@ -147,7 +209,7 @@ export function SyncPanel({
         );
       }
       remember(null);
-      await load();
+      showTask(body.purpose);
     } catch (reason) {
       setError(
         received && reason instanceof Error
@@ -175,6 +237,7 @@ export function SyncPanel({
       const found = result.data.items.find(
         (task) =>
           task.source === (request.source ?? "demo") &&
+          (task.purpose ?? "inventory") === (request.purpose ?? "inventory") &&
           task.operator_id === request.operator_id,
       );
       if (!found)
@@ -182,7 +245,7 @@ export function SyncPanel({
           "暂未查到匹配任务，可继续使用原编号重试；请勿重复发起。",
         );
       remember(null);
-      await load();
+      showTask(request.purpose);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "原编号查询失败");
     } finally {
@@ -191,7 +254,7 @@ export function SyncPanel({
     }
   }
   return (
-    <section className="panel">
+    <section className="panel sync-tasks">
       {ending && (
         <ConfirmDialog
           title="结束本次重试"
@@ -228,34 +291,29 @@ export function SyncPanel({
           <button type="button" className="outline" disabled={busy || !!pending} onClick={onOpenPushRecords}>
             推送记录
           </button>
-          {canWrite && (source || pending) && (
+          <button onClick={() => { void load(); setRefresh((n) => n + 1); }}>刷新</button>
+        </div>
+      </div>
+      {(source || pending) && (
+        <TableToolbar>
+          {Object.keys(customerSources).length + Number(options?.demo_enabled ?? false) > 1 && (
+            <select
+              aria-label="同步数据源"
+              disabled={busy || !!pending}
+              value={source ?? ""}
+              onChange={(e) => setPreferredSource(e.target.value)}
+            >
+              {options?.demo_enabled && <option value="demo">模拟数据</option>}
+              {Object.entries(customerSources).map(([sourceId, operatorId]) => (
+                <option key={sourceId} value={sourceId}>
+                  {operatorName(operatorId)}
+                </option>
+              ))}
+            </select>
+          )}
+          {canWrite && (
             <>
-              {Object.keys(customerSources).length +
-                Number(options?.demo_enabled ?? false) >
-                1 && (
-                <select
-                  aria-label="同步数据源"
-                  disabled={busy || !!pending}
-                  value={source ?? ""}
-                  onChange={(e) => setPreferredSource(e.target.value)}
-                >
-                  {options?.demo_enabled && (
-                    <option value="demo">模拟数据</option>
-                  )}
-                  {Object.entries(customerSources).map(
-                    ([sourceId, operatorId]) => (
-                      <option key={sourceId} value={sourceId}>
-                        {Object.keys(customerSources).length === 1
-                          ? "客户接口"
-                          : (options?.items.find(
-                              (operator) => operator.id === operatorId,
-                            )?.name ?? "客户接口")}
-                      </option>
-                    ),
-                  )}
-                </select>
-              )}
-              <select
+              {source === "demo" && <select
                 aria-label="同步运营商"
                 disabled={busy || !!pending}
                 value={selectedOperator ?? ""}
@@ -266,7 +324,7 @@ export function SyncPanel({
                     {o.name}
                   </option>
                 ))}
-              </select>
+              </select>}
               <button
                 disabled={busy || (!pending && !selectedOperator)}
                 onClick={() => void submit()}
@@ -280,18 +338,28 @@ export function SyncPanel({
                       : "同步客户场站"}
               </button>
               {source && source !== "demo" && !pending && (
-                <FullPullButton
-                  operator={operators.find((o) => o.id === selectedOperator)?.name}
-                  disabled={busy || !selectedOperator}
-                  onConfirm={() => void submit(true)}
-                />
+                <>
+                  <FullPullButton
+                    operator={operators.find((o) => o.id === selectedOperator)?.name}
+                    disabled={busy || !selectedOperator}
+                    onConfirm={() => void submit(true)}
+                  />
+                  <button className="outline" disabled={busy || !selectedOperator}
+                    onClick={() => void submit(false, "status")}>同步枪口状态</button>
+                </>
               )}
             </>
           )}
-          <button onClick={load}>刷新</button>
-        </div>
-      </div>
-      {customerInterface && (
+        </TableToolbar>
+      )}
+      {globalScope && source && source !== "demo" && selectedOperator && (
+        <SyncQuality
+          key={source + ":" + selectedOperator}
+          source={source} operatorId={selectedOperator} name={operatorName(selectedOperator)}
+          csrf={csrf} refresh={refresh} disabled={busy || !!pending}
+        />
+      )}
+      {customerInterface && selectedOperator === options?.customer_operator_id && (
         <section
           className="sync-request-receipt sync-interface"
           aria-labelledby="sync-interface-title"
@@ -330,7 +398,8 @@ export function SyncPanel({
         <aside className="sync-request-receipt" aria-label="同步请求回执">
           <p>
             本次请求编号：<code>{pending.request_key}</code> · 运营商 #
-            {pending.operator_id}{pending.force_full && " · 全量拉取"}。结果未确认时使用原编号重试或查询。
+            {pending.operator_id}{pending.force_full && " · 全量拉取"}
+            {pending.purpose === "status" && " · 枪口状态同步"}。结果未确认时使用原编号重试或查询。
           </p>
           <div className="action-row">
             <button className="outline" disabled={busy} onClick={lookup}>
@@ -346,6 +415,16 @@ export function SyncPanel({
           </div>
         </aside>
       )}
+      <TableToolbar>
+        <select aria-label="任务类型" value={purpose} disabled={busy}
+          onChange={(event) => changePurpose(event.target.value as Purpose | "")}>
+          <option value="">全部任务类型</option>
+          {Object.entries(purposes).map(([value, label]) =>
+            <option key={value} value={value}>{label}</option>)}
+        </select>
+        <span className="table-toolbar-note">全部数据源 · 最近 50 条 · 北京时间</span>
+      </TableToolbar>
+      {taskError && <p role="alert" className="error">{taskError}</p>}
       <div
         className="table-wrap table-list-end"
         role="region"
@@ -358,7 +437,7 @@ export function SyncPanel({
               {[
                 "任务编号",
                 "来源 / 请求编号",
-                "运营商ID",
+                "运营商",
                 "状态",
                 "尝试次数",
                 "处理结果 / 错误",
@@ -371,40 +450,38 @@ export function SyncPanel({
           <tbody>
             {tasks.map((t) => (
               <tr key={t.id}>
-                <td className="record-list-key">SYNC-{t.id}{t.purpose === "orders" && <><br /><small>订单补拉 {t.query_day}</small></>}</td>
-                <td>
+                <td className="record-list-key">
+                  SYNC-{t.id}<br />
+                  <small>{purposes[t.purpose as Purpose] ?? "场站同步"} {t.query_day}</small>
+                  {t.trigger && <div className="cell-meta">{pullTrigger(t.trigger)}</div>}
+                </td>
+                <td className="sync-task-source">
                   {t.source === "demo" ? "模拟数据" : t.source}
                   <br />
                   <small>{t.request_key}</small>
                   {t.pull_mode && <div>{pullMode(t)} · {t.query_since ? "起始（北京）" : ""}{queryStart(t)}</div>}
                 </td>
-                <td>{t.operator_id}</td>
-                <td>
-                  <em className={t.status === "succeeded" ? "green" : "amber"}>
-                    {t.status === "succeeded" && (t.result?.invalid ?? 0) > 0
-                      ? "已完成，有待核对"
-                      : statuses[t.status] || t.status}
-                  </em>
-                </td>
+                <td className="sync-task-operator">{operatorName(t.operator_id)}</td>
+                <td>{taskStatus(t)}</td>
                 <td>{t.attempts}</td>
                 <td className="sync-result">
-                  {t.error ||
-                    (t.pull_mode && t.status === "succeeded" && emptyPull(t)) ||
-                    Object.entries(t.result ?? {})
-                      .map(([k, v]) => `${countLabels[k] || k}：${v}`)
-                      .join(" / ") ||
-                    (["pending", "running", "retry"].includes(t.status)
-                      ? "等待后台处理"
-                      : "结果未留存")}
+                  {taskResult(t)}
                   {t.ledger_stations != null && <div>台账共 {t.ledger_stations} 座场站</div>}
+                  {canReadOrders && t.purpose === "orders" && t.difference_count != null && (
+                    <div className="row-links">
+                      <RowLink label={"查看对账详情 SYNC-" + t.id} onClick={() => setSelected(t)}>
+                        {t.difference_count ? t.difference_count + " 条差异" : "核对一致"} · 查看对账
+                      </RowLink>
+                    </div>
+                  )}
                 </td>
                 <td>
-                  {new Date(t.created_at).toLocaleString("zh-CN")}
+                  {pullTime(t.created_at)}
                   {t.completed_at && (
                     <>
                       <br />
                       <small>
-                        完成 {new Date(t.completed_at).toLocaleString("zh-CN")}
+                        完成 {pullTime(t.completed_at)}
                       </small>
                     </>
                   )}
@@ -413,8 +490,12 @@ export function SyncPanel({
             ))}
           </tbody>
         </table>
-        {!tasks.length && <p className="empty">尚未发起同步任务</p>}
+        {!tasks.length && !taskError && <p className="empty">{purpose ? "暂无此类任务" : "尚未发起同步任务"}</p>}
       </div>
+      {canReadOrders && (
+        <SyncReconciliation task={selected} operator={selected ? operatorName(selected.operator_id) : ""}
+          onClose={() => setSelected(undefined)} />
+      )}
     </section>
   );
 }

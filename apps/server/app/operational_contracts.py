@@ -31,6 +31,8 @@ class SyncTaskItem(SyncAccepted, StationPullSummary):
     created_at: str
     completed_at: str | None
     purpose: str = "inventory"
+    trigger: str | None = None
+    difference_count: Count | None = None
     query_day: str | None = None
 
 

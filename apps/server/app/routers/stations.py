@@ -5,9 +5,10 @@ from sqlalchemy import func, select
 
 from app.authorization import permissions
 from app.config import settings
+from app.connector_freshness import displayed_status
 from app.contracts import DashboardSummary, EquipmentList, OperatorList, StationDetail, StationPage
 from app.dependencies import SnapshotActor, scope
-from app.models import Connector, Equipment, Operator, Station, StationApplication
+from app.models import Connector, Equipment, Operator, Station, StationApplication, now
 from app.reporting import SnapshotDB
 from app.scopes import company_scope
 
@@ -59,11 +60,12 @@ def stations(
 
 
 def connector_snapshot(db, station):
+    state = displayed_status()
     rows = db.execute(
-        select(Connector.status, func.count())
+        select(state, func.count())
         .join(Equipment, Equipment.id == Connector.equipment_id)
         .where(Equipment.station_id == station.id)
-        .group_by(Connector.status)
+        .group_by(state)
     )
     counts = dict(rows.all())
     states = {
@@ -168,6 +170,7 @@ def station_equipment(station_id: int, user: SnapshotActor, db: SnapshotDB):
     )
     from app.device_metadata import connector_profile, equipment_profile
 
+    at = now()
     connectors = {}
     for connector in db.scalars(
         select(Connector)
@@ -175,7 +178,7 @@ def station_equipment(station_id: int, user: SnapshotActor, db: SnapshotDB):
         .where(Equipment.station_id == station_id)
         .order_by(Connector.id)
     ):
-        connectors.setdefault(connector.equipment_id, []).append(connector_profile(connector))
+        connectors.setdefault(connector.equipment_id, []).append(connector_profile(connector, at))
     return {
         "items": [
             {

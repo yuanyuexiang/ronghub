@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiError, typedApi, type ApiSchemas } from "../lib/typed-api";
-import { inventoryResult, pullMode, queryStart } from "../lib/station-pull";
+import { inventoryResult, pullMode, pullTrigger, queryStart } from "../lib/station-pull";
 import { Pager, QueryBar, RowLink, TableToolbar } from "./list-kit";
 import { usePageRefresh } from "./page-refresh";
 import { useCapability } from "./permissions";
@@ -18,13 +18,8 @@ const states = {
   pending: "等待执行", running: "执行中", retry: "等待重试",
   succeeded: "成功", failed: "失败",
 };
-const triggers: Record<string, string> = {
-  activation: "自动启用", verification: "配置校验", callback: "推送补拉",
-  operator: "运营商手动", regulator: "监管端手动",
-};
 const defaults = { start: "", end: "", method: "" as Method | "", status: "" as Pull["status"] | "" };
 const nextDate = (day: string) => new Date(Date.parse(day) + 86400000).toISOString().slice(0, 10);
-const trigger = (item: Pull) => triggers[item.trigger ?? ""] ?? "未记录";
 const elapsed = (item: Pull) => item.duration_ms == null ? "—" : item.duration_ms + " ms";
 
 function PullStatus({ status }: { status: Pull["status"] }) {
@@ -133,7 +128,7 @@ export function ChargingPullRecords({ onBack }: { onBack: () => void }) {
                 <tr key={item.id}>
                   <td><RowLink label={"查看拉取记录 #" + item.id} onClick={() => setSelected(item.id)}>#{item.id}</RowLink></td>
                   <td className="cell-meta">{pushTime(item.created_at)}</td>
-                  <td>{item.purpose === "verify" ? "接口校验" : "同步电站"} · {trigger(item)}
+                  <td>{item.purpose === "verify" ? "接口校验" : "同步电站"} · {pullTrigger(item.trigger)}
                     <div className="cell-meta">{item.methods.map((m) => methods[m]).join("、")}</div>
                   </td>
                   <td>
@@ -195,7 +190,7 @@ function Detail({ id, revision, method }: { id: number; revision: string; method
     <>
       <div className="sync-request-receipt sync-interface push-channel-facts">
         <dl>
-          <div><dt>执行状态</dt><dd><PullStatus status={item.status} /> {trigger(item)}</dd></div>
+          <div><dt>执行状态</dt><dd><PullStatus status={item.status} /> {pullTrigger(item.trigger)}</dd></div>
           <div><dt>拉取时间（北京）</dt><dd>{pushTime(item.created_at)}</dd></div>
           <div><dt>完成时间（北京）</dt><dd>{pushTime(item.completed_at)}</dd></div>
           <div><dt>同步模式</dt><dd>{item.status === "pending" && !item.pull_mode ? "待执行" : pullMode(item)}</dd></div>

@@ -373,10 +373,30 @@ class Connector(Base):
     source_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SyncSchedule(Base):
+    """One current source per enterprise. Null due dates mean disabled."""
+
+    __tablename__ = "sync_schedules"
+    __table_args__ = (
+        CheckConstraint("inventory_minutes = 0 OR inventory_minutes BETWEEN 5 AND 1440"),
+        CheckConstraint("status_minutes BETWEEN 0 AND 1440"),
+    )
+    operator_id: Mapped[int] = mapped_column(
+        ForeignKey("operators.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[str] = mapped_column(String(50))
+    inventory_minutes: Mapped[int]
+    status_minutes: Mapped[int]
+    inventory_due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    order_day: Mapped[date | None] = mapped_column(Date)
+
+
 class SyncTask(Base):
     __tablename__ = "sync_tasks"
     __table_args__ = (
         UniqueConstraint("source", "request_key"),
+        Index("ix_sync_source_purpose_time", "source", "purpose", "created_at"),
         Index("ix_pull_tasks_operator_time", "operator_id", "created_at", "id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -397,6 +417,7 @@ class SyncTask(Base):
     config_version: Mapped[int | None]
     error: Mapped[str | None] = mapped_column(String(300))
     result: Mapped[dict] = mapped_column(JSON, default=dict)
+    reconciliation: Mapped[dict | None] = mapped_column(JSON)
     pull_trigger: Mapped[str | None] = mapped_column(String(20))
     force_full: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     pull_mode: Mapped[str | None] = mapped_column(String(12))
@@ -1002,6 +1023,7 @@ class ChargingOrder(Base):
             name="ck_order_amount",
         ),
         CheckConstraint("currency IS NULL OR currency = 'CNY'", name="ck_order_currency"),
+        Index("ix_order_source_operator_end", "source", "operator_id", "ended_at"),
         Index("ix_order_station_started_id", "station_id", "started_at", "id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
